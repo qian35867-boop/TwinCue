@@ -46,8 +46,16 @@ function studio() {
     }
   }
   for (const [, tag, id] of html.matchAll(/<(\w+)[^>]*\bid="([^"]+)"/g)) nodes[id] = node(tag)
-  const steps = html.match(/<div id="steps">([\s\S]+?)<\/div>/)[1]
-  for (const button of steps.matchAll(/<button>(.*?)<\/button>/g)) nodes.steps.append(node('button'))
+  const paint = {
+    canvas: nodes.bars, rectangles: [],
+    fillRect(...args) { this.rectangles.push([this.fillStyle, ...args]) },
+    clearRect() { this.rectangles.length = 0 }
+  }
+  nodes.bars.width = Number(html.match(/<canvas[^>]*width="(\d+)"/)[1])
+  nodes.bars.getContext = type => {
+    assert.equal(type, '2d')
+    return paint
+  }
   const track = {
     cues: [],
     addCue(cue) { this.cues.push(cue) },
@@ -72,7 +80,6 @@ function studio() {
   const document = {
     createElement: node,
     getElementById: id => nodes[id],
-    querySelectorAll: query => query === '#steps button' ? nodes.steps.children : []
   }
   runInNewContext(source('sync.js') + '\n' + source('studio.js'), {
     document, VTTCue: Cue, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
@@ -80,19 +87,21 @@ function studio() {
   function ready(duration = 20) {
     player.duration = duration
     player.readyState = 1
-    player.onloadedmetadata()
+    player.onloadedmetadata({ type: 'loadedmetadata' })
     player.ontimeupdate()
   }
   function choose(input, file) {
-    input.files = [file]
-    input.value = file.name
+    input.files = file ? [file] : []
+    input.value = file?.name || ''
     return input.onchange({ target: input })
   }
+  // Simulate manual cue selection and frame seeking, independent of the demo buttons.
   function flash(index) {
-    nodes.steps.children[index].click()
+    nodes.rows.children[index].click()
+    player.currentTime = [2, 8, 14][index]
     player.ontimeupdate()
   }
-  return { ...nodes, flash, ready, choose, track, downloads, blobs, cleanup }
+  return { ...nodes, flash, ready, choose, track, downloads, blobs, cleanup, paint }
 }
 
 test('demo pauses at the first sound and starts with the original captions', () => {
@@ -343,6 +352,10 @@ test('a later local file wins over a slow read or a delayed error', async () => 
     if (success) finish(await srt().arrayBuffer())
     else fail(Error('Slow read failed'))
     await reading
+    assert.equal(ui.rows.children[0].children[0], 'New content')
+    assert.equal(ui.status.classList.contains('error'), false)
+    await ui.choose(ui.media, clip)
+    ui.ready()
     assert.equal(ui.track.cues[0].text, 'New content')
     assert.equal(ui.status.classList.contains('error'), false)
   }
@@ -383,4 +396,162 @@ test('replacing media detaches old cues before load and reserves space for nativ
   ui.ready()
   assert.deepEqual(ui.player.leftOnLoad, [0, 0, 0, 0])
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 10, 17])
+})
+
+test('the three demo shortcuts use only two anchors and match a manual export byte for byte', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  assert.equal(ui.player.currentTime, 2)
+  assert.match(ui.a.textContent, /#1/)
+  assert.equal(ui.b.textContent, 'Set B')
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 9, 16])
+  ui.last.click()
+  assert.equal(ui.player.currentTime, 14)
+  assert.match(ui.b.textContent, /#3/)
+  const buttons = [ui.a.textContent, ui.b.textContent]
+  ui.middle.click()
+  assert.equal(ui.player.currentTime, 8)
+  assert.deepEqual([ui.a.textContent, ui.b.textContent], buttons)
+  assert.equal(ui.chosen.textContent, 'Selected cue 2')
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 14])
+  ui.save.click()
+  ui.reset.click()
+  ui.flash(0)
+  ui.a.click()
+  ui.flash(2)
+  ui.b.click()
+  ui.save.click()
+  assert.equal(await ui.downloads[0].blob.text(), await ui.downloads[1].blob.text())
+})
+
+test('the timeline uses actual video length and both endpoints of every cue', () => {
+  const ui = studio()
+  ui.ready(20)
+  ui.first.click()
+  ui.last.click()
+  assert.equal(Number(ui.scrub.max), 20000)
+  assert.equal(ui.scrub.disabled, false)
+  const bars = ui.paint.rectangles.filter(([, , , width]) => width < ui.bars.width).slice(-6)
+  const ms = x => Math.round(20000 * x / ui.bars.width)
+  const times = bars.map(([, left, , width]) => [ms(left), ms(left + width)])
+  assert.deepEqual(times, [
+    [3000, 5100], [10000, 12100], [17000, 19100],
+    [2000, 3800], [8000, 9800], [14000, 15800]
+  ])
+  assert.notEqual(bars[0][0], bars[3][0])
+  assert.notEqual(bars[0][2], bars[3][2])
+})
+
+test('scrubbing pauses the film without changing the selected cue or either pin', () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  const pins = [ui.a.textContent, ui.b.textContent]
+  ui.player.paused = false
+  ui.scrub.value = '8123'
+  ui.scrub.oninput()
+  assert.equal(ui.player.paused, true)
+  assert.equal(ui.player.currentTime, 8.123)
+  assert.equal(ui.chosen.textContent, 'Selected cue 3')
+  assert.deepEqual([ui.a.textContent, ui.b.textContent], pins)
+  ui.near.click()
+  assert.equal(ui.chosen.textContent, 'Selected cue 2')
+  ui.jump.click()
+  assert.equal(ui.player.currentTime, 8)
+})
+
+test('the playhead and clock refresh on pause, seek completion and video release', () => {
+  const ui = studio()
+  ui.ready()
+  for (const [type, value, label] of [['pause', 3.21, '03.210'], ['seeked', 9.123, '09.123'], ['emptied', 0, '00.000']]) {
+    ui.player.currentTime = value
+    ui.player['on' + type]({ type })
+    assert.equal(ui.clock.textContent, '00:00:' + label)
+    assert.equal(Number(ui.scrub.value), Math.round(value * 1000))
+  }
+})
+
+test('nudges stop at both ends and still work for video with unknown duration', () => {
+  const ui = studio()
+  ui.ready()
+  ui.player.currentTime = .04
+  ui.back.click()
+  assert.equal(ui.player.currentTime, 0)
+  ui.player.currentTime = 19.99
+  ui.ahead.click()
+  assert.equal(ui.player.currentTime, 20)
+  ui.ready(Infinity)
+  ui.ahead.click()
+  assert.equal(ui.player.currentTime, 2.1)
+  ui.rows.children[2].click()
+  ui.jump.click()
+  assert.equal(ui.player.currentTime, 17)
+  assert(Number.isFinite(Number(ui.scrub.max)))
+})
+
+test('choosing or replacing a matching clip keeps the existing list and selection but clears its pins', async () => {
+  const ui = studio()
+  ui.ready()
+  await ui.choose(ui.file, srt())
+  ui.rows.children[1].click()
+  const row = ui.rows.children[1]
+  for (let i = 0; i < 2; i++) {
+    await ui.choose(ui.media, clip)
+    assert.equal(ui.track.cues.length, 0)
+    ui.ready()
+    assert.ok(ui.rows.children[1] === row, 'A movie change must not rebuild the SRT list')
+    assert.equal(ui.chosen.textContent, 'Selected cue 2')
+    assert.equal(ui.save.disabled, true)
+    ui.player.currentTime = 11
+    ui.b.click()
+    assert.equal(ui.save.disabled, false)
+  }
+})
+
+test('importing a good SRT does not hide a video error, and replacing the video restores the controls', async () => {
+  const ui = studio()
+  ui.ready()
+  await ui.choose(ui.media, clip)
+  ui.player.error = { code: 4 }
+  ui.player.onerror()
+  await ui.choose(ui.file, srt())
+  assert.match(ui.status.textContent, /cannot play/i)
+  assert.equal(ui.status.classList.contains('error'), true)
+  for (const key of ['a', 'b', 'back', 'ahead', 'near', 'jump', 'scrub', 'save']) assert.ok(ui[key].disabled, key)
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.equal(ui.status.classList.contains('error'), false)
+  assert.equal(ui.scrub.disabled, false)
+  assert.equal(ui.rows.children.length, 2)
+})
+
+test('an empty file selection never drops a working setup or reports a decoding failure', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  for (const picker of [ui.media, ui.file]) {
+    await ui.choose(picker, undefined)
+    assert.equal(ui.player.src, 'beacon.webm')
+    assert.equal(ui.status.classList.contains('error'), false)
+    assert.equal(ui.save.disabled, false)
+    assert.equal(ui.track.cues[1].startTime, 9)
+  }
+})
+
+test('the export name keeps one synced suffix after a round trip', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.save.click()
+  const { name, blob } = ui.downloads[0]
+  await ui.choose(ui.file, new File([blob], name))
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.player.currentTime = 2
+  ui.a.click()
+  ui.save.click()
+  assert.equal(ui.downloads[1].name, 'Beacon Bay.synced.srt')
+  assert.equal(await ui.downloads[1].blob.text(), await blob.text())
 })

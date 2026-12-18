@@ -1,53 +1,53 @@
 * { box-sizing: border-box }
-body { margin: auto; width: min(92%, 1100px); color: #202039; background: #f5f6fb; font: 15px "Segoe UI", sans-serif }
+body { margin: auto; width: min(94%,1120px); font: 15px "Segoe UI",sans-serif; color: #20233e; background: #f5f6fb }
 header, h1, .bar, footer, nav, #pins, button, label { display: flex; align-items: center; gap: 10px }
-header { padding: 28px 0; flex-wrap: wrap }
+header { padding: 22px 0; flex-wrap: wrap }
 h1, h2 { margin: 0; font-size: 21px; letter-spacing: -.6px }
-h1 { font-size: 26px; letter-spacing: -1.2px }
-header span { padding-left: 14px; border-left: 1px solid #d7d8e4 }
-button { background: white; color: inherit; border: 1px solid #dbddeb; border-radius: 10px; cursor: pointer }
-button { padding: 10px 15px; font: 600 14px "Segoe UI", Arial; justify-content: center; gap: 8px }
-button:enabled:hover { background: #efedff; border-color: #afa7fb }
-button:disabled { cursor: default; opacity: .47 }
-#demo, #reset { background: transparent; border-color: transparent; color: #5542c6; margin-left: auto }
-main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 24px }
-article { background: white; border-radius: 18px; box-shadow: 0 4px 18px #3432650a; border: 1px solid #dedfeb }
+h1 { font-size: 26px; letter-spacing: -1px }
+button, header label { background: #fff; color: #223; border: 1px solid #d9dbea; border-radius: 9px; cursor: pointer }
+button, header label { justify-content: center; font: 600 14px "Segoe UI",sans-serif; gap: 7px; padding: 10px 14px }
+[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
+header label:focus-within { outline: 2px solid #5441cd }
+button:enabled:hover, header label:hover { background: #efedff; border-color: #8876fa }
+button:disabled { cursor: default; opacity: .52 }
+#demo, #reset { background: transparent; border-color: transparent; color: #5441c7; margin-left: auto }
+main { display: flex; flex-wrap: wrap; gap: 20px; align-items: start }
+article { background: white; border-radius: 18px; border: 1px solid #dedfeb; flex: 1.5 1 518px; min-width: 0 }
 video { background: #171932; display: block; width: 100%; aspect-ratio: 16/9; border-radius: 17px 17px 0 0 }
-nav, article footer { padding: 15px 20px; flex-wrap: wrap }
+#timeline { display: grid; grid-template-columns: auto 1fr; gap: 16px; padding: 12px 20px; background: #191a34 }
+#timeline div { font: 600 13px/24px "Segoe UI",sans-serif; color: #67e3cf }
+#timeline div::first-line { color: #ffb189 }
+canvas, #scrub { width: 100%; min-width: 0; grid-area: 1/2; height: 48px; margin: 0 }
+#scrub { appearance: none; background: transparent; cursor: ew-resize }
+#scrub::-webkit-slider-thumb { appearance: none; background: white; width: 3px; height: 48px; border-radius: 3px }
+#scrub::-moz-range-thumb { background: white; width: 3px; height: 48px; border: none }
+nav, article footer { padding: 12px 18px; flex-wrap: wrap }
 nav button { font-size: 13px; padding: 8px }
-output, small { font: 600 15px Consolas, monospace }
-#jump, label { margin-left: auto; flex-shrink: 0; gap: 5px }
-footer, span, small, #status { color: #62637d; font-size: 14px }
+output { font: bold 15px Consolas,monospace }
+#jump, footer label { margin-left: auto; flex-shrink: 0; gap: 5px }
+footer, span, small, #status { color: #60627c; font-size: 14px }
 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-footer { justify-content: center; padding: 24px }
-article footer { border-top: 1px solid #ededf5 }
-input { accent-color: #5441df; width: 16px; height: 16px }
-#help { padding: 20px 22px; margin-top: 18px; background: #eae9ff; border-radius: 16px; color: #373168 }
-#help p { margin: 7px 0 12px; line-height: 1.5 }
-#steps button { display: inline-block; padding: 7px 12px; margin: 3px; color: #5141c1; border-color: #d6d1fa }
-#panel { display: flex; flex-direction: column; padding: 22px }
+footer { justify-content: center; padding: 20px; border-top: 1px solid #e9eaf3 }
+[type=checkbox] { accent-color: #5441df; width: 16px; height: 16px }
+aside { padding: 16px 20px; background: #f0efff; border-radius: 0 0 17px 17px; color: #373168 }
+#steps button { display: inline-block; padding: 8px 12px; margin: 12px 6px 0 0; color: #5141c1; border-color: #d6d1fa }
+#panel { display: flex; flex-direction: column; padding: 20px; flex: 1 1 382px; align-self: stretch }
 .bar { justify-content: space-between; min-height: 40px }
-#rows { contain: size; overflow: auto; flex: 1 0 260px; margin: 14px -4px; padding: 4px; counter-reset: cue }
-#rows button { padding: 15px; margin-bottom: 10px; width: 100%; text-align: left; display: block }
-#rows button, #pins button { overflow-wrap: anywhere; white-space: pre-line }
+#rows { contain: size; overflow: auto; flex: 1 0 250px; margin: 12px -4px; padding: 4px; counter-reset: cue }
+#rows button { padding: 16px; margin-bottom: 10px; width: 100%; text-align: left; display: block; font-size: 15px }
+#panel button { overflow-wrap: anywhere; white-space: pre-line }
 #rows button::before { counter-increment: cue; content: counter(cue, decimal-leading-zero); margin-right: 12px }
-#rows button::before, small { font-size: 13px; color: #606080; font-weight: 500 }
-#rows [aria-pressed] { background: #f0efff; border-color: #7767f2; color: #4e3bcc }
+#rows button::before, small { font: 14px Consolas,monospace; color: #585b79 }
+#rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
 small { display: block; margin: 7px 0 0 27px }
 #pins button { flex: 1; color: #5140ce; padding: 13px 2px; border-color: #c4befa }
 #status { margin: 14px 0 20px; min-height: 20px; text-align: center }
 #status.error { color: #b62d43 }
 #save { border: none; padding: 15px; color: white; background: #5947e8; font-size: 16px }
 #save:enabled:hover { background: #4430c6 }
-@media (max-width: 940px) {
-  main { grid-template-columns: minmax(0, 1fr) }
-  #rows { max-height: 350px; flex-basis: auto; contain: none }
+@media (max-width: 720px) {
   header span { display: none }
-}
-@media (max-width: 580px) {
-  header { padding: 14px 0 }
-  nav, #panel, article footer, #help { padding: 12px; gap: 6px }
+  header, nav, #panel, article footer, aside { padding: 12px; gap: 6px }
   nav button { flex-grow: 1 }
-  #steps button { margin: 2px; font-size: 12px; padding: 6px }
-  button { padding: 8px }
+  #steps button, button, header label { padding: 8px; font-size: 13px }
 }

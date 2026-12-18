@@ -5,34 +5,33 @@
 <title>TwinCue · Offline subtitle sync</title>
 <link rel="icon" href="mark.svg">
 <link rel="stylesheet" href="style.css">
+
 <header>
-  <h1><img src="mark.svg" alt="">TwinCue</h1><span>Subtitle sync</span>
+  <h1><img src="mark.svg" alt="">TwinCue</h1><span>Offline subtitle sync</span>
   <button id="demo"><img src="icons/refresh.svg" alt="">Load demo</button>
-  <button id="open"><img src="icons/video.svg" alt="">Open video</button>
-  <input type="file" id="media" accept="video/*" hidden>
-  <button id="import"><img src="icons/captions.svg" alt="">Open SRT</button>
-  <input type="file" id="file" accept=".srt" hidden>
+  <label><img src="icons/video.svg" alt="">Open video<input type="file" id="media" accept="video/*"></label>
+  <label><img src="icons/captions.svg" alt="">Open SRT<input type="file" id="file" accept=".srt,text/plain"></label>
 </header>
 <main>
-  <section>
-    <article>
+  <article>
       <video id="player" controls playsinline preload="auto" aria-label="Video preview"></video>
+      <div id="timeline"><div>Original<br>Adjusted</div>
+        <canvas id="bars" width="1600" height="48"></canvas>
+        <input id="scrub" type="range" min="0" step="1" aria-label="Seek in video" title="Drag to seek">
+      </div>
       <nav aria-label="Playhead">
-        <button id="back" title="Hold Shift for 10 ms">−100 ms</button><output id="clock" aria-live="off"></output>
-        <button id="ahead" title="Hold Shift for 10 ms">+100 ms</button>
+        <button id="back" title="Shift for 10 ms">−100 ms</button><output id="clock" aria-live="off"></output>
+        <button id="ahead" title="Shift for 10 ms">+100 ms</button>
         <button id="jump"><img src="icons/locate.svg" alt="">Go to cue</button>
-        <button id="near" title="Select the closest subtitle start without seeking">Find nearest</button>
+        <button id="near">Find nearest</button>
       </nav>
       <footer><span id="film"></span><label><input type="checkbox" id="original">Show original</label></footer>
-    </article>
-    <div id="help">
-      <div id="hint"><b>How to sync</b><p>Pause at a sound. Select its cue and set A. Repeat with B for drift.</p></div>
-      <div id="steps">
-        <b>Try the demo · Beacon Bay</b><p>Set A. Choose Last flash, then Set B. Check the middle at 8s.</p>
-        <button>First flash · 2s</button><button>Middle · 8s</button><button>Last flash · 14s</button>
-      </div>
-    </div>
-  </section>
+    <aside id="steps"><b>Beacon Bay</b> · Match two flashes. Check the one in between.
+      <div><button id="first">Pin first · 2s</button><button id="last">Pin last · 14s</button>
+        <button id="middle">Check · 8s</button></div>
+    </aside>
+  </article>
+
   <article id="panel">
     <div class="bar"><h2>Subtitles</h2><span id="count"></span></div>
     <div id="rows" aria-label="Subtitle cues"></div>

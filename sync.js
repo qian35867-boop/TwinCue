@@ -11,13 +11,10 @@ function readSrt(raw, name) {
       const [h, m, s, ms] = value.split(/[:,]/).map(Number)
       return ((h * 60 + m) * 60 + s) * 1000 + ms
     }
-    if (!times) throw Error(where + ' needs a start --> end time range.')
-    const start = millis(times[1]), end = millis(times[2])
+    const start = millis(times?.[1]), end = millis(times?.[2])
     if (end <= start) throw Error(where + ' must end after it starts.')
-    i += 2
-    while (lines[i]?.trim()) {
+    for (i = line + 2; lines[i]?.trim(); i += 2) {
       if (/^\s*\d\d:\d\d:\d\d,\d{3}\s*-->/.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
-      i += 2
     }
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)
     if (cues.length >= 12000) throw Error('Use a track with at most 12,000 subtitles.')
@@ -58,10 +55,8 @@ function stamp(ms) {
 // Replace only the two clock fields of each validated timing line.
 function serialize(lines, cues) {
   const copy = lines.slice()
-  for (const { line, start, end } of cues) {
-    const times = [start, end]
-    copy[line] = copy[line].replace(/\d\d:\d\d:\d\d,\d{3}/g, () => stamp(times.shift()))
-  }
+  for (const { line, start, end } of cues)
+    copy[line] = copy[line].replace(/\S{12}(\s*-->\s*)\S{12}/, (_, arrow) => stamp(start) + arrow + stamp(end))
   return copy.join('')
 }
 
