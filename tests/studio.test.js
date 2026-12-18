@@ -155,6 +155,10 @@ test('selection keeps the playhead still; jump respects the chosen preview and n
   assert.equal(ui.player.currentTime, 16.9)
   ui.ahead.click()
   assert.equal(ui.player.currentTime, 17)
+  ui.back.onclick({ shiftKey: true })
+  assert.equal(ui.player.currentTime, 16.99)
+  ui.ahead.onclick({ shiftKey: true })
+  assert.equal(ui.player.currentTime, 17)
 })
 
 test('a bad pair disables saving, retains the original preview and can be fixed in place', () => {

@@ -16,7 +16,7 @@ function readSrt(raw) {
     if (end <= start) throw Error(where + ' must end after it starts.')
     i += 2
     while (lines[i]?.trim()) {
-      if (/^\s*\d+:\S+\s*-->/.test(lines[i])) throw Error('Missing blank line before SRT line ' + (i / 2 + 1))
+      if (/^\s*\d\d:\d\d:\d\d,\d{3}\s*-->/.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
       i += 2
     }
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)

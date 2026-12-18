@@ -58,6 +58,37 @@ test('overlap, cue order and original duration survive an offset from either pin
   }
 })
 
+test('ordinary times, arrows and numeric dialogue are text, even on separate lines', () => {
+  const data = time + '\n12:30 --> lunch\n10\n3 < 7 --> still true\n'
+  const { cues, lines } = readSrt(data)
+  assert.equal(cues.length, 1)
+  assert.equal(serialize(lines, align(cues, [[0, 1500]])), data.replaceAll(',000', ',500'))
+  assert.throws(() => readSrt(data + '00:00:05,000 --> 00:00:06,000\nother'), /blank before line 5/)
+})
+
+test('a long chain of arrows in a broken header fails without being treated as timestamps', () => {
+  assert.throws(() => readSrt('1\n' + '00-->'.repeat(200000) + '\nbody'), /SRT line 2/)
+})
+
+test('a shift and its inverse preserve every byte across 300 mixed-format blocks', () => {
+  const fragments = []
+  for (let i = 0; i < 300; i++) {
+    const gap = ['\n', '\r', '\r\n'][i % 3]
+    const start = (i * 103237) % 86400000
+    const time = stamp(start) + ' \t-->  ' + stamp(start + 1000 + i)
+    const text = ['<i>&</i> #0123', '02:00:00,123 is the meeting time', '12:30 --> lunch', '\u{1f680}']
+    fragments.push([String(i).padStart(4, '0'), time, text[i % 4], '1', '', ''].join(gap))
+  }
+  const original = '\uFEFF' + fragments.join('')
+  const { lines, cues } = readSrt(original)
+  const fixed = align(cues, [[0, 333]])
+  const pass = readSrt(serialize(lines, fixed))
+  assert.equal(pass.cues.length, 300)
+  assert.deepEqual(pass.cues, fixed)
+  const back = align(pass.cues, [[0, 0]])
+  assert.equal(serialize(pass.lines, back), original)
+})
+
 test('only timing fields change, including with BOM, positions, mixed newlines and tags', () => {
   const first = '00:01:05,998\t-->  00:01:06,320'
   const second = '00:01:06,498\t-->  00:01:06,820'
@@ -88,7 +119,7 @@ test('numbered or unnumbered, CR, LF, CRLF and optional terminal newline round t
 
 test('reject empty files, orphan headings, malformed blocks and missing separators', () => {
   for (const bad of ['', ' \n\n', '1', 'abc', 'WEBVTT', time, time + '\n \n', document + '\n2', document + document]) {
-    assert.throws(() => readSrt(bad), /No subtitles|SRT line|blank line/)
+    assert.throws(() => readSrt(bad), /No subtitles|SRT line|blank before line/)
   }
   assert.throws(() => readSrt(document + '\n2\nmalformed\nline'), /SRT line 7/)
 })

@@ -18,15 +18,15 @@
     <article>
       <video id="player" controls playsinline preload="auto" aria-label="Video preview"></video>
       <nav aria-label="Playhead">
-        <button id="back">−100 ms</button><output id="clock" aria-live="off"></output>
-        <button id="ahead">+100 ms</button>
+        <button id="back" title="Hold Shift for 10 ms">−100 ms</button><output id="clock" aria-live="off"></output>
+        <button id="ahead" title="Hold Shift for 10 ms">+100 ms</button>
         <button id="jump"><img src="icons/locate.svg" alt="">Go to cue</button>
         <button id="near" title="Select the closest subtitle start without seeking">Find nearest</button>
       </nav>
       <footer><span id="film"></span><label><input type="checkbox" id="original">Show original</label></footer>
     </article>
     <div id="help">
-      <div id="hint"><b>How to sync</b><p>Pause on a sound. Select its cue and set A. Repeat with B for drift.</p></div>
+      <div id="hint"><b>How to sync</b><p>Pause at a sound. Select its cue and set A. Repeat with B for drift.</p></div>
       <div id="steps">
         <b>Try the demo · Beacon Bay</b><p>Set A. Choose Last flash, then Set B. Check the middle at 8s.</p>
         <button>First flash · 2s</button><button>Middle · 8s</button><button>Last flash · 14s</button>

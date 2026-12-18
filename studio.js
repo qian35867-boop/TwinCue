@@ -8,7 +8,7 @@ const sample = readSrt(['One low chime', 'Two rising notes', 'Three bright bells
   return (i + 1) + '\n' + stamp(t) + ' --> ' + stamp(t + 2100) + '\n[' + text + ']'
 }).join('\n\n'))
 let movie, source, corrected, selected, pins, filename, pending
-const visibleCues = () => original.checked || !corrected ? source?.cues : corrected
+const visibleCues = () => (original.checked || !corrected) ? source?.cues : corrected
 
 function seek(ms) {
   player.pause()
@@ -36,13 +36,14 @@ function message(text, error = false) {
   $('status').classList.toggle('error', error)
 }
 
+// Always project from the imported times. A failed projection falls back to the original preview.
 function update() {
   const marks = pins.filter(Boolean)
   const ready = player.readyState && !player.error
   corrected = null
   try {
     if (source) corrected = align(source.cues, pins)
-    const shifts = marks.map(([i, t]) => (t - source.cues[i].start) + ' ms')
+    const shifts = marks.map(([i, t]) => '#' + (i + 1) + ' ' + (t - source.cues[i].start) + ' ms')
     if (marks.length === 1) shifts.push('Set ' + (pins[0] ? 'B' : 'A') + ' for drift.')
     const help = !source ? 'Open an SRT file.' : !ready ? 'Open a playable video.' : 'Set A at the first sound.'
     message(shifts.join('  ·  ') || help)
@@ -96,8 +97,8 @@ player.onloadedmetadata = () => {
 }
 player.onerror = () => { update(); message('Cannot play this video. Try another format.', true) }
 player.ontimeupdate = player.onemptied = () => { $('clock').textContent = clock(now()) }
-$('back').onclick = () => seek(now() - 100)
-$('ahead').onclick = () => seek(now() + 100)
+$('back').onclick = e => seek(now() - (e.shiftKey ? 10 : 100))
+$('ahead').onclick = e => seek(now() + (e.shiftKey ? 10 : 100))
 $('jump').onclick = () => seek(visibleCues()[selected].start)
 $('near').onclick = () => {
   const cues = visibleCues(), at = now()
@@ -123,6 +124,7 @@ $('media').onchange = event => {
   load(source === sample ? null : source, filename)
   event.target.value = ''
 }
+// A late file read must not overwrite a newer selection or a fresh demo.
 $('file').onchange = async event => {
   const file = pending = event.target.files[0]
   event.target.value = ''
@@ -134,7 +136,7 @@ $('file').onchange = async event => {
     if (source === sample) video()
     load(srt, file.name)
   } catch (e) {
-    if (pending === file) message(e.name === 'TypeError' ? 'Use a UTF-8 encoded SRT.' : e.message, true)
+    if (pending === file) message((e.name === 'TypeError' ? 'Use UTF-8.' : e.message) + ' Track unchanged.', true)
   }
 }
 $('save').onclick = () => {
