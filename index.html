@@ -14,19 +14,19 @@
 </header>
 <main>
   <article>
-      <video id="player" controls playsinline preload="auto" aria-label="Video preview"></video>
-      <div id="timeline"><div>Original<br>Adjusted</div>
-        <canvas id="bars" width="1600" height="48"></canvas>
-        <input id="scrub" type="range" min="0" step="1" aria-label="Seek in video" title="Drag to seek">
-      </div>
-      <nav aria-label="Playhead">
-        <button id="back" title="Shift for 10 ms">−100 ms</button><output id="clock" aria-live="off"></output>
-        <button id="ahead" title="Shift for 10 ms">+100 ms</button>
-        <button id="jump"><img src="icons/locate.svg" alt="">Go to cue</button>
-        <button id="near">Find nearest</button>
-      </nav>
-      <footer><span id="film"></span><label><input type="checkbox" id="original">Show original</label></footer>
-    <aside id="steps"><b>Beacon Bay</b> · Match two flashes. Check the one in between.
+    <video id="player" controls playsinline preload="auto" aria-label="Video preview"></video>
+    <div id="timeline"><div>Original<br>Adjusted</div>
+      <canvas id="bars" width="1600" height="48"></canvas>
+      <input id="scrub" type="range" min="0" step="1" aria-label="Seek in video" title="Drag to seek">
+    </div>
+    <nav aria-label="Playhead">
+      <button id="back" title="Shift for 10 ms">−100 ms</button><output id="clock" aria-live="off"></output>
+      <button id="ahead" title="Shift for 10 ms">+100 ms</button>
+      <button id="jump"><img src="icons/locate.svg" alt="">Go to cue</button>
+      <button id="near">Find nearest</button>
+    </nav>
+    <footer><span id="film"></span><label><input type="checkbox" id="original">Show original</label></footer>
+    <aside id="steps"><b>Beacon Bay</b> · Fix the drift in two pins, then check 8s.
       <div><button id="first">Pin first · 2s</button><button id="last">Pin last · 14s</button>
         <button id="middle">Check · 8s</button></div>
     </aside>

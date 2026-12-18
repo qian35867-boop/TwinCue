@@ -52,6 +52,7 @@ function studio() {
     clearRect() { this.rectangles.length = 0 }
   }
   nodes.bars.width = Number(html.match(/<canvas[^>]*width="(\d+)"/)[1])
+  nodes.bars.height = Number(html.match(/<canvas[^>]*height="(\d+)"/)[1])
   nodes.bars.getContext = type => {
     assert.equal(type, '2d')
     return paint
@@ -432,7 +433,7 @@ test('the timeline uses actual video length and both endpoints of every cue', ()
   ui.last.click()
   assert.equal(Number(ui.scrub.max), 20000)
   assert.equal(ui.scrub.disabled, false)
-  const bars = ui.paint.rectangles.filter(([, , , width]) => width < ui.bars.width).slice(-6)
+  const bars = ui.paint.rectangles.filter(([, , , width, height]) => width < ui.bars.width && height === 12)
   const ms = x => Math.round(20000 * x / ui.bars.width)
   const times = bars.map(([, left, , width]) => [ms(left), ms(left + width)])
   assert.deepEqual(times, [
@@ -554,4 +555,78 @@ test('the export name keeps one synced suffix after a round trip', async () => {
   ui.save.click()
   assert.equal(ui.downloads[1].name, 'Beacon Bay.synced.srt')
   assert.equal(await ui.downloads[1].blob.text(), await blob.text())
+})
+
+test('only the sample has flash markers, cleared on switching away and restored once on reload', async () => {
+  const ui = studio()
+  const flashes = () => ui.paint.rectangles.filter(([, , , , h]) => h > ui.bars.height / 2)
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  assert.deepEqual(flashes().map(([, x]) => Math.round(x * ui.scrub.max / ui.bars.width)), [2000, 8000, 14000])
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.equal(flashes().length, 0)
+  await ui.choose(ui.file, srt())
+  assert.equal(flashes().length, 0)
+  ui.demo.click()
+  ui.ready()
+  assert.equal(flashes().length, 3)
+})
+
+test('zero or missing duration cannot seek to an invalid time or produce non-finite geometry', () => {
+  for (const length of [0, NaN]) {
+    const ui = studio()
+    ui.ready(length)
+    assert.equal(ui.player.currentTime, 0)
+    assert.equal(ui.scrub.disabled, true)
+    assert.equal(ui.steps.hidden, true)
+    assert.equal(ui.a.disabled, true)
+    assert.ok(Number(ui.scrub.max) >= 1)
+    for (const [, ...coords] of ui.paint.rectangles) assert.ok(coords.every(Number.isFinite))
+    ui.ready(20)
+    assert.equal(ui.scrub.disabled, false)
+    assert.equal(ui.player.currentTime, 2)
+  }
+})
+
+test('when duration is unknown the scale includes the full original and corrected tracks', () => {
+  const ui = studio()
+  ui.ready(Infinity)
+  ui.player.currentTime = 6
+  ui.a.click()
+  assert.equal(Number(ui.scrub.max), 22100)
+  assert.equal(ui.track.cues.at(-1).endTime, 22.1)
+  for (const [, x, , w] of ui.paint.rectangles) assert.ok(x + w <= ui.bars.width + 1e-8)
+  ui.player.currentTime = 1
+  ui.a.click()
+  assert.equal(Number(ui.scrub.max), 19100)
+  assert.equal(ui.track.cues.at(-1).endTime, 17.1)
+})
+
+test('a manual pin during playback reads the paused time without triggering a second seek', () => {
+  const ui = studio()
+  ui.ready()
+  ui.player.paused = false
+  let seeks = 0
+  Object.defineProperty(ui.player, 'currentTime', {
+    get() { return this.paused ? 2.377 : 2.361 },
+    set() { seeks++ }
+  })
+  ui.a.click()
+  ui.player.onpause()
+  assert.equal(seeks, 0)
+  assert.equal(ui.player.paused, true)
+  assert.equal(ui.clock.textContent, '00:00:02.377')
+  assert.equal(Number(ui.scrub.value), 2377)
+  assert.equal(ui.track.cues[0].startTime, 2.377)
+})
+
+test('a short cue in a long movie keeps its actual duration instead of spreading across adjacent cues', async () => {
+  const ui = studio()
+  await ui.choose(ui.media, clip)
+  ui.ready(7200)
+  await ui.choose(ui.file, srt(captions.replace('04,000', '03,100')))
+  const bar = ui.paint.rectangles.find(([, , , width]) => width < ui.bars.width)
+  assert.equal(Math.round(7200000 * bar[3] / ui.bars.width), 100)
 })

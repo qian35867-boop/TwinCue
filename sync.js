@@ -13,9 +13,8 @@ function readSrt(raw, name) {
     }
     const start = millis(times?.[1]), end = millis(times?.[2])
     if (end <= start) throw Error(where + ' must end after it starts.')
-    for (i = line + 2; lines[i]?.trim(); i += 2) {
+    for (i = line + 2; lines[i]?.trim(); i += 2)
       if (/^\s*\d\d:\d\d:\d\d,\d{3}\s*-->/.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
-    }
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)
     if (cues.length >= 12000) throw Error('Use a track with at most 12,000 subtitles.')
     cues.push({ line, start, end, text: lines.slice(line + 2, i - 1).join('') })
@@ -47,10 +46,8 @@ function align(cues, pins) {
   })
 }
 
-function stamp(ms) {
-  const two = n => String(Math.floor(n)).padStart(2, '0')
-  return [ms / 3600000, ms / 60000 % 60, ms / 1000 % 60].map(two).join(':') + ',' + String(ms % 1000).padStart(3, '0')
-}
+const pad = (n, width = 2) => String(Math.floor(n)).padStart(width, '0')
+const stamp = t => `${pad(t / 3600000)}:${pad(t / 60000 % 60)}:${pad(t / 1000 % 60)},${pad(t % 1000, 3)}`
 
 // Replace only the two clock fields of each validated timing line.
 function serialize(lines, cues) {

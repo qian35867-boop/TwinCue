@@ -12,7 +12,7 @@ Extract the whole folder and open **`index.html`** in a recent desktop browser. 
 
 ### Try Beacon Bay
 
-1. Click **Pin first · 2s**. The lower track shifts one second to the left. The middle cue is still a second late.
+1. Click **Pin first · 2s**. The lower track shifts one second to the left. The middle cue is still a second late. Click **Check · 8s** to see the flash without its caption.
 2. Click **Pin last · 14s**. The interval between the two pins shrinks from 14 to 12 seconds.
 3. Click **Check · 8s**. The middle caption now appears with the light, even though you never pinned it. Toggle **Show original** to compare at that instant.
 4. Click **Export SRT** to save `Beacon Bay.synced.srt`. The preview switch never changes the export.
@@ -42,6 +42,8 @@ Open a local video and a UTF-8 SRT in either order. Pause at the start of a soun
 | A or B | Replace that pin with the selected cue and the current playhead time |
 | Reset pins | Restore the imported timing |
 
+The three thin lines in the demo mark the flashes. The thick white line follows playback. Use the slider’s arrow keys for 1 ms steps. If the video has no finite duration, the timeline spans the original and adjusted subtitles.
+
 Rows show start and end times before calibration, then original and adjusted starts. Cue numbers refer to list order. Export preserves numbering, line endings, the UTF-8 byte order mark, tags and dialogue. Loading another valid file resets the pins. Replacing a video keeps the selected line in your own SRT. An invalid SRT leaves the previous track in place.
 
 ## How it works
@@ -59,7 +61,7 @@ Pins must preserve time order. Negative times, durations that round to zero and 
 
 ## Verification
 
-Run `node --test` in this folder with Node.js 24. The 44 tests use only built-in modules. They cover exact arithmetic, malformed files, byte preservation, file-selection races, timeline geometry, seeking, video changes, the 12,000-cue boundary and the download payload. Controller tests use in-memory substitutes for the player and page elements.
+Run `node --test` in this folder with Node.js 24. The 49 tests use only built-in modules. They cover exact arithmetic, malformed files, byte preservation, file-selection races, timeline geometry, seeking, missing durations, video changes, the 12,000-cue boundary and the download payload. Controller tests use in-memory substitutes for the player and page elements.
 
 To verify a download, check that the three caption ranges are 2.000–3.800, 8.000–9.800 and 14.000–15.800 seconds. Setting both pins on the same cue should disable export until you correct the pins.
 
@@ -68,9 +70,9 @@ The [official Sprint counter](https://codeolympics.com/winter-2026/sprint_count.
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 45 |
-| `style.css` | 53 |
-| `studio.js` | 147 |
-| `sync.js` | 55 |
+| `style.css` | 51 |
+| `studio.js` | 152 |
+| `sync.js` | 52 |
 
 ## AI and asset credits
 
