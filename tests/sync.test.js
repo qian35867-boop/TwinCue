@@ -1,0 +1,129 @@
+const { test } = require('node:test')
+const { strict: assert } = require('node:assert')
+const { align, stamp, readSrt, serialize } = require('../sync.js')
+
+const cue = (start, end = start + 1000) => ({ start, end })
+const span = c => [c.start, c.end]
+const time = '00:00:01,000 --> 00:00:02,000'
+const document = `1\n${time}\nHello\n世界\n`
+
+test('timestamps include leading zeros and hours do not wrap at midnight', () => {
+  assert.equal(stamp(0), '00:00:00,000')
+  assert.equal(stamp(3600000 + 61009), '01:01:01,009')
+  assert.equal(stamp(86399999), '23:59:59,999')
+  assert.equal(stamp(86400000), '24:00:00,000')
+  assert.equal(stamp(359999999), '99:59:59,999')
+})
+
+test('two anchors entered in either order produce exactly the same result', () => {
+  const input = [cue(10000), cue(2000), cue(6000)]
+  const pins = [[0, 11000], [1, 2200]]
+  assert.deepEqual(align(input, pins).map(span), [[11000, 12100], [2200, 3300], [6600, 7700]])
+  assert.deepEqual(align(input, pins), align(input, [...pins].reverse()))
+  assert.deepEqual(pins[0], [0, 11000])
+  assert.equal(input[0].start, 10000)
+})
+
+test('the same slope applies before the first and after the last anchor', () => {
+  const input = [cue(1000), cue(3000), cue(500, 4000)]
+  assert.deepEqual(span(align(input, [[0, 2000], [1, 6000]])[2]), [1000, 8000])
+})
+
+test('a half millisecond always rounds up, independently for each endpoint', () => {
+  const input = [cue(0), cue(2000), cue(1, 3)]
+  assert.deepEqual(span(align(input, [[0, 0], [1, 3000]])[2]), [2, 5])
+})
+
+test('a sub-ms negative start is rejected even if rounding would hide it', () => {
+  assert.throws(() => align([cue(2000), cue(1000, 2500)], [[0, 500]]), /Subtitle 2.*before zero/)
+  assert.throws(() => align([cue(1), cue(11), cue(0)], [[0, 0], [1, 1]]), /Subtitle 3.*before zero/)
+})
+
+test('a shared origin, identical pins, zero slope or negative slope cannot calibrate', () => {
+  const input = [cue(5000), cue(5000), cue(8000)]
+  for (const i of [0, 1]) assert.throws(() => align(input, [[0, 6000], [i, 7000]]), /different start/)
+  for (const at of [6000, 4000]) assert.throws(() => align(input, [[0, 6000], [2, at]]), /later moment/)
+})
+
+test('rounding to zero duration cannot silently drop a cue', () => {
+  const input = [cue(0), cue(10000), cue(100, 102)]
+  assert.throws(() => align(input, [[0, 0], [1, 1000]]), /Subtitle 3.*1 ms/)
+  assert.deepEqual(span(input[2]), [100, 102])
+})
+
+test('overlap, cue order and original duration survive an offset from either pin', () => {
+  const input = [cue(1000, 3000), cue(2000, 4000)]
+  for (const pins of [[[0, 2000]], [null, [1, 3000]]]) {
+    assert.deepEqual(align(input, pins).map(span), [[2000, 4000], [3000, 5000]])
+  }
+})
+
+test('only timing fields change, including with BOM, positions, mixed newlines and tags', () => {
+  const first = '00:01:05,998\t-->  00:01:06,320'
+  const second = '00:01:06,498\t-->  00:01:06,820'
+  const original = `\uFEFF 045 \r\n ${first} X1:20 X2:80 Y1:30 Y2:70\r\n<i>5 & 8</i>\r\n<未知> 10:00:02,345\n \t\r\n` +
+    '67\n00:03:00,001-->00:03:06,020\n1 --> 2 🎙️'
+  const { lines, cues } = readSrt(original)
+  assert.equal(cues.length, 2)
+  assert.equal(cues[0].text, '<i>5 & 8</i>\r\n<未知> 10:00:02,345')
+  assert.equal(cues[1].text, '1 --> 2 🎙️')
+  const fixed = align(cues, [[0, 66498]])
+  const output = serialize(lines, fixed)
+  assert.equal(output, original.replace(first, second).replace('00,001-->', '00,501-->').replace('06,020', '06,520'))
+  assert.equal(serialize(lines, fixed), output)
+  assert.equal(serialize(lines, cues), original)
+  assert.deepEqual(readSrt(output).cues, fixed)
+})
+
+test('numbered or unnumbered, CR, LF, CRLF and optional terminal newline round trip byte-for-byte', () => {
+  for (const ending of ['\n', '\r', '\r\n']) {
+    for (const raw of [document, '\n' + document.trim(), document.slice(2), '\uFEFF' + document.slice(2), document + '\n' + document]) {
+      const srt = raw.replaceAll('\n', ending)
+      const { lines, cues } = readSrt(srt)
+      assert.equal(serialize(lines, align(cues, [])), srt)
+      assert.equal(cues[0].text, 'Hello' + ending + '世界')
+    }
+  }
+})
+
+test('reject empty files, orphan headings, malformed blocks and missing separators', () => {
+  for (const bad of ['', ' \n\n', '1', 'abc', 'WEBVTT', time, time + '\n \n', document + '\n2', document + document]) {
+    assert.throws(() => readSrt(bad), /No subtitles|SRT line|blank line/)
+  }
+  assert.throws(() => readSrt(document + '\n2\nmalformed\nline'), /SRT line 7/)
+})
+
+test('invalid minute, second, punctuation, duration and position data are not accepted', () => {
+  for (const bad of ['00:60:00,000', '00:00:60,000', '0:00:01,000','00:00:01.000',
+    '00:00:01,0', '00:00:02,000', '00:00:03,000', 'NaN', '-01:00:01,000']) {
+    assert.throws(() => readSrt(document.replace('00:00:01,000', bad)), /SRT line 2/)
+  }
+  assert.throws(() => readSrt(document.replace(time, time + ' bogus')), /SRT line 2/)
+})
+
+test('upper bound covers the end as well as the start', () => {
+  const input = [cue(1000)]
+  assert.equal(align(input, [[0, 359998999]])[0].end, 359999999)
+  assert.throws(() => align(input, [[0, 359999000]]), /100 hours/)
+})
+
+test('deterministic long timelines agree with an independent exact remainder calculation', () => {
+  let seed = 17
+  function random(range) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed % range
+  }
+  for (let k = 0; k < 2000; k++) {
+    const x = random(10000), y = random(10000)
+    const run = 250000000 + random(100000000), rise = 240000000 + random(110000000)
+    const input = [cue(x), cue(x + run), cue(x + random(run))]
+    const fixed = align(input, [[0, y], [1, y + rise]])
+    for (const [i, source] of input.entries()) {
+      for (const name of ['start', 'end']) {
+        const value = BigInt(source[name] - x) * BigInt(rise)
+        const roundUp = (value % BigInt(run)) * 2n >= BigInt(run)
+        assert.equal(fixed[i][name], y + Number(value / BigInt(run)) + Number(roundUp))
+      }
+    }
+  }
+})
