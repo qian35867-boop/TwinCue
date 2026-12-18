@@ -5,7 +5,7 @@ const { align, stamp, readSrt, serialize } = require('../sync.js')
 const cue = (start, end = start + 1000) => ({ start, end })
 const span = c => [c.start, c.end]
 const time = '00:00:01,000 --> 00:00:02,000'
-const document = `1\n${time}\nHello\n世界\n`
+const document = `1\n${time}\nHello\n\u{4e16}\u{754c}\n`
 
 test('timestamps include leading zeros and hours do not wrap at midnight', () => {
   assert.equal(stamp(0), '00:00:00,000')
@@ -61,12 +61,12 @@ test('overlap, cue order and original duration survive an offset from either pin
 test('only timing fields change, including with BOM, positions, mixed newlines and tags', () => {
   const first = '00:01:05,998\t-->  00:01:06,320'
   const second = '00:01:06,498\t-->  00:01:06,820'
-  const original = `\uFEFF 045 \r\n ${first} X1:20 X2:80 Y1:30 Y2:70\r\n<i>5 & 8</i>\r\n<未知> 10:00:02,345\n \t\r\n` +
-    '67\n00:03:00,001-->00:03:06,020\n1 --> 2 🎙️'
+  const original = `\uFEFF 045 \r\n ${first} X1:20 X2:80 Y1:30 Y2:70\r\n<i>5 & 8</i>\r\n<\u{672a}\u{77e5}> 10:00:02,345\n \t\r\n` +
+    '67\n00:03:00,001-->00:03:06,020\n1 --> 2 \u{1f399}\u{fe0f}'
   const { lines, cues } = readSrt(original)
   assert.equal(cues.length, 2)
-  assert.equal(cues[0].text, '<i>5 & 8</i>\r\n<未知> 10:00:02,345')
-  assert.equal(cues[1].text, '1 --> 2 🎙️')
+  assert.equal(cues[0].text, '<i>5 & 8</i>\r\n<\u{672a}\u{77e5}> 10:00:02,345')
+  assert.equal(cues[1].text, '1 --> 2 \u{1f399}\u{fe0f}')
   const fixed = align(cues, [[0, 66498]])
   const output = serialize(lines, fixed)
   assert.equal(output, original.replace(first, second).replace('00,001-->', '00,501-->').replace('06,020', '06,520'))
@@ -81,7 +81,7 @@ test('numbered or unnumbered, CR, LF, CRLF and optional terminal newline round t
       const srt = raw.replaceAll('\n', ending)
       const { lines, cues } = readSrt(srt)
       assert.equal(serialize(lines, align(cues, [])), srt)
-      assert.equal(cues[0].text, 'Hello' + ending + '世界')
+      assert.equal(cues[0].text, 'Hello' + ending + '\u{4e16}\u{754c}')
     }
   }
 })
