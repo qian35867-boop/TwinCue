@@ -20,20 +20,20 @@
       <input id="scrub" type="range" min="0" step="1" aria-label="Seek in video" title="Drag to seek">
     </div>
     <nav aria-label="Playhead">
-      <button id="back" title="Shift for 10 ms">−100 ms</button><output id="clock" aria-live="off"></output>
-      <button id="ahead" title="Shift for 10 ms">+100 ms</button>
+      <button id="back" value="-1" title="Shift for 10 ms">−100 ms</button><output id="clock" aria-live="off"></output>
+      <button id="ahead" value="1" title="Shift for 10 ms">+100 ms</button>
       <button id="jump"><img src="icons/locate.svg" alt="">Go to cue</button>
       <button id="near">Find nearest</button>
     </nav>
     <footer><span id="film"></span><label><input type="checkbox" id="original">Show original</label></footer>
-    <aside id="steps"><b>Beacon Bay</b> · Fix the drift in two pins, then check 8s.
+    <aside id="steps"><b>Beacon Bay</b> · Thin lines mark flashes. Pin two and check the middle one.
       <div><button id="first">Pin first · 2s</button><button id="last">Pin last · 14s</button>
         <button id="middle">Check · 8s</button></div>
     </aside>
   </article>
 
   <article id="panel">
-    <div class="bar"><h2>Subtitles</h2><span id="count"></span></div>
+    <div class="bar"><h2>Subtitles</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
     <div id="rows" aria-label="Subtitle cues"></div>
     <div class="bar"><strong id="chosen"></strong><button id="reset">Reset pins</button></div>
     <div id="pins"><button id="a">Set A</button><button id="b">Set B</button></div>

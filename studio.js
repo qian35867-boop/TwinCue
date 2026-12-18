@@ -1,12 +1,12 @@
 const $ = id => document.getElementById(id)
 const player = $('player'), rows = $('rows'), original = $('original'), scrub = $('scrub')
+const page = $('page'), pageSize = 50
 const track = player.addTextTrack('subtitles', 'TwinCue')
 const clock = ms => stamp(ms).replace(',', '.')
 const now = () => Math.round(player.currentTime * 1000)
-const sample = readSrt(['One low chime', 'Two rising notes', 'Three bright bells'].map((text, i) => {
-  const t = 3000 + 7000 * i
-  return (i + 1) + '\n' + stamp(t) + ' --> ' + stamp(t + 2100) + '\n[' + text + ']'
-}).join('\n\n'), 'Beacon Bay.srt')
+const sounds = [[3000, 'One low chime'], [10000, 'Two rising notes'], [17000, 'Three bright bells']]
+const sample = readSrt(sounds.map(([t, text], i) =>
+  `${i + 1}\n${stamp(t)} --> ${stamp(t + 2100)}\n[${text}]`).join('\n\n'), 'Beacon Bay.srt')
 let source, corrected, selected, pins, pending
 const visibleCues = () => original.checked || !corrected ? source?.cues : corrected
 
@@ -15,15 +15,25 @@ function pauseAt(ms) {
   player.pause()
   if (ms != null && player.duration > 0) player.currentTime = Math.max(0, Math.min(ms / 1000, player.duration))
 }
+// Reuse up to 50 buttons. Track times, searching and export always use every cue.
 function select(index) {
-  rows.children[selected]?.setAttribute('aria-pressed', 'false')
   selected = index
-  rows.children[index]?.setAttribute('aria-pressed', 'true')
   $('chosen').textContent = source ? 'Selected cue ' + (index + 1) : 'No cue selected'
+  const base = index - index % pageSize, group = source?.cues.slice(base, base + pageSize) || []
+  page.value = base
+  if (rows.children.length !== group.length) rows.replaceChildren(...group.map(() => document.createElement('button')))
+  for (const [j, cue] of group.entries()) {
+    const i = base + j, button = rows.children[j], time = document.createElement('small')
+    time.textContent = clock(cue.start) + (corrected ? ' → ' + clock(corrected[i].start) : ' – ' + clock(cue.end))
+    button.setAttribute('aria-pressed', String(i === index))
+    button.setAttribute('data-n', pad(i + 1))
+    button.replaceChildren(cue.text, time)
+    button.onclick = () => select(i)
+  }
 }
 
-// Draw ticks once per edit. The range thumb moves independently as the film plays.
-function draw() {
+// Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
+const draw = player.ondurationchange = () => {
   const ctx = $('bars').getContext('2d'), width = ctx.canvas.width
   ctx.clearRect(0, 0, width, ctx.canvas.height)
   // Some recordings have no duration metadata. In that case use the subtitle span.
@@ -32,8 +42,6 @@ function draw() {
   scrub.max = ms > 0 && Number.isFinite(ms) ? ms : Math.max(extent(source?.cues), extent(corrected))
   const scale = width / scrub.max
   for (const [cues, y, ink] of [[source?.cues, 6, '#ffb189'], [corrected, 30, '#67e3cf']]) {
-    ctx.fillStyle = '#353857'
-    ctx.fillRect(0, y, width, 12)
     ctx.fillStyle = ink
     for (const c of cues || []) ctx.fillRect(c.start * scale, y, (c.end - c.start) * scale, 12)
   }
@@ -43,12 +51,13 @@ function draw() {
 
 // Use native cues for full screen. Leave room for the playback controls.
 function preview(cues = visibleCues() || []) {
-  track.mode = 'showing'
+  track.mode = 'hidden'
   while (track.cues.length) track.removeCue(track.cues[track.cues.length - 1])
   for (const { start, end, text } of cues) {
     const literal = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
     track.addCue(Object.assign(new VTTCue(start / 1000, end / 1000, literal), { line: -4 }))
   }
+  track.mode = 'showing'
 }
 function message(text, error = false) {
   $('status').textContent = text
@@ -68,16 +77,12 @@ function update(event) {
   try {
     if (player.error) throw Error('Cannot play this video. Try another format.')
     if (marks.length) corrected = align(source.cues, pins)
-    const start = source === sample ? 'Pin the first flash to shift all cues.' : 'Select a cue. Pause at its sound.'
-    const help = !source ? 'Open an SRT file.' : !ready ? 'Open a video.' : start
-    const next = 'Offset applied. Set ' + (pins[0] ? 'B' : 'A') + ' on another cue for drift.'
-    message(!corrected ? help : marks.length === 1 ? next : corrected.length + ' cues retimed. Toggle Show original.')
+    const help = !source ? 'Open an SRT file.' : !ready ? 'Open a video.' : 'Pin a cue at the start of its sound.'
+    const next = corrected?.length === 1 ? 'Ready to export.' : `Shifted. Set ${pins[0] ? 'B' : 'A'} for drift.`
+    message(!corrected ? help : marks.length === 1 ? next : corrected.length + ' cues retimed. Try Show original.')
   } catch (error) { message(error.message, true) }
   original.disabled = $('save').disabled = !corrected
-  for (const [i, cue] of (source?.cues || []).entries()) {
-    const change = corrected ? ' → ' + clock(corrected[i].start) : ' – ' + clock(cue.end)
-    rows.children[i].lastChild.textContent = clock(cue.start) + change
-  }
+  select(selected)
   const label = (key, pin) => pin ? key + ' · #' + (pin[0] + 1) + ' · ' + clock(pin[1]) : 'Set ' + key
   $('a').textContent = label('A', pins[0])
   $('b').textContent = label('B', pins[1])
@@ -98,14 +103,11 @@ function load(srt, file) {
   if (file && source === srt) return $('reset').onclick()
   source = srt
   $('count').textContent = srt ? srt.name + ' · ' + srt.cues.length : 'Open an SRT file'
-  rows.replaceChildren()
-  for (const [i, cue] of (srt?.cues || []).entries()) {
-    const button = document.createElement('button')
-    button.append(cue.text, document.createElement('small'))
-    button.onclick = () => select(i)
-    rows.append(button)
-  }
-  select(0)
+  const n = srt?.cues.length || 0
+  page.replaceChildren()
+  for (let i = 0; i < n; i += pageSize) page.add(new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i))
+  page.hidden = n <= pageSize
+  selected = rows.scrollTop = 0
   $('reset').onclick()
 }
 player.onloadedmetadata = player.onerror = update
@@ -114,29 +116,27 @@ player.ontimeupdate = player.onemptied = player.onseeked = player.onpause = () =
   $('clock').textContent = clock(now())
 }
 scrub.oninput = () => pauseAt(scrub.value)
-$('back').onclick = e => pauseAt(now() - (e.shiftKey ? 10 : 100))
-$('ahead').onclick = e => pauseAt(now() + (e.shiftKey ? 10 : 100))
+$('back').onclick = $('ahead').onclick = e => pauseAt(now() + Number(e.currentTarget.value) * (e.shiftKey ? 10 : 100))
 $('jump').onclick = () => pauseAt(visibleCues()[selected].start)
 $('near').onclick = () => {
   const cues = visibleCues(), at = now()
   const distance = cue => Math.abs(cue.start - at)
   select(cues.reduce((best, cue, i) => distance(cue) < distance(cues[best]) ? i : best, 0))
-  rows.children[selected].scrollIntoView({ block: 'nearest' })
+  rows.children[selected % pageSize].scrollIntoView({ block: 'nearest' })
 }
+page.onchange = () => { rows.scrollTop = 0; select(Number(page.value)) }
 original.onchange = () => preview()
 $('reset').onclick = () => { pins = []; update() }
 function pin(slot, index = selected, time) {
-  select(index)
   pauseAt(time)
-  if (slot === null) return
+  selected = index
   pins[slot] = [index, time ?? now()]
   update()
 }
-$('a').onclick = () => pin(0)
-$('b').onclick = () => pin(1)
+for (const [slot, id] of ['a', 'b'].entries()) $(id).onclick = () => pin(slot)
 $('first').onclick = () => pin(0, 0, 2000)
 $('last').onclick = () => pin(1, 2, 14000)
-$('middle').onclick = () => pin(null, 1, 8000)
+$('middle').onclick = () => { select(1); pauseAt(8000) }
 
 // A late file read must never overwrite a newer choice.
 $('file').onchange = $('media').onchange = async ({ target }) => {

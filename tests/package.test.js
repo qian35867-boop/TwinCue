@@ -34,3 +34,13 @@ test('all controls used by the controller exist once and SVGs are static vector 
     assert.doesNotMatch(svg, /<script|<style|<foreignObject|href=|\bon\w+=|url\(/i)
   }
 })
+
+test('the timing illustration and the standalone movie ship with the documentation only', () => {
+  const mp4 = readFileSync(file('docs/timing.mp4'))
+  assert.equal(mp4.toString('ascii', 4, 8), 'ftyp')
+  assert(mp4.includes(Buffer.from('avc1')) && mp4.includes(Buffer.from('mp4a')))
+  assert(mp4.indexOf('moov') > 0 && mp4.indexOf('moov') < mp4.indexOf('mdat'))
+  const still = readFileSync(file('docs/timing.png'))
+  assert.deepEqual([still.readUInt32BE(16), still.readUInt32BE(20)], [1280, 720])
+  assert.doesNotMatch(html + text('studio.js'), /docs\/timing/)
+})

@@ -10,17 +10,18 @@ button:enabled:hover, header label:is(:hover,:focus-within) { outline: 2px solid
 button:disabled { cursor: default; opacity: .52 }
 #demo, #reset { background: transparent; border-color: transparent; color: #5441c7; margin-left: auto }
 main { display: flex; flex-wrap: wrap; gap: 20px; align-items: start }
-article { background: white; border-radius: 18px; border: 1px solid #dedfeb; flex: 1.5 1 518px; min-width: 0 }
+article { background: white; border-radius: 18px; border: 1px solid #dedfeb; flex: 1.5 1 500px; min-width: 0 }
 video { background: #171932; display: block; width: 100%; aspect-ratio: 16/9; border-radius: 17px 17px 0 0 }
 video::cue { font: 600 clamp(16px,1.4vw,24px) "Segoe UI",sans-serif; background: #10112be6 }
 #timeline { display: grid; grid-template-columns: auto 1fr; gap: 15px; padding: 8px 18px; background: #191a34 }
 #timeline div { font: 600 13px/24px "Segoe UI",sans-serif; color: #67e3cf }
 #timeline div::first-line { color: #ffb189 }
 canvas, #scrub { width: 100%; min-width: 0; grid-area: 1/2; height: 48px; margin: 0 }
+canvas { background: repeating-linear-gradient(transparent 0 6px, #353857 6px 18px, transparent 18px 24px) }
 #scrub { appearance: none; background: transparent; cursor: ew-resize }
 #scrub::-webkit-slider-thumb { appearance: none; background: white; width: 4px; height: 48px; border-radius: 4px }
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
-nav, article footer { padding: 9px 18px; flex-wrap: wrap }
+nav, article footer { padding: clamp(4px, 10vh - 62px, 9px) 18px; flex-wrap: wrap }
 nav button { font-size: 13px; padding: 8px }
 output { font: bold 15px Consolas,monospace }
 #jump, footer label { margin-left: auto; flex-shrink: 0; gap: 5px }
@@ -29,17 +30,17 @@ span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { justify-content: center; padding: 20px; border-top: 1px solid #e9eaf3 }
 [type=checkbox] { accent-color: #5441df; width: 16px; height: 16px }
 aside { padding: 12px 18px 15px; background: #f0efff; border-radius: 0 0 17px 17px; color: #373168 }
-aside button { flex: 1; margin-top: 10px; color: #5141c1; padding: 9px 0; border-color: #d6d1fa }
-#panel { display: flex; flex-direction: column; padding: 20px; flex: 1 1 382px; align-self: stretch }
+aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 10px 1px; border-color: #c4befa }
+#panel { display: flex; flex-direction: column; padding: 20px; flex: 1 1 365px; align-self: stretch }
 .bar { justify-content: space-between; min-height: 40px }
-#rows { contain: size; overflow: auto; flex: 1 0 272px; margin: 10px -4px; padding: 4px; counter-reset: cue }
+select { color: #5140ce; padding: 6px; border: 1px solid #d9dbea; border-radius: 7px; font: inherit }
+#rows { contain: size; overflow: auto; flex: 1 0 272px; margin: 10px -4px; padding: 4px }
 #rows button { padding: 16px; margin-bottom: 10px; width: 100%; text-align: left; display: block; font-size: 15px }
 #rows button { overflow-wrap: anywhere; white-space: pre-line }
-#rows button::before { counter-increment: cue; content: counter(cue, decimal-leading-zero); margin-right: 12px }
+#rows button::before { content: attr(data-n); margin-right: 12px }
 #rows button::before, small { font: 14px Consolas,monospace; color: #585b79 }
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
-small { display: block; margin: 7px 0 0 27px }
-#pins button { flex: 1; color: #5140ce; padding: 13px 2px; border-color: #c4befa }
+small { display: block; margin: 7px 0 0 clamp(0px, 50vw - 160px, 27px) }
 #status { margin: 14px 0 20px; min-height: 20px; text-align: center }
 #status.error { color: #b62d43 }
 #save { border: none; padding: 15px; color: white; background: #5947e8; font-size: 16px }

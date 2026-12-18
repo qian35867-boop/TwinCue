@@ -27,12 +27,13 @@ function studio() {
   function node(tag) {
     const classes = new Set()
     return {
-      tag, children: [], textContent: '', attributes: {}, disabled: false, checked: false, value: '',
+      tag, children: [], textContent: '', attributes: {}, style: {}, disabled: false, checked: false, value: '',
       classList: {
         contains: key => classes.has(key),
         toggle: (key, on) => on ? classes.add(key) : classes.delete(key)
       },
       append(...children) { this.children.push(...children) },
+      add(option) { this.children.push(option) },
       scrollIntoView(options) { this.scrolled = options.block },
       replaceChildren(...children) { this.children = children },
       get lastChild() { return this.children.at(-1) },
@@ -41,11 +42,12 @@ function studio() {
       click() {
         if (this.disabled) return
         if (this.tag === 'a') downloads.push({ name: this.download, blob: blobs.get(this.href) })
-        else this.onclick?.({ target: this })
+        else this.onclick?.({ target: this, currentTarget: this })
       }
     }
   }
   for (const [, tag, id] of html.matchAll(/<(\w+)[^>]*\bid="([^"]+)"/g)) nodes[id] = node(tag)
+  for (const [, id, value] of html.matchAll(/<button id="([^"]+)" value="([^"]+)"/g)) nodes[id].value = value
   const paint = {
     canvas: nodes.bars, rectangles: [],
     fillRect(...args) { this.rectangles.push([this.fillStyle, ...args]) },
@@ -78,12 +80,15 @@ function studio() {
   class Cue {
     constructor(startTime, endTime, text) { Object.assign(this, { startTime, endTime, text }) }
   }
+  class Option {
+    constructor(text, value) { Object.assign(this, { text, value: String(value) }) }
+  }
   const document = {
     createElement: node,
     getElementById: id => nodes[id],
   }
   runInNewContext(source('sync.js') + '\n' + source('studio.js'), {
-    document, VTTCue: Cue, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
+    document, VTTCue: Cue, Option, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
   })
   function ready(duration = 20) {
     player.duration = duration
@@ -167,9 +172,9 @@ test('selection keeps the playhead still; jump respects the chosen preview and n
   assert.equal(ui.player.currentTime, 16.9)
   ui.ahead.click()
   assert.equal(ui.player.currentTime, 17)
-  ui.back.onclick({ shiftKey: true })
+  ui.back.onclick({ shiftKey: true, currentTarget: ui.back })
   assert.equal(ui.player.currentTime, 16.99)
-  ui.ahead.onclick({ shiftKey: true })
+  ui.ahead.onclick({ shiftKey: true, currentTarget: ui.ahead })
   assert.equal(ui.player.currentTime, 17)
 })
 
@@ -325,11 +330,21 @@ test('a 12,000-cue input can be located from either end and re-exported', async 
   ui.player.currentTime = 11999.9
   ui.near.click()
   assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.equal(ui.rows.children.length, 50)
+  assert.equal(ui.page.hidden, false)
+  assert.equal(ui.page.children.length, 240)
+  assert.equal(Number(ui.page.value), 11950)
+  assert.equal(ui.page.children.at(-1).text, '11951–12000')
+  assert.equal(ui.rows.children.at(-1).attributes['aria-pressed'], 'true')
+  assert.equal(ui.rows.children.at(-1).children[0], 'word 11999')
   assert.equal(ui.player.currentTime, 11999.9)
   ui.b.click()
   ui.player.currentTime = 0.9
   ui.near.click()
   assert.equal(ui.chosen.textContent, 'Selected cue 1')
+  assert.equal(Number(ui.page.value), 0)
+  assert.equal(ui.track.cues.length, 12000)
+  assert.equal(ui.rows.children[0].children[0], 'word 0')
   ui.a.click()
   ui.save.click()
   const { cues } = readSrt(await ui.downloads[0].blob.text())
@@ -339,7 +354,8 @@ test('a 12,000-cue input can be located from either end and re-exported', async 
   assert.equal(cues[8733].text, 'word 8733')
   await ui.choose(ui.file, srt(track + '\n\n' + captions))
   assert.match(ui.status.textContent, /12,000/)
-  assert.equal(ui.rows.children.length, 12000)
+  assert.equal(ui.rows.children.length, 50)
+  assert.equal(ui.track.cues.length, 12000)
 })
 
 test('a later local file wins over a slow read or a delayed error', async () => {
@@ -629,4 +645,167 @@ test('a short cue in a long movie keeps its actual duration instead of spreading
   await ui.choose(ui.file, srt(captions.replace('04,000', '03,100')))
   const bar = ui.paint.rectangles.find(([, , , width]) => width < ui.bars.width)
   assert.equal(Math.round(7200000 * bar[3] / ui.bars.width), 100)
+})
+
+test('a partial last page uses global cue numbers and keeps both pins when browsing', async () => {
+  const ui = studio()
+  const { stamp } = require('../sync')
+  const raw = Array.from({ length: 53 }, (_, i) => {
+    const t = (i + 1) * 1000
+    return stamp(t) + ' --> ' + stamp(t + 750) + '\nNote ' + (i + 1)
+  }).join('\n\n')
+  await ui.choose(ui.file, srt(raw))
+  await ui.choose(ui.media, clip)
+  ui.ready(60)
+  ui.player.currentTime = 1.5
+  ui.a.click()
+  assert.equal(ui.page.children[1].text, '51–53')
+  ui.rows.scrollTop = 850
+  ui.page.value = '50'
+  ui.page.onchange()
+  assert.equal(ui.rows.scrollTop, 0)
+  assert.equal(ui.rows.children[0].attributes['data-n'], '51')
+  assert.equal(ui.rows.children.length, 3)
+  assert.equal(ui.chosen.textContent, 'Selected cue 51')
+  assert.match(ui.rows.children[0].lastChild.textContent, /51\.000.*51\.500/)
+  ui.rows.children[2].click()
+  assert.equal(ui.chosen.textContent, 'Selected cue 53')
+  assert.equal(ui.player.currentTime, 1.5)
+  ui.player.currentTime = 53.5
+  ui.b.click()
+  ui.page.value = '0'
+  ui.page.onchange()
+  assert.match(ui.b.textContent, /#53/)
+  assert.equal(ui.rows.children.length, 50)
+  assert.equal(ui.track.cues.length, 53)
+  ui.save.click()
+  const result = readSrt(await ui.downloads[0].blob.text()).cues
+  assert.equal(result.length, 53)
+  assert.equal(result.at(-1).end, 54250)
+  ui.demo.click()
+  ui.ready()
+  assert.equal(ui.page.hidden, true)
+  assert.equal(ui.rows.children.length, 3)
+  assert.equal(ui.chosen.textContent, 'Selected cue 1')
+})
+
+test('cue range is hidden for exactly 50 items and pagination has no phantom page', async () => {
+  const ui = studio()
+  for (const count of [50, 51, 100, 101]) {
+    const text = Array(count).fill(captions.split('\r\n\r\n')[0]).join('\n\n')
+    await ui.choose(ui.file, srt(text))
+    assert.equal(ui.page.hidden, count === 50)
+    assert.equal(ui.page.children.length, Math.ceil(count / 50))
+    assert.equal(ui.rows.children.length, 50)
+    ui.page.value = ui.page.children.at(-1).value
+    ui.page.onchange()
+    assert.equal(ui.rows.children.length, count % 50 || 50)
+    ui.rows.children.at(-1).click()
+    assert.equal(ui.chosen.textContent, 'Selected cue ' + count)
+    assert.equal(ui.save.disabled, true)
+  }
+})
+
+test('late video duration updates rescale the timeline without disturbing pins or preview', () => {
+  const ui = studio()
+  ui.ready(Infinity)
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  ui.original.checked = true
+  ui.original.onchange()
+  ui.player.duration = 20.008
+  ui.player.ondurationchange()
+  assert.equal(Number(ui.scrub.max), 20008)
+  assert.equal(ui.player.currentTime, 8)
+  assert.equal(ui.original.checked, true)
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 10, 17])
+  assert.equal(ui.chosen.textContent, 'Selected cue 2')
+  assert.equal(ui.save.disabled, false)
+  assert.match(ui.a.textContent, /#1/)
+  assert.match(ui.b.textContent, /#3/)
+})
+
+test('a single subtitle can be shifted and exported without suggesting a second pin', async () => {
+  const ui = studio()
+  await ui.choose(ui.file, srt(captions.split('\r\n\r\n')[0]))
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.player.currentTime = 0
+  ui.b.click()
+  assert.match(ui.status.textContent, /ready to export/i)
+  ui.save.click()
+  assert.deepEqual(spans(readSrt(await ui.downloads[0].blob.text()).cues), [[0, 1000]])
+})
+
+test('the size limit accepts exactly 4 MiB and rejects one extra byte without replacing the track', async () => {
+  const ui = studio()
+  const raw = captions.padEnd(4 * 1024 * 1024, ' ')
+  const exact = new File([raw], 'exact.srt')
+  await ui.choose(ui.file, exact)
+  assert.equal(ui.rows.children.length, 2)
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.player.currentTime = 3
+  ui.a.click()
+  await ui.choose(ui.file, new File([raw, ' '], 'oversized.srt'))
+  assert.match(ui.status.textContent, /4 MiB.*unchanged/i)
+  assert.match(ui.count.textContent, /exact\.srt/)
+  ui.save.click()
+  const saved = ui.downloads[0]
+  assert.equal(saved.name, 'exact.synced.srt')
+  assert.equal(saved.blob.size, 4194304)
+  assert.equal((await saved.blob.text()) === raw, true)
+})
+
+test('two hours of drift are corrected on every page, including the last two endpoints', async () => {
+  const ui = studio()
+  const { stamp } = require('../sync')
+  const text = Array.from({ length: 12000 }, (_, i) => [
+    String(i + 1), stamp(i * 600) + ' --> ' + stamp(i * 600 + 500), 'Cue ' + (i + 1)
+  ].join('\r\n')).join('\r\n\r\n')
+  await ui.choose(ui.file, srt(text))
+  await ui.choose(ui.media, clip)
+  ui.ready(7200)
+  ui.ahead.click()
+  ui.a.click()
+  ui.player.currentTime = 7200
+  ui.near.click()
+  ui.jump.click()
+  ui.back.click()
+  ui.b.click()
+  assert.equal(ui.player.currentTime, 7199.4)
+  assert.equal(ui.rows.children.length, 50)
+  assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.equal(ui.rows.children.at(-1).attributes['data-n'], '12000')
+  assert.equal(ui.track.cues.length, 12000)
+  ui.original.checked = true
+  ui.original.onchange()
+  assert.equal(ui.track.cues[0].startTime, 0)
+  ui.save.click()
+  const result = await ui.downloads[0].blob.text()
+  const fixed = readSrt(result).cues
+  assert.equal(fixed.length, 12000)
+  assert.equal(result.match(/\r\n/g).length, text.match(/\r\n/g).length)
+  for (const [i, cue] of fixed.entries()) {
+    // Here the entire change in delay is 100 ms over 7,199,400 ms.
+    const expected = t => t + 100 - Math.ceil(100 * t / 7199400 - 0.5)
+    assert.equal(cue.start, expected(600 * i))
+    assert.equal(cue.end, expected(600 * i + 500))
+    assert.equal(cue.text, 'Cue ' + (i + 1))
+  }
+  await ui.choose(ui.file, srt(text + '\r\n\r\n' + captions))
+  assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.match(ui.status.textContent, /12,000/)
+  assert.equal(Number(ui.page.value), 11950)
+  await ui.choose(ui.media, clip)
+  ui.ready(7200)
+  assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.equal(Number(ui.page.value), 11950)
+  assert.equal(ui.save.disabled, true)
+  ui.demo.click()
+  ui.ready()
+  assert.equal(ui.page.hidden, true)
+  assert.equal(ui.track.cues.length, 3)
+  assert.equal(ui.player.currentTime, 2)
 })

@@ -2,80 +2,87 @@
 
 **Code Olympics Winter Championship 2026 · Sprint · 300 counted lines**
 
-A subtitle can be a second late at the start of a film and three seconds late at the end. TwinCue fixes both the delay and the drift. Pin two lines to the sounds they belong to, check the timing and export a new SRT. The files stay on your device.
+The first subtitle arrives one second late. By the end, it’s three seconds late. A single shift fixes the start and leaves the middle out of sync. TwinCue lets you pin two lines to their sounds, preview the result and save a new SRT. Your files stay on your device.
 
-**[Try TwinCue in your browser](https://qian35867-boop.github.io/TwinCue/)** · No account or sample files needed.
+**[Try the live demo](https://qian35867-boop.github.io/TwinCue/)** · [Watch the 20-second comparison](https://qian35867-boop.github.io/TwinCue/docs/timing.mp4)
 
 ## Run
 
-Extract the whole folder and open **`index.html`** in a recent desktop browser. Keep the files together. The app uses native browser APIs and needs no installation, account, server or network connection. The included 20-second film uses WebM with VP9 video and Opus audio.
+Open `index.html` in a recent desktop browser. If you downloaded a ZIP, extract the entire folder first. No install, account or server is required. The local copy runs offline. The included film uses WebM with VP9 video and Opus audio.
 
-### Try Beacon Bay
+## Try Beacon Bay
 
-1. Click **Pin first · 2s**. The lower track shifts one second to the left. The middle cue is still a second late. Click **Check · 8s** to see the flash without its caption.
-2. Click **Pin last · 14s**. The interval between the two pins shrinks from 14 to 12 seconds.
-3. Click **Check · 8s**. The middle caption now appears with the light, even though you never pinned it. Toggle **Show original** to compare at that instant.
-4. Click **Export SRT** to save `Beacon Bay.synced.srt`. The preview switch never changes the export.
-5. To check the saved file, choose **Open SRT** and select the download. Choose **Open video** and select `beacon.webm` from this folder. Play from the beginning without setting any pins.
+The lighthouse and chimes mark three moments at 2, 8 and 14 seconds. Only the first and last are needed for calibration.
 
-| Cue | Original start | A only | A and B |
+1. **Pin first · 2s** shifts every cue one second earlier. Click **Check · 8s** to see the middle flash without its caption. The line is still a second late.
+2. **Pin last · 14s** corrects the rate as well. The 14 seconds between subtitle starts now span 12 seconds of video.
+3. **Check · 8s** again. This time *[Two rising notes]* appears with the light. Toggle **Show original** to see the difference at the same frame. The check button never sets a pin.
+4. **Export SRT** saves `Beacon Bay.synced.srt`. Even with the original preview selected, the export uses the adjusted timing.
+
+| Caption | Original start | First pin only | Both pins |
 | --- | ---: | ---: | ---: |
 | One low chime | 3 s | 2 s | 2 s |
 | Two rising notes | 10 s | 9 s | **8 s** |
 | Three bright bells | 17 s | 16 s | 14 s |
 
-![At eight seconds the lighthouse flashes and only the corrected track shows Two rising notes.](docs/timing.png)
+![At eight seconds the lighthouse flashes and only the adjusted track shows Two rising notes.](docs/timing.png)
 
-*An independent render of both SRT files at eight seconds. Only the first and last cues were pinned.*
+*Both caption tracks were rendered independently from the original and exported SRT files. The middle cue was never pinned.*
+
+To check the download, use **Open SRT** to load it, then **Open video** to choose `beacon.webm` from this folder. Play from the beginning without setting pins. The captions should cover 2.000–3.800, 8.000–9.800 and 14.000–15.800 seconds.
 
 ## Use your own files
 
-Open a local video and a UTF-8 SRT in either order. Pause at the start of a sound, select the matching subtitle and set a pin. Use one pin for a fixed delay. For growing drift, add another near the opposite end. Either pin can come first.
+Open a local video and a UTF-8 SRT in either order. Pause at the start of a sound, select the matching subtitle and click **Set A**. One pin fixes a constant delay. For steady drift, add **Set B** near the opposite end. Either pin can come first.
 
 | Control | Effect |
 | --- | --- |
 | Click a subtitle | Select it without moving the playhead |
-| Drag on the timeline | Pause and seek. The orange bars mark the original ranges and the green bars mark the adjusted ranges |
-| Find nearest | Select the closest start time in the current preview, breaking ties by file order |
-| Go to cue | Move the playhead to the selected start time in that preview |
+| Cue range | For more than 50 cues, pick a group of 50. Its first cue becomes selected |
+| Drag on the timeline | Pause and seek. Arrow keys move the slider by 1 ms |
+| Find nearest | Select the closest start time in the current preview, even on another page. Ties follow file order |
+| Go to cue | Seek to the selected start in the current preview |
 | −100 ms / +100 ms | Pause and step through time. Hold Shift while clicking for 10 ms steps |
-| A or B | Replace that pin with the selected cue and the current playhead time |
-| Reset pins | Restore the imported timing |
+| A or B | Replace that pin with the selected cue and playhead time |
+| Reset pins | Return to the imported timing |
 
-The three thin lines in the demo mark the flashes. The thick white line follows playback. Use the slider’s arrow keys for 1 ms steps. If the video has no finite duration, the timeline spans the original and adjusted subtitles.
+Orange bars show the original ranges and green bars show the adjusted ranges. The thick white line follows playback. Thin lines mark the flashes in the demo. The timeline spans the clip, or both sets of subtitles if the clip has no finite duration.
 
-Rows show start and end times before calibration, then original and adjusted starts. Cue numbers refer to list order. Export preserves numbering, line endings, the UTF-8 byte order mark, tags and dialogue. Loading another valid file resets the pins. Replacing a video keeps the selected line in your own SRT. An invalid SRT leaves the previous track in place.
+Before calibration each row shows start and end. After calibration it shows the original and adjusted starts. Numbers refer to list order. Opening another valid file resets the pins. Replacing a video keeps the selection in your own SRT. A rejected subtitle file leaves your current track intact.
 
 ## How it works
 
-- **`sync.js`** keeps the original lines and separators. Each cue points to its timing line. Export changes just the two timestamps on that line.
-- A pin pairs a subtitle start `x` with a video time `y`. One pin adds `y − x`. With two pins sorted by subtitle time, every endpoint `t` becomes `y₁ + (t − x₁) × (y₂ − y₁) / (x₂ − x₁)`, including endpoints outside the pins.
-- Integer milliseconds and `BigInt` products avoid floating-point drift. Each endpoint rounds once to the nearest millisecond, with ties rounded up. Every edit starts from the imported track.
-- **`studio.js`** connects local files and the player. A native text track previews the same timings used for export. Caption markup is shown as literal text. The original video is never rewritten.
+- **`sync.js`** keeps the original lines and their separators. Each cue points back to its timing line. Export replaces only the two timestamps, preserving dialogue, tags, numbering, line endings and any UTF-8 byte order mark.
+- A pin pairs a subtitle start `x` with a video time `y`. One pin adds `y − x`. With two pins sorted by subtitle time, every endpoint `t` becomes `y₁ + (t − x₁) × (y₂ − y₁) / (x₂ − x₁)`. This also applies to times outside the pins.
+- Every edit starts from the imported timestamps. `BigInt` keeps the products exact on long timelines. Each endpoint rounds once to the nearest millisecond, with ties rounded up.
+- **`studio.js`** connects the player and local files. A native text track previews the result, including in full screen. It shows markup as literal text. The video is never rewritten.
+- At most 50 subtitle buttons are in the page at once. The timeline, preview, nearest-cue search and export still use the full track. Only the playhead and its clock need to move during playback.
 
 ## Boundaries
 
-Use a browser-playable video and an SRT of up to 4 MiB and 12,000 cues. Separate cues with blank lines. Each needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Numeric indices are optional. Overlaps are allowed.
+Use a browser-playable video and a UTF-8 SRT up to 4 MiB and 12,000 cues. Each cue needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Separate cues with blank lines. Numeric indices are optional. Overlaps are allowed.
 
-Pins must preserve time order. Negative times, durations that round to zero and results reaching 100 hours block export. Correct the pins or reset them. The model assumes uniform drift. Films with insertions or cuts may need separate adjustments on each side of an edit.
+Pins must have different subtitle starts and preserve time order. Negative times, intervals that round to zero and results reaching 100 hours block export. Fix the pins or reset them. Cues beyond the end of a short clip remain in the file. Seek precision depends on the browser and the video.
+
+Two pins assume a steady change in delay. A film with cuts or inserted scenes may need each segment timed separately.
 
 ## Verification
 
-Run `node --test` in this folder with Node.js 24. The 49 tests use only built-in modules. They cover exact arithmetic, malformed files, byte preservation, file-selection races, timeline geometry, seeking, missing durations, video changes, the 12,000-cue boundary and the download payload. Controller tests use in-memory substitutes for the player and page elements.
+Run `node --test` in this folder with Node.js 24. The 56 tests use only built-in modules. They cover exact timing, malformed inputs, byte preservation, file-selection races, missing durations, pagination, the 4 MiB and 12,000-cue limits, and the download payload. Controller tests use in-memory substitutes for the page and player.
 
-To verify a download, check that the three caption ranges are 2.000–3.800, 8.000–9.800 and 14.000–15.800 seconds. Setting both pins on the same cue should disable export until you correct the pins.
+For a manual error check, click **Load demo**, then **Set A** and **Set B** on the same line. Export should be disabled. Click **Pin last · 14s** to repair the second pin without reloading the video.
 
-The [official Sprint counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save it one directory above this folder and run `python ../sprint_count.py .` from here.
+The [official Sprint counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .` from here.
 
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 45 |
-| `style.css` | 51 |
-| `studio.js` | 152 |
+| `style.css` | 52 |
+| `studio.js` | 151 |
 | `sync.js` | 52 |
 
 ## AI and asset credits
 
-OpenAI Codex designed and implemented the app, wrote and ran the tests, prepared the documentation and produced the original Beacon Bay animation and synthesized chimes. Antigravity suggested timing edge cases and reviewed the timeline design, file handling and playback controls. DeepSeek reviewed the first-use flow and suggested a three-event demo. Codex evaluated the suggestions and made the changes.
+OpenAI Codex designed and implemented TwinCue, wrote and ran the tests, prepared the documentation and produced the original Beacon Bay animation and chimes. Antigravity reviewed the timing logic, file handling, mobile layout and long-track performance across three rounds. DeepSeek reviewed the first-use flow and suggested a three-event demo. Codex evaluated the suggestions and made the changes.
 
-The artwork, audio and timing comparison were rendered offline using custom production scripts, Pillow, NumPy and FFmpeg. The browser app ships with static media and uses no third-party runtime code.
+Custom production scripts, Pillow, NumPy and FFmpeg produced the artwork, sound and comparison film offline. The app uses built-in browser APIs and local static media. The comparison film and still are documentation only.
