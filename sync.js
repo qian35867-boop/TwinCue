@@ -1,5 +1,5 @@
 // All times are integer milliseconds. The original line endings stay in the odd slots.
-function readSrt(raw) {
+function readSrt(raw, name) {
   const lines = raw.split(/(\r\n?|\n)/), cues = []
   for (let i = 0; i < lines.length; i += 2) {
     if (!lines[i].trim()) continue
@@ -24,7 +24,7 @@ function readSrt(raw) {
     cues.push({ line, start, end, text: lines.slice(line + 2, i - 1).join('') })
   }
   if (!cues.length) throw Error('No subtitles found. Choose a UTF-8 SRT file.')
-  return { lines, cues }
+  return { name, lines, cues }
 }
 
 // Pins are [cue index, playhead ms]. A single pin moves both ends by a fixed offset.

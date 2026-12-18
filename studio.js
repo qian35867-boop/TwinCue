@@ -6,8 +6,8 @@ const now = () => Math.round(player.currentTime * 1000)
 const sample = readSrt(['One low chime', 'Two rising notes', 'Three bright bells'].map((text, i) => {
   const t = 3000 + i * 7000
   return (i + 1) + '\n' + stamp(t) + ' --> ' + stamp(t + 2100) + '\n[' + text + ']'
-}).join('\n\n'))
-let movie, source, corrected, selected, pins, filename, pending
+}).join('\n\n'), 'Beacon Bay.srt')
+let movie, source, corrected, selected, pins, pending
 const visibleCues = () => (original.checked || !corrected) ? source?.cues : corrected
 
 function seek(ms) {
@@ -23,11 +23,13 @@ function select(index) {
 }
 
 // Use native cues for frame-synchronized playback, including in full screen.
-function preview() {
+function preview(cues = visibleCues() || []) {
   track.mode = 'showing'
   while (track.cues.length) track.removeCue(track.cues[track.cues.length - 1])
-  for (const { start, end, text } of visibleCues() || []) {
-    track.addCue(new VTTCue(start / 1000, end / 1000, text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')))
+  for (const { start, end, text } of cues) {
+    const literal = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+    // Reserve three rows for the native controls when playback is paused.
+    track.addCue(Object.assign(new VTTCue(start / 1000, end / 1000, literal), { line: -4 }))
   }
 }
 
@@ -64,12 +66,11 @@ function update() {
   preview()
 }
 
-function load(srt, name) {
+function load(srt) {
   source = srt
-  filename = name
   $('steps').hidden = source !== sample
   $('hint').hidden = source === sample
-  $('count').textContent = source ? name + ' · ' + source.cues.length : 'Open an SRT file'
+  $('count').textContent = source ? source.name + ' · ' + source.cues.length : 'Open an SRT file'
   rows.replaceChildren()
   for (const [i, cue] of (source?.cues || []).entries()) {
     const button = document.createElement('button')
@@ -82,6 +83,8 @@ function load(srt, name) {
 }
 
 function video(file, demo = false) {
+  // Detach active cues before the player forgets its old timeline.
+  preview([])
   if (demo) pending = null
   if (movie) URL.revokeObjectURL(movie)
   movie = file && URL.createObjectURL(file)
@@ -106,7 +109,7 @@ $('near').onclick = () => {
   select(cues.reduce((best, cue, i) => distance(cue) < distance(cues[best]) ? i : best, 0))
   rows.children[selected].scrollIntoView({ block: 'nearest' })
 }
-original.onchange = preview
+original.onchange = () => preview()
 $('reset').onclick = () => { pins = []; update() }
 for (const [i, step] of document.querySelectorAll('#steps button').entries()) {
   step.onclick = () => { select(i); seek(2000 + i * 6000) }
@@ -121,7 +124,7 @@ $('open').onclick = () => $('media').click()
 $('import').onclick = () => $('file').click()
 $('media').onchange = event => {
   video(event.target.files[0])
-  load(source === sample ? null : source, filename)
+  load(source === sample ? null : source)
   event.target.value = ''
 }
 // A late file read must not overwrite a newer selection or a fresh demo.
@@ -131,20 +134,20 @@ $('file').onchange = async event => {
   try {
     if (file.size > 4194304) throw Error('Choose an SRT up to 4 MiB.')
     const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-    const srt = readSrt(utf8.decode(await file.arrayBuffer()))
+    const srt = readSrt(utf8.decode(await file.arrayBuffer()), file.name)
     if (pending !== file) return
     if (source === sample) video()
-    load(srt, file.name)
+    load(srt)
   } catch (e) {
     if (pending === file) message((e.name === 'TypeError' ? 'Use UTF-8.' : e.message) + ' Track unchanged.', true)
   }
 }
 $('save').onclick = () => {
   const link = document.createElement('a')
-  link.download = filename.replace(/\.srt$/i, '') + '.synced.srt'
+  link.download = source.name.replace(/\.srt$/i, '') + '.synced.srt'
   link.href = URL.createObjectURL(new Blob([serialize(source.lines, corrected)], { type: 'application/x-subrip' }))
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
-$('demo').onclick = () => { video(null, true); load(sample, 'Beacon Bay.srt') }
+$('demo').onclick = () => { video(null, true); load(sample) }
 $('demo').onclick()

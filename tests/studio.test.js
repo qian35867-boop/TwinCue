@@ -54,9 +54,11 @@ function studio() {
     removeCue(cue) { this.cues.splice(this.cues.indexOf(cue), 1) }
   }
   const player = Object.assign(nodes.player, {
+    leftOnLoad: [],
     addTextTrack() { return track },
     pause() { this.paused = true },
     load() {
+      this.leftOnLoad.push(track.cues.length)
       this.error = null
       this.readyState = 0
       this.duration = NaN
@@ -360,4 +362,25 @@ test('video errors disable both navigation paths and pins until a good file load
   assert.equal(ui.near.disabled, false)
   assert.equal(ui.a.disabled, false)
   assert.equal(ui.status.classList.contains('error'), false)
+})
+
+test('replacing media detaches old cues before load and reserves space for native controls', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.a.click()
+  ui.flash(2)
+  ui.b.click()
+  ui.flash(1)
+  ui.save.click()
+  const { name, blob } = ui.downloads[0]
+  await ui.choose(ui.file, new File([blob], name))
+  ui.choose(ui.media, clip)
+  ui.ready()
+  assert.deepEqual(ui.track.cues.map(c => c.line), [-4, -4, -4])
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 14])
+  ui.player.currentTime = 14
+  ui.demo.click()
+  ui.ready()
+  assert.deepEqual(ui.player.leftOnLoad, [0, 0, 0, 0])
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 10, 17])
 })

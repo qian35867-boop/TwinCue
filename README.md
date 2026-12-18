@@ -1,6 +1,6 @@
 # TwinCue
 
-**Code Olympics Winter Championship 2026 · Sprint · 299 counted lines**
+**Code Olympics Winter Championship 2026 · Sprint · 300 counted lines**
 
 A subtitle that starts a second late can be three seconds late by the end of a film. TwinCue lets you pin two lines to the sounds they belong to. It adjusts every start and end time and saves a new SRT, offline.
 
@@ -14,6 +14,7 @@ Extract the whole folder and open **`index.html`** in a recent desktop browser. 
 2. Click **Last flash · 14s**, then **Set B**.
 3. Click **Middle · 8s**. The second caption now starts with the light. Toggle **Show original** to see it disappear at that instant.
 4. Click **Export SRT** to save `Beacon Bay.synced.srt`. The preview switch never changes the export.
+5. To check the saved file, choose **Open SRT** and select the download. Choose **Open video** and select `beacon.webm` from this folder. Play from the beginning without setting any pins.
 
 | Cue | Original start | A only | A and B |
 | --- | ---: | ---: | ---: |
@@ -55,15 +56,17 @@ Pins must preserve time order. Negative times, durations that round to zero and 
 
 ## Verification
 
-Run `node --test` in this folder with Node.js 24. The 34 tests use only built-in modules. They cover exact arithmetic, malformed files, byte preservation, file-selection races, the 12,000-cue boundary and the download payload. Controller tests use in-memory substitutes for the player and page elements. Browser playback, file dialogs and download prompts require a separate manual check using the demo above.
+Run `node --test` in this folder with Node.js 24. The 35 tests use only built-in modules. They cover exact arithmetic, malformed files, byte preservation, file-selection races, cue cleanup during video changes, the 12,000-cue boundary and the download payload. Controller tests use in-memory substitutes for the player and page elements.
 
-The [official Sprint counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **299 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save it one directory above this folder and run `python ../sprint_count.py .` from here.
+The five demo steps were also tested in the ChatGPT desktop browser on Windows using a local HTTP server. The downloaded SRT matched the expected 153 bytes. After reopening it with the video, the film played to the end with captions at 2.000–3.800, 8.000–9.800 and 14.000–15.800 seconds. Setting both pins on the same cue disabled export.
+
+The [official Sprint counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save it one directory above this folder and run `python ../sprint_count.py .` from here.
 
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 48 |
 | `style.css` | 53 |
-| `studio.js` | 138 |
+| `studio.js` | 139 |
 | `sync.js` | 60 |
 
 ## AI and asset credits
