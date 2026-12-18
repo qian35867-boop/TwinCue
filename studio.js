@@ -7,7 +7,7 @@ const sample = readSrt(['One low chime', 'Two rising notes', 'Three bright bells
   const t = 3000 + i * 7000
   return (i + 1) + '\n' + stamp(t) + ' --> ' + stamp(t + 2100) + '\n[' + text + ']'
 }).join('\n\n'))
-let movie, source, corrected, selected, pins, filename
+let movie, source, corrected, selected, pins, filename, pending
 
 function seek(ms) {
   player.pause()
@@ -38,10 +38,14 @@ function message(text, error = false) {
 
 function update() {
   const count = pins.filter(Boolean).length
+  const ready = player.readyState && !player.error
   corrected = null
   try {
     if (source) corrected = align(source.cues, pins)
-    message(['Set A at the first sound.', 'Offset applied. Set B to fix drift.', 'Drift corrected across all cues.'][count])
+    const shifts = pins.filter(Boolean).map(([i, t]) => (t - source.cues[i].start) + ' ms')
+    if (count === 1) shifts.push('Set ' + (pins[0] ? 'B' : 'A') + ' for drift.')
+    const help = !source ? 'Open an SRT file.' : !ready ? 'Open a playable video.' : 'Set A at the first sound.'
+    message(count ? shifts.join('  ·  ') : help)
   } catch (error) { message(error.message, true) }
   for (const [i, cue] of (source?.cues || []).entries()) {
     const next = corrected ? clock(corrected[i].start) : 'Invalid'
@@ -49,12 +53,12 @@ function update() {
   }
   for (const [i, letter] of ['A', 'B'].entries()) {
     const button = $(letter.toLowerCase()), pin = pins[i]
-    button.disabled = !source || !player.readyState || !!player.error
+    button.disabled = !source || !ready
     button.textContent = pin ? letter + ' · #' + (pin[0] + 1) + ' · ' + clock(pin[1]) : 'Set ' + letter
   }
-  $('save').disabled = !corrected || !count
+  original.disabled = $('save').disabled = !corrected || !count
   $('reset').disabled = !count
-  $('jump').disabled = !source || !player.readyState
+  $('jump').disabled = !source || !ready
   original.checked = false
   preview()
 }
@@ -80,6 +84,7 @@ function load(srt, name) {
 }
 
 function video(file, demo = false) {
+  if (demo) pending = null
   if (movie) URL.revokeObjectURL(movie)
   movie = file && URL.createObjectURL(file)
   $('film').textContent = file?.name || (demo ? 'Beacon Bay.webm' : 'Open a video to start')
@@ -119,14 +124,18 @@ $('media').onchange = event => {
   event.target.value = ''
 }
 $('file').onchange = async event => {
-  const file = event.target.files[0]
+  const file = pending = event.target.files[0]
   event.target.value = ''
   try {
+    if (file.size > 4194304) throw Error('Choose an SRT up to 4 MiB.')
     const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
     const srt = readSrt(utf8.decode(await file.arrayBuffer()))
+    if (pending !== file) return
     if (source === sample) video()
     load(srt, file.name)
-  } catch (error) { message(error instanceof TypeError ? 'Use a UTF-8 encoded SRT.' : error.message, true) }
+  } catch (e) {
+    if (pending === file) message(e.name === 'TypeError' ? 'Use a UTF-8 encoded SRT.' : e.message, true)
+  }
 }
 $('save').onclick = () => {
   const link = document.createElement('a')

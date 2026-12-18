@@ -1,5 +1,5 @@
 * { box-sizing: border-box }
-body { margin: auto; max-width: 1184px; padding: 0 4%; color: #202039; background: #f5f6fb; font: 15px "Segoe UI", Arial }
+body { margin: auto; width: min(92%, 1100px); color: #202039; background: #f5f6fb; font: 15px "Segoe UI", sans-serif }
 header, h1, .bar, footer, nav, #pins, button, label { display: flex; align-items: center; gap: 10px }
 header { padding: 28px 0; flex-wrap: wrap }
 h1, h2 { margin: 0; font-size: 21px; letter-spacing: -.6px }
@@ -31,10 +31,11 @@ input { accent-color: #5441df; width: 16px; height: 16px }
 #steps button { display: inline-block; padding: 7px 12px; margin: 3px; color: #5141c1; border-color: #d6d1fa }
 #panel { display: flex; flex-direction: column; padding: 22px }
 .bar { justify-content: space-between; min-height: 40px }
-#rows { overflow: auto; flex: 1 0 255px; margin: 14px -4px; padding: 4px; counter-reset: cue }
-#rows button { padding: 15px; margin-bottom: 10px; width: 100%; text-align: left; display: block; overflow-wrap: anywhere }
+#rows { contain: size; overflow: auto; flex: 1 0 260px; margin: 14px -4px; padding: 4px; counter-reset: cue }
+#rows button { padding: 15px; margin-bottom: 10px; width: 100%; text-align: left; display: block }
+#rows button, #pins button { overflow-wrap: anywhere; white-space: pre-line }
 #rows button::before { counter-increment: cue; content: counter(cue, decimal-leading-zero); margin-right: 12px }
-#rows button::before, small { font-size: 13px; color: #747591; font-weight: 500 }
+#rows button::before, small { font-size: 13px; color: #606080; font-weight: 500 }
 #rows [aria-pressed] { background: #f0efff; border-color: #7767f2; color: #4e3bcc }
 small { display: block; margin: 7px 0 0 27px }
 #pins button { flex: 1; color: #5140ce; padding: 13px 2px; border-color: #c4befa }
@@ -44,7 +45,7 @@ small { display: block; margin: 7px 0 0 27px }
 #save:enabled:hover { background: #4430c6 }
 @media (max-width: 940px) {
   main { grid-template-columns: 1fr }
-  #rows { max-height: 350px; flex-basis: auto }
+  #rows { max-height: 350px; flex-basis: auto; contain: none }
   header span { display: none }
 }
 @media (max-width: 580px) {

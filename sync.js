@@ -5,7 +5,7 @@ function readSrt(raw) {
     if (!lines[i].trim()) continue
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
     const line = i, where = 'SRT line ' + (line / 2 + 1)
-    const times = lines[i]?.trim().match(/^(\S+?)\s*-->\s*(\S+)(?:\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+)?$/)
+    const times = lines[i]?.trim().match(/^(\S{12})\s*-->\s*(\S{12})(?:\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+)?$/)
     function millis(value) {
       if (!/^\d\d:[0-5]\d:[0-5]\d,\d{3}$/.test(value)) throw Error(where + ' needs HH:MM:SS,mmm timestamps.')
       const [h, m, s, ms] = value.split(/[:,]/).map(Number)
@@ -20,6 +20,7 @@ function readSrt(raw) {
       i += 2
     }
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)
+    if (cues.length >= 12000) throw Error('Use a track with at most 12,000 subtitles.')
     cues.push({ line, start, end, text: lines.slice(line + 2, i - 1).join('') })
   }
   if (!cues.length) throw Error('No subtitles found. Choose a UTF-8 SRT file.')
