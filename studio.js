@@ -8,6 +8,7 @@ const sample = readSrt(['One low chime', 'Two rising notes', 'Three bright bells
   return (i + 1) + '\n' + stamp(t) + ' --> ' + stamp(t + 2100) + '\n[' + text + ']'
 }).join('\n\n'))
 let movie, source, corrected, selected, pins, filename, pending
+const visibleCues = () => original.checked || !corrected ? source?.cues : corrected
 
 function seek(ms) {
   player.pause()
@@ -24,9 +25,8 @@ function select(index) {
 // Use native cues for frame-synchronized playback, including in full screen.
 function preview() {
   track.mode = 'showing'
-  while (track.cues.length) track.removeCue(track.cues[0])
-  const cues = original.checked || !corrected ? source?.cues : corrected
-  for (const { start, end, text } of cues || []) {
+  while (track.cues.length) track.removeCue(track.cues[track.cues.length - 1])
+  for (const { start, end, text } of visibleCues() || []) {
     track.addCue(new VTTCue(start / 1000, end / 1000, text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')))
   }
 }
@@ -37,28 +37,28 @@ function message(text, error = false) {
 }
 
 function update() {
-  const count = pins.filter(Boolean).length
+  const marks = pins.filter(Boolean)
   const ready = player.readyState && !player.error
   corrected = null
   try {
     if (source) corrected = align(source.cues, pins)
-    const shifts = pins.filter(Boolean).map(([i, t]) => (t - source.cues[i].start) + ' ms')
-    if (count === 1) shifts.push('Set ' + (pins[0] ? 'B' : 'A') + ' for drift.')
+    const shifts = marks.map(([i, t]) => (t - source.cues[i].start) + ' ms')
+    if (marks.length === 1) shifts.push('Set ' + (pins[0] ? 'B' : 'A') + ' for drift.')
     const help = !source ? 'Open an SRT file.' : !ready ? 'Open a playable video.' : 'Set A at the first sound.'
-    message(count ? shifts.join('  ·  ') : help)
+    message(shifts.join('  ·  ') || help)
   } catch (error) { message(error.message, true) }
   for (const [i, cue] of (source?.cues || []).entries()) {
     const next = corrected ? clock(corrected[i].start) : 'Invalid'
-    rows.children[i].lastChild.textContent = clock(cue.start) + (count ? ' → ' + next : '')
+    rows.children[i].lastChild.textContent = clock(cue.start) + (marks.length ? ' → ' + next : '')
   }
   for (const [i, letter] of ['A', 'B'].entries()) {
     const button = $(letter.toLowerCase()), pin = pins[i]
     button.disabled = !source || !ready
     button.textContent = pin ? letter + ' · #' + (pin[0] + 1) + ' · ' + clock(pin[1]) : 'Set ' + letter
   }
-  original.disabled = $('save').disabled = !corrected || !count
-  $('reset').disabled = !count
-  $('jump').disabled = !source || !ready
+  original.disabled = $('save').disabled = !corrected || !marks.length
+  $('reset').disabled = !marks.length
+  $('near').disabled = $('jump').disabled = !source || !ready
   original.checked = false
   preview()
 }
@@ -66,11 +66,8 @@ function update() {
 function load(srt, name) {
   source = srt
   filename = name
-  const demo = source === sample
-  $('steps').hidden = !demo
-  $('title').textContent = demo ? 'Try the demo  ·  Beacon Bay' : 'How to sync'
-  $('hint').textContent = demo ? 'Set A at the first flash. Click Last flash, then Set B. Check the middle at 8s.'
-    : 'Pause at a sound, select its cue and set A. Repeat with B near the end to correct drift.'
+  $('steps').hidden = source !== sample
+  $('hint').hidden = source === sample
   $('count').textContent = source ? name + ' · ' + source.cues.length : 'Open an SRT file'
   rows.replaceChildren()
   for (const [i, cue] of (source?.cues || []).entries()) {
@@ -98,23 +95,26 @@ player.onloadedmetadata = () => {
   update()
 }
 player.onerror = () => { update(); message('Cannot play this video. Try another format.', true) }
-player.ontimeupdate = () => { $('clock').textContent = clock(now()) }
+player.ontimeupdate = player.onemptied = () => { $('clock').textContent = clock(now()) }
 $('back').onclick = () => seek(now() - 100)
 $('ahead').onclick = () => seek(now() + 100)
-$('jump').onclick = () => seek((original.checked || !corrected ? source.cues : corrected)[selected].start)
+$('jump').onclick = () => seek(visibleCues()[selected].start)
+$('near').onclick = () => {
+  const cues = visibleCues(), at = now()
+  const distance = cue => Math.abs(cue.start - at)
+  select(cues.reduce((best, cue, i) => distance(cue) < distance(cues[best]) ? i : best, 0))
+  rows.children[selected].scrollIntoView({ block: 'nearest' })
+}
 original.onchange = preview
 $('reset').onclick = () => { pins = []; update() }
-$('steps').onclick = event => {
-  const index = Array.from($('steps').children).indexOf(event.target)
-  if (index >= 0) { select(index); seek(2000 + index * 6000) }
+for (const [i, step] of document.querySelectorAll('#steps button').entries()) {
+  step.onclick = () => { select(i); seek(2000 + i * 6000) }
 }
-function pin(i) {
+$('a').onclick = $('b').onclick = event => {
   player.pause()
-  pins[i] = [selected, now()]
+  pins[event.target === $('a') ? 0 : 1] = [selected, now()]
   update()
 }
-$('a').onclick = () => pin(0)
-$('b').onclick = () => pin(1)
 
 $('open').onclick = () => $('media').click()
 $('import').onclick = () => $('file').click()

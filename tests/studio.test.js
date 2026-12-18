@@ -33,6 +33,7 @@ function studio() {
         toggle: (key, on) => on ? classes.add(key) : classes.delete(key)
       },
       append(...children) { this.children.push(...children) },
+      scrollIntoView(options) { this.scrolled = options.block },
       replaceChildren(...children) { this.children = children },
       get lastChild() { return this.children.at(-1) },
       setAttribute(key, value) { this.attributes[key] = value },
@@ -66,7 +67,11 @@ function studio() {
   class Cue {
     constructor(startTime, endTime, text) { Object.assign(this, { startTime, endTime, text }) }
   }
-  const document = { createElement: node, getElementById: id => nodes[id] }
+  const document = {
+    createElement: node,
+    getElementById: id => nodes[id],
+    querySelectorAll: query => query === '#steps button' ? nodes.steps.children : []
+  }
   runInNewContext(source('sync.js') + '\n' + source('studio.js'), {
     document, VTTCue: Cue, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
   })
@@ -82,7 +87,7 @@ function studio() {
     return input.onchange({ target: input })
   }
   function flash(index) {
-    nodes.steps.onclick({ target: nodes.steps.children[index] })
+    nodes.steps.children[index].click()
     player.ontimeupdate()
   }
   return { ...nodes, flash, ready, choose, track, downloads, blobs, cleanup }
@@ -268,4 +273,87 @@ test('oversized input is rejected before reading its bytes', async () => {
   await ui.choose(ui.file, { name: 'huge.srt', size: 100000000, arrayBuffer: () => { read = true } })
   assert.equal(read, false)
   assert.match(ui.status.textContent, /MiB/)
+})
+
+test('Find nearest follows the preview switch, keeps the time and chooses the first tie', () => {
+  const ui = studio()
+  ui.ready()
+  ui.a.click()
+  ui.flash(2)
+  ui.b.click()
+  ui.player.currentTime = 12
+  ui.near.click()
+  assert.equal(ui.chosen.textContent, 'Selected cue 3')
+  assert.equal(ui.rows.children[2].scrolled, 'nearest')
+  ui.original.checked = true
+  ui.original.onchange()
+  ui.near.click()
+  assert.equal(ui.chosen.textContent, 'Selected cue 2')
+  assert.equal(ui.player.currentTime, 12)
+  ui.player.currentTime = 6.5
+  ui.near.click()
+  assert.equal(ui.chosen.textContent, 'Selected cue 1')
+  assert.equal(ui.player.currentTime, 6.5)
+})
+
+test('a 12,000-cue input can be located from either end and re-exported', async () => {
+  const ui = studio()
+  const { stamp } = require('../sync')
+  const track = Array.from({ length: 12000 }, (_, i) => {
+    const t = (i + 1) * 1000
+    return (i + 1) + '\n' + stamp(t) + ' --> ' + stamp(t + 900) + '\nword ' + i
+  }).join('\n\n')
+  await ui.choose(ui.file, srt(track))
+  ui.choose(ui.media, clip)
+  ui.ready(13000)
+  ui.player.currentTime = 11999.9
+  ui.near.click()
+  assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.equal(ui.player.currentTime, 11999.9)
+  ui.b.click()
+  ui.player.currentTime = 0.9
+  ui.near.click()
+  assert.equal(ui.chosen.textContent, 'Selected cue 1')
+  ui.a.click()
+  ui.save.click()
+  const { cues } = readSrt(await ui.downloads[0].blob.text())
+  assert.equal(cues.length, 12000)
+  assert.equal(cues[0].start, 900)
+  assert.equal(cues.at(-1).end, 12000800)
+  assert.equal(cues[8733].text, 'word 8733')
+  await ui.choose(ui.file, srt(track + '\n\n' + captions))
+  assert.match(ui.status.textContent, /12,000/)
+  assert.equal(ui.rows.children.length, 12000)
+})
+
+test('a later local file wins over a slow read or a delayed error', async () => {
+  for (const success of [true, false]) {
+    const ui = studio()
+    ui.ready()
+    let finish, fail
+    const slow = { name: 'slow.srt', arrayBuffer: () => new Promise((res, rej) => { finish = res; fail = rej }) }
+    const reading = ui.choose(ui.file, slow)
+    await ui.choose(ui.file, srt(captions.replace('First', 'New content')))
+    if (success) finish(await srt().arrayBuffer())
+    else fail(Error('Slow read failed'))
+    await reading
+    assert.equal(ui.track.cues[0].text, 'New content')
+    assert.equal(ui.status.classList.contains('error'), false)
+  }
+})
+
+test('video errors disable both navigation paths and pins until a good file loads', async () => {
+  const ui = studio()
+  ui.ready()
+  await ui.choose(ui.file, srt())
+  ui.choose(ui.media, clip)
+  ui.player.error = { code: 4 }
+  ui.player.onerror()
+  for (const control of [ui.jump, ui.near, ui.a, ui.b]) assert.equal(control.disabled, true)
+  assert.match(ui.status.textContent, /cannot play/i)
+  ui.choose(ui.media, clip)
+  ui.ready()
+  assert.equal(ui.near.disabled, false)
+  assert.equal(ui.a.disabled, false)
+  assert.equal(ui.status.classList.contains('error'), false)
 })
