@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwinCue · Offline subtitle sync</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1><img src="mark.svg" alt="">TwinCue</h1><span>Subtitle sync</span>
+  <button id="demo"><img src="icons/refresh.svg" alt="">Load demo</button>
+  <button id="open"><img src="icons/video.svg" alt="">Open video</button><input type="file" id="media" accept="video/*" hidden>
+  <button id="import"><img src="icons/captions.svg" alt="">Open SRT</button><input type="file" id="file" accept=".srt" hidden>
+</header>
+<main>
+  <section>
+    <article>
+      <video id="player" controls playsinline preload="auto" aria-label="Video preview"></video>
+      <nav aria-label="Playhead">
+        <button id="back">−100 ms</button><output id="clock">00:00:00.000</output><button id="ahead">+100 ms</button>
+        <button id="jump"><img src="icons/locate.svg" alt="">Go to cue</button>
+      </nav>
+      <footer><span id="film"></span><label><input type="checkbox" id="original">Show original</label></footer>
+    </article>
+    <div id="help">
+      <b id="title"></b><p id="hint"></p>
+      <div id="steps">
+        <button>First flash · 2s</button><button>Middle · 8s</button><button>Last flash · 14s</button>
+      </div>
+    </div>
+  </section>
+  <article id="panel">
+    <div class="bar"><h2>Subtitles</h2><span id="count"></span></div>
+    <div id="rows" aria-label="Subtitle cues"></div>
+    <div class="bar"><strong id="chosen"></strong><button id="reset">Reset pins</button></div>
+    <div id="pins"><button id="a">Set A</button><button id="b">Set B</button></div>
+    <p id="status" role="status"></p>
+    <button id="save"><img src="icons/download.svg" alt="">Export SRT</button>
+  </article>
+</main>
+<footer><img src="icons/lock.svg" alt="">Files stay on this device</footer>
+<script src="sync.js"></script>
+<script src="studio.js"></script>
+</html>
