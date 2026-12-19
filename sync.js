@@ -8,12 +8,11 @@ const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s
 // Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
 function readSrt(raw, name) {
   const lines = raw.split(/(\r\n?|\n)/), cues = []
-  for (let i = 0; i < lines.length; i += 2) {
-    if (!lines[i].trim()) continue
+  // Even indices are content lines. Each nonempty block starts with an optional number, then the time range.
+  for (let i = 0; i < lines.length; i += 2) if (lines[i].trim()) {
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
     // We only rewrite the two timestamps, so keep a pointer back to this particular line.
-    const line = i, where = 'SRT line ' + (line / 2 + 1)
-    const pair = lines[i]?.trim().match(timingLine)?.slice(1).map(Number)
+    const line = i, where = `SRT line ${i / 2 + 1}`, pair = lines[i]?.trim().match(timingLine)?.slice(1).map(Number)
     if (!pair) throw Error(where + ' needs HH:MM:SS,mmm.')
     const [start, end] = [pair.slice(0, 4), pair.slice(4)].map(([h, m, s, ms]) => h*3600000 + m*60000 + s*1000 + ms)
     if (end <= start) throw Error(where + ' must end after it starts.')

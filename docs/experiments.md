@@ -84,7 +84,20 @@ A single bad tap can make a good subtitle file look wrong. This experiment asks 
 
 [**Open 4-mark sync exercise**](https://qian35867-boop.github.io/TwinCue/?four) or click **4-mark test** in the footer. The link opens a separate tab, keeping your work in place.
 
-This exercise preloads pins at 2s and 14s plus checks at 8s and 8.420s. Even if any single mark is omitted, including either pin, one speed and offset still misses a remaining mark by at least 215 ms. TwinCue does not identify which mark or cause is wrong. Use Compare and reversible Exclude check on either check to verify by ear.
+This exercise preloads pins at 2s and 14s plus checks at 8s and 8.420s. Both subtitle files use those same four sounds. The only change is when the final caption begins and ends. The final sound stays at 14s.
+
+| File | All four marks, both pins fixed | With cue 3’s check set aside | Best possible worst miss after dropping one mark |
+| --- | --- | --- | --- |
+| [First SRT](one-bad-mark.srt) | Cue 2 is 462 ms early | Cue 2 is still 462 ms early | 215 ms |
+| [Switch SRT](one-late-cue.srt) | Cue 3 is 1,000 ms late | The other three agree | 0 ms |
+
+Tick **Switch SRT** and press **Compare #3** to visit the second note at 8.420s. Press it again to visit the caption at 9.420s. Play from just before each time to listen. Tick **Exclude cue 3’s check** to see what the remaining marks can tell you. Untick **Switch SRT** without restoring the check. The first file still misses the first note.
+
+**What changed?** Setting aside one observation tests an explanation. It cannot identify a bad tap or fix the third caption. Save with **Export SRT** before and after excluding the check. Within either edition, the two downloads are byte-for-byte identical and contain all four captions. **Export copy** can change because it uses the active checks. [Run the export tests](../tests/editions.test.js).
+
+**Why zero in the second file?** After omitting cue 3, the subtitle times and sound times match at 2, 8 and 14 seconds. The identity mapping works. In general, failing to find a positive lower bound does not prove an exact fit.
+
+Restore both checkboxes for the original experiment below. **Exclude check** in Manual timing works on the selected cue. The exercise shortcut always targets cue 3.
 
 [![Watch the four omissions and try Exclude check. The bounds are 399, 215, 231 and 404 ms.](marks.png)](https://qian35867-boop.github.io/TwinCue/docs/marks.mp4)
 

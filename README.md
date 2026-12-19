@@ -1,12 +1,18 @@
 # TwinCue
 
-**Can one speed sync your captions, even if one mark is wrong?**
+**Could one bad tap explain the drift?**
 
-[**Try four marks**](https://qian35867-boop.github.io/TwinCue/?four) · [Watch the 15-second test](https://qian35867-boop.github.io/TwinCue/docs/marks.mp4) · [Open TwinCue](https://qian35867-boop.github.io/TwinCue/) · [Read the code](#read-the-code)
+TwinCue syncs captions offline from sounds you mark by ear. Two pins set the speed and offset. Check a different sound to see where the correction fails, then export a new SRT.
 
-TwinCue aligns captions with video offline from sounds you mark by ear. Two pins set one speed and offset while independent checks test the fit. In the preloaded four-mark example, any single speed and offset still leaves at least one remaining caption off by 215 ms or more, even after dropping any one mark, including a pin.
+[**Try the 4-mark test**](https://qian35867-boop.github.io/TwinCue/?four) · [Open the 3-cue demo](https://qian35867-boop.github.io/TwinCue/) · [Watch the four omissions](https://qian35867-boop.github.io/TwinCue/docs/marks.mp4) · [Read the code](#read-the-code)
 
-**Check the claim.** In the [four-mark example](https://qian35867-boop.github.io/TwinCue/?four), press **Compare** twice to see where the first note sounds and where its caption starts. Tick **Exclude check** on cue 2. The 462 ms miss disappears from the report, but a 215 ms minimum remains. [Check the four cases](docs/experiments.md#one-bad-mark).
+**Try two subtitle files against the same four sounds.** The first file misses by 462 ms. Could a bigger miss be easier to explain?
+
+1. Tick **Switch SRT**. Only cue 4 moves, from 15 to 14 seconds. With both pins on the same sounds as before, cue 3 is now **1,000 ms late**.
+2. Tick **Exclude cue 3’s check**. The remaining three marks line up. Cue 3 stays in the video and the exported file.
+3. Untick **Switch SRT**. Cue 2 is still **462 ms early**, even with cue 3 set aside.
+
+In the first file, **any** single speed and offset must miss a remaining mark by at least **215 ms** even if you drop any one mark, including either pin. The second file shows why a large miss alone cannot prove that. [Check the four cases](docs/experiments.md#one-bad-mark).
 
 **Run offline** · Open `index.html` from a fresh clone or extracted ZIP in a recent desktop browser. No install or server is needed. Choose **4-mark test** in the footer to open the exercise in a new tab.
 
@@ -110,7 +116,7 @@ cd TwinCue
 node --test
 ```
 
-The 211 tests use built-in modules. The controller tests use an in-memory page and player.
+The 219 tests use built-in modules. The controller tests use an in-memory page and player. [Check both editions and their exports](tests/editions.test.js).
 
 | Area | Tests |
 | --- | --- |
@@ -120,14 +126,14 @@ The 211 tests use built-in modules. The controller tests use an in-memory page a
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
-**Code Olympics Winter Championship 2026 · Sprint.** The [official counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .`. The counter asks for a manual check of `docs/after-bell.srt`, `docs/four-bells.srt`, `docs/one-bad-mark.srt` and `docs/six-bells.srt`. They contain three, four, four and six plain subtitle records respectively. The films are optional viewing. No code is loaded from `docs/`.
+**Code Olympics Winter Championship 2026 · Sprint.** The [official counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .`. The counter flags five plain subtitle files for manual review. [After the bell](docs/after-bell.srt) has three cues, [four bells](docs/four-bells.srt) and both [first](docs/one-bad-mark.srt) and [second](docs/one-late-cue.srt) editions each have four, and [six bells](docs/six-bells.srt) has six. All are optional examples. No code is loaded from `docs/`.
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 28 |
-| `style.css` | 35 |
+| `index.html` | 31 |
+| `style.css` | 34 |
 | `studio.js` | 171 |
-| `sync.js` | 66 |
+| `sync.js` | 64 |
 
 ## Read the code
 
@@ -135,11 +141,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L234) → [update](studio.js#L150) → [calibrate](sync.js#L55) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L50) → [renderTiming](studio.js#L83) → [analyzeTiming](sync.js#L93) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L85) → [Review action](studio.js#L92) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L218) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L261) → [serialize](sync.js#L43) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L235) → [update](studio.js#L153) → [calibrate](sync.js#L54) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L50) → [renderTiming](studio.js#L86) → [analyzeTiming](sync.js#L92) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L84) → [Review action](studio.js#L95) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Compare the two searches | [Nearest and gap](studio.js#L220) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L262) → [serialize](sync.js#L42) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -198,7 +204,7 @@ Expect `[ 399, 215, 231, 404 ] 215`. The editor can make this guarantee in linea
 
 [**studio.js**](studio.js) connects the controls, local files and native video captions.
 
-- `load` identifies each built-in track by its object identity. All three share the sample recording. Only the two three-cue tracks set `edit.guided`. Opening a personal file with identical bytes cannot import the preloaded measurements.
+- `load` identifies each built-in track by its object identity. All four share the sample recording. The two three-cue tracks set `edit.guided`. The two four-cue tracks share four preloaded measurements and a shortcut to exclude cue 3's check. Opening a personal file with identical bytes cannot import those measurements.
 - Each pin stores a cue index and an integer video time. Undo restores a pair of pins. Every change starts from the original track. The `actions` table holds six bindings. Slot 0 or 1 edits a pin. A null slot records a check without creating an undo step. The optional exclusion flag stays on the observation until the user restores or replaces it. A demo cue supplies its exact time even while an earlier seek is still in progress.
 - `select` records a sound only when it receives an explicit measurement. `sharesPin` excludes calibration points. `renderTiming` uses the report for the blue panel, lower bound and optional download. Only that second download applies the shift during `serialize`.
 - **Find gap** scores each cue by its shortest distance in the original SRT to any pin or check. The highest score wins. Ties go to the first entry in file order. This also tests extrapolation when both pins are near the middle.
@@ -209,5 +215,7 @@ Expect `[ 399, 215, 231, 404 ] 215`. The editor can make this guarantee in linea
 OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction, captions for both walkthroughs, the four-bell overview and the introductions to the tap and four-mark experiments, reviewed pin handling and cue search, and independently calculated the 14, 100 and 105 ms bounds. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering, suggested reversible exclusions and the four-mark exercise, and checked the 215 ms bound.
 
 In first-use reviews, Antigravity Neon Extra High proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
+
+Antigravity Neon Extra High reviewed the two-file comparison and proposed keeping all four sounds fixed. Codex implemented the two switches and checked the resulting downloads in Chromium and Firefox.
 
 The app uses built-in Web APIs. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. Waveforms in the films come from the original audio. TwinCue itself relies on your listening and performs no automatic audio analysis.

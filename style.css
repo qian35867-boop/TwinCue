@@ -1,10 +1,9 @@
 /* The two panels wrap when their minimum widths no longer fit side by side. */
-* { box-sizing: border-box; margin: 0; gap: 9px; accent-color: #5441df }
+* { box-sizing: border-box; margin: 0; gap: 9px; accent-color: #54d } img[src^="icons/"] { width: 18px; height: 18px }
 body { margin: auto; width: min(96%,1120px); font: 14px system-ui; color: #20233e; background: #f5f6fb }
-body { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: start }
+body, #challenge .row { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; padding-top: 10px }
 header, h1, .bar, footer, nav, .row, nav div, #pins, button:not([hidden]), label { display: flex; align-items: center }
-img[src^="icons/"] { width: 18px; height: 18px }
-header { width: 100%; padding-top: min(2vh,24px); flex-wrap: wrap; gap: 6px; font-size: clamp(11px,3.4vh,14px) }
+header { width: 100%; flex-wrap: wrap; gap: 6px; font-size: clamp(11px,3.4vh,14px) }
 
 /* Keep the native file inputs focusable inside their visible labels. */
 button, header label, select { background: #fff; border: 1px solid #d9dbea; border-radius: 9px; cursor: pointer }
@@ -29,7 +28,7 @@ canvas, #scrub { grid-area: 1/2; width: 100%; min-width: 0; height: 48px; appear
 /* Reserve clock width for nudges. Keep Mark sound on one line even at cue #12000, so pin controls stay put. */
 nav, section footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw,18px); flex-wrap: wrap }
 small, #clock { display: block; min-width: 12ch; font: 14px Consolas,monospace; color: #495173 }
-#count, nav div, #demo, #check, #next, footer label, aside label { margin-left: auto; white-space: nowrap; gap: 5px }
+#count, nav div, #demo, #check, #next, footer label, #steps label { margin-left: auto; white-space: nowrap; gap: 5px }
 footer, i, #count, header span { color: #60627c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #e9eaf3 }
 
