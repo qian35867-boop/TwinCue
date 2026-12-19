@@ -502,3 +502,48 @@ test('Compare skips an on-time endpoint when the outer line exposes a late sound
     }
   }
 })
+
+test('the same four observations need two valid pins for Compare and Recheck', async () => {
+  const starts = [2000, 8000, 8420, 15000]
+  const sounds = [2000, 8000, 8420, 14000]
+  const { cues, marks } = scenario(starts, sounds)
+  const input = starts.map((t, i) =>
+    [i + 1, stamp(t) + ' --> ' + stamp(t + 30), 'Sound ' + i].join('\n')).join('\n\n')
+
+  // A positive minimum exists even before pins are supplied. The editor limits its proof to a two-pin edit.
+  assert.ok(!fits(cues, marks, 246))
+  assert.ok(fits(cues, marks, 247))
+  assert.ok(fits(cues, marks.slice(0, 3), 0))
+  for (const pins of [[null, null], [marks[0], null], [null, marks[3]], [marks[0], marks[3]]]) {
+    const checks = marks.filter(m => !pins.includes(m))
+    const fit = pins.some(Boolean) ? calibrate(cues, pins).cues : null
+    const report = analyzeTiming(cues, fit, pins, checks)
+    const complete = checks.length === 2
+    assert.equal(report.errors.length, checks.length)
+    assert.equal(report.lowerBound, complete ? 247 : null)
+    assert.equal(report.oneOut, complete ? 0 : undefined)
+    assert.deepEqual(report.recheck, complete ? { mark: marks[3], floor: 30 } : undefined)
+
+    const ui = studio()
+    await ui.choose(ui.file, srt(input))
+    await ui.choose(ui.media, clip)
+    ui.ready()
+    for (const m of marks) {
+      ui.rows.children[m[0]].click()
+      ui.player.currentTime = m[1] / 1000
+      const action = m === pins[0] ? ui.a : m === pins[1] ? ui.b : ui.check
+      assert.equal(action.disabled, false)
+      action.click()
+    }
+    assert.equal(ui.limit.hidden, !complete)
+    assert.equal(ui.listen.hidden, !complete)
+    assert.equal(ui.save.disabled, !pins.some(Boolean))
+    if (complete) {
+      assert.match(ui.limit.textContent, /Compare #3.*247 ms/)
+      assert.match(ui.listen.textContent, /Recheck #4.*Without it 0 ms.*≥30 ms/)
+    } else {
+      assert.equal(ui.limit.textContent, '')
+      assert.equal(ui.listen.textContent, '')
+    }
+  }
+})

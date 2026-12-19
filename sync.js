@@ -113,11 +113,12 @@ function calibrate(cues, pins) {
 // Measure how close a single forward clock can come to all the given starts.
 /**
  * @param {{start:number}[]} src
- * @param {Mark[]} marks Distinct starts only.
+ * @param {Mark[]} marks Measurements. The editor normally has only one active measurement per start.
  * @returns {{cost: number, via: Mark[]}}
  */
 function bestClock(src, marks) {
-  const list = marks.toSorted(([i], [j]) => src[i].start - src[j].start)
+  // At a shared start both predictions must agree. Visit the later sound first so the reversal scan covers both.
+  const list = marks.toSorted(([i, t], [j, u]) => src[i].start - src[j].start || u - t)
   const x = list.map(([i]) => BigInt(src[i].start)), y = list.map(([, t]) => BigInt(t))
   /** @param {number} a @param {number} b @param {number} c */
   const turn = (a, b, c) => (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a])
@@ -142,9 +143,10 @@ function bestClock(src, marks) {
     // -side * turn is its nonnegative vertical distance from the edge times dx, the edge's horizontal span.
     // A rounded error of at most E is possible when the distance is strictly less than 2E + 1.
     // Integer division gives the smallest such E. See the experiments guide for the proof over all marks.
+    // A vertical edge has dx = 0n. Its whole spread was already tested as a reversal. Skip division in that case.
     for (let j = 1; j < hull.length; j++) for (let b = hull[j - 1] + 1; b < hull[j]; b++) {
-      const a = hull[j - 1], c = hull[j], dx = x[c] - x[a], error = Number((dx - side * turn(a, b, c)) / (2n * dx))
-      if (error > cost) { cost = error; via = [list[b], list[c], list[a]] }
+      const a = hull[j - 1], c = hull[j], dx = x[c] - x[a], miss = Number(dx && (dx - side * turn(a, b, c)) / (2n * dx))
+      if (miss > cost) { cost = miss; via = [list[b], list[c], list[a]] }
     }
   }
   return { cost, via }

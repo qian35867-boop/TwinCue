@@ -98,10 +98,23 @@ async function run() {
     await ready()
     assert.equal(await control('variant').isChecked(), false)
     assert.match(await text('count'), /one-bad-mark/)
-    await page.setViewportSize({ width: 280, height: 700 })
-    const panel = await page.locator('main').boundingBox()
-    const gap = await control('next').boundingBox()
-    assert.ok(gap.x + gap.width <= panel.x + panel.width)
+    // A narrow captions panel can occur on a phone or on a tablet with both columns side by side.
+    // Each exercise fits in its own list, even when the error labels wrap. The page can scroll normally.
+    for (const width of [280, 320, 360, 390, 740, 768, 820, 900, 925, 1024, 1280]) {
+      await page.setViewportSize({ width, height: 700 })
+      const panel = await page.locator('main').boundingBox()
+      const gap = await control('next').boundingBox()
+      assert.ok(gap.x + gap.width <= panel.x + panel.width)
+      for (const action of [null, 'variant', 'third', 'variant', 'third']) {
+        if (action) await click(action)
+        const rows = await control('rows').evaluate(list => ({
+          count: list.children.length,
+          overflow: list.scrollHeight - list.clientHeight,
+          clipped: list.scrollWidth - list.clientWidth
+        }))
+        assert.deepEqual(rows, { count: 4, overflow: 0, clipped: 0 }, 'four captions at ' + width + ' px')
+      }
+    }
     await page.setViewportSize({ width: 1280, height: 720 })
     console.log(engine, 'four-mark edition, narrow layout and reset passed')
 

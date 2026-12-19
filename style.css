@@ -3,7 +3,7 @@
 
 /* Wrap the two panels and the two exercise labels as whole items at their natural widths. */
 body { margin: auto; width: min(96%,1120px); font: 14px system-ui; color: #20233e; background: #f5f6fb }
-body, #pair { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; padding-top: 10px }
+body, #pair { display: flex; flex-wrap: wrap; gap: 12px 20px; padding-top: 10px } section { align-self: start }
 header, h1, .bar, footer, nav, #steps div, nav div, #pins, label, button:has(img) { display: flex; align-items: center }
 header { width: 100%; flex-wrap: wrap; gap: 6px; font-size: clamp(11px,3.4vh,14px) }
 
@@ -39,8 +39,9 @@ aside { padding: 13px min(2vw,18px); background: #f0efff; color: #373168; font-w
 aside button, #pins button { flex: 1; margin-bottom: 8px; color: #5140ce; padding: 12px 1px; border-color: #c4befa }
 
 /* A short list shares the spare room. Long lists scroll without pushing down the export controls. */
-main { display: flex; flex-direction: column; padding: 10px; flex: 1 1 295px; align-self: stretch; gap: 4px }
-#rows { display: grid; contain: size; overflow: auto; flex: 1 0 222px; gap: 5px; padding: 4px }
+/* Keep all four example rows in view when the timing labels wrap. Use the panel width, even in two columns. */
+main { display: flex; flex-flow: column; padding: 10px; flex: 1 295px; gap: 4px; container-type: inline-size }
+#rows { display:grid; contain:size; overflow:auto; flex:1 0 clamp(222px,640px - 110cqw,286px); gap:5px; padding:4px }
 #rows button { display: block; padding: 6px; text-align: left; overflow-wrap: anywhere; white-space: pre-line }
 [aria-pressed=true], #limit, #listen { background: #f0efff; border-color: #76e; color: #4e3bcc; white-space: pre-line }
 

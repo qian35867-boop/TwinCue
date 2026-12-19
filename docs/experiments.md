@@ -76,6 +76,8 @@ An endpoint of one range lies inside the other. It is an actual observation. The
 
 **How to find it.** Sort once by subtitle start and maintain the largest sound seen so far for the backward case. Build the lower and upper hulls with a stack. Each mark is pushed once and popped at most once per side. For each edge, test every start strictly between its ends using the integer chord formula. Edge interiors on the same side are disjoint, so these tests take linear time after sorting. The largest required error is both necessary and attainable on the marked starts.
 
+The editor counts a shared subtitle start once. For callers of `minimumMiss`, repeated starts must receive identical predictions. Sorting tied starts by decreasing sound time makes their full spread a backward jump. The scan therefore covers vertical hull edges without dividing by zero. [Check 4,096 repeated-start cases in both orders](../tests/clock.test.js).
+
 The offset is unrestricted in this calculation. A real file also needs nonnegative starts, positive durations after rounding and times below 100 hours. An unmarked line can still be wrong. The calculation makes no claim about the accuracy of a human tap.
 
 [Check all 5,520 ordered pin choices](../tests/clock.test.js) across 180 generated tracks. A separate solver tests pairwise intervals and searches integer budgets. It never builds a hull.

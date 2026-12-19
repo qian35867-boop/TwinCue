@@ -74,11 +74,13 @@ for (const [box, m] of [
 
 Plot each subtitle start against its heard time. The two chains of the convex hull enclose every mark. At a given start the most distant possible straight line through two other observations lies on one of the chains. Check each edge and each point under it or above it. Separately measure the largest backward jump, since playback must move forward. Each pass uses integer arithmetic. [See the derivation](experiments.md#the-best-error-over-all-marked-starts).
 
-[sync.js · lines 119–151](../sync.js#L119-L151)
+[sync.js · lines 119–153](../sync.js#L119-L153)
 
 ~~~js
 function bestClock(src, marks) {
-  const list = marks.toSorted(([i], [j]) => src[i].start - src[j].start)
+  const list = marks.toSorted(
+    ([i, t], [j, u]) => src[i].start - src[j].start || u - t
+  )
   const x = list.map(([i]) => BigInt(src[i].start)),
     y = list.map(([, t]) => BigInt(t))
   const turn = (a, b, c) =>
@@ -108,9 +110,9 @@ function bestClock(src, marks) {
         const a = hull[j - 1],
           c = hull[j],
           dx = x[c] - x[a],
-          error = Number((dx - side * turn(a, b, c)) / (2n * dx))
-        if (error > cost) {
-          cost = error
+          miss = Number(dx && (dx - side * turn(a, b, c)) / (2n * dx))
+        if (miss > cost) {
+          cost = miss
           via = [list[b], list[c], list[a]]
         }
       }
@@ -123,7 +125,7 @@ function bestClock(src, marks) {
 
 A pair or triple called via proves the best possible error. Any clock through the two pins already hits both of them. At least one other member of a positive proof therefore misses. Compare chooses such an observation and skips any on-time member. The largest miss in the current export can be elsewhere.
 
-[sync.js · lines 183–184](../sync.js#L183-L184)
+[sync.js · lines 185–186](../sync.js#L185-L186)
 
 ~~~js
 const all = fit && a && b ? [...checks, a, b] : [],
@@ -136,7 +138,7 @@ const witness = via.find(([i, t]) => track[i].start !== t) || null,
 
 Omitting a mark outside the proof leaves the same optimum. Rerun the solver for each of the two or three marks inside it. These are enough to recover the best and second-best omission costs. Suggest a replay only if one omission gets within 1 ms and every alternative costs at least 2 ms. [See why this works](experiments.md#why-the-suggestion-is-conditional).
 
-[sync.js · lines 192–195](../sync.js#L192-L195)
+[sync.js · lines 194–197](../sync.js#L194-L197)
 
 ~~~js
 const omit = mark => ({

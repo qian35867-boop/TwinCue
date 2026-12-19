@@ -30,7 +30,11 @@ function speedWindow(cues, marks, error) {
       const earlier = events[i]
       const dx = BigInt(later.start - earlier.start)
       const dt = BigInt(later.sound - earlier.sound)
-      assert.ok(dx > 0n, 'the test requires distinct subtitle starts')
+      // At equal starts the predictions coincide regardless of speed. Only the sound gap matters.
+      if (dx === 0n) {
+        if (dt <= -radius || dt >= radius) return null
+        continue
+      }
 
       const left = [dt - radius, dx]
       const right = [dt + radius, dx]

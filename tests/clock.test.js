@@ -125,3 +125,21 @@ test('an interior hull corner remains decisive near the last millisecond of a tw
     assert.equal(minimumMiss(cues, ...marks.toReversed()), expected.full)
   }
 })
+
+test('the scalar solver accepts repeated starts, including a fully vertical hull', t => {
+  // The UI keeps one observation per start. Direct callers can pass several sounds for that start.
+  // Enumerate 4,096 sets with duplicates on the left, right, inside and across the entire track.
+  let cases = 0
+  for (const starts of [[8, 8, 8, 8, 8], [2, 2, 2, 5, 8], [2, 5, 8, 8, 8], [2, 5, 5, 5, 8]]) {
+    const cues = starts.map(start => ({ start }))
+    for (let sample = 0; sample < 4 ** starts.length; sample++) {
+      const marks = cues.map((_, i) => [i, 3 * (Math.floor(sample / 4 ** i) % 4)])
+      const expected = exactError(cues, marks)
+      assert.equal(minimumMiss(cues, ...marks), expected)
+      assert.equal(minimumMiss(cues, ...marks.toReversed()), expected)
+      cases++
+    }
+  }
+  assert.equal(cases, 4096)
+  t.diagnostic(cases + ' repeated-start sets in both input orders')
+})
