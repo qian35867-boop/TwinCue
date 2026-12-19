@@ -37,7 +37,7 @@ test('the first pin can need attention even when the pins were recorded in rever
   const starts = [2000, 8000, 8420, 14000]
   const { report, marks } = scenario(starts, [1000, 8000, 8420, 14000], 3, 0)
   assert.equal(report.recheck.mark, marks[0])
-  assert.ok(report.recheck.floor > 0)
+  assert.ok(report.recheck.floor >= 2)
 })
 
 test('two zero alternatives stay ambiguous, even when the pins trade places', () => {
@@ -53,17 +53,18 @@ test('two zero alternatives stay ambiguous, even when the pins trade places', ()
   }
 })
 
-test('an omission outside the strongest triple can be cheaper than the runner-up inside it', () => {
+test('the stronger outer line changes the full bound without overstating the replay margin', () => {
   const { cues, marks, report } = scenario([100, 110, 120, 130], [100, 110, 128, 130], 0, 1)
   const floors = marks.map(m => minimumMiss(cues, ...marks.filter(other => other !== m)))
   assert.deepEqual(floors, [4, 4, 0, 2])
-  assert.equal(report.lowerBound, 2)
+  assert.equal(minimumMiss(cues, marks[0], marks[1], marks[2]), 2)
+  assert.equal(report.lowerBound, 4)
   assert.deepEqual(report.recheck, { mark: marks[2], floor: 2 })
   assert.equal(fits(cues, marks.slice(0, 3), 1), false)
   assert.equal(fits(cues, marks.slice(0, 3), 2), true)
 })
 
-test('two distant checks run backwards even if the strongest witness is ignored', () => {
+test('two distant checks run backwards and the outer baseline proves a larger miss than the pins', () => {
   const starts = [0, 50, 100, 10000, 10001]
   const sounds = [0, 110, 100, 10099, 10000]
   const { cues, marks, checks, fit, pins } = scenario(starts, sounds, 0, 2)
@@ -81,8 +82,8 @@ test('two distant checks run backwards even if the strongest witness is ignored'
         const snapshot = structuredClone(observations)
         const report = analyzeTiming(cues, fit, pair, observations)
         assert.deepEqual(observations, snapshot)
-        assert.equal(report.witness, marks[1])
-        assert.equal(report.lowerBound, 30)
+        assert.equal(report.witness, marks[3])
+        assert.equal(report.lowerBound, 50)
         assert.equal(report.oneOut, 30)
         assert.equal(report.recheck, undefined)
       }
@@ -218,7 +219,7 @@ test('an independent speed search rejects every competing single omission below 
     if (pins.includes(mark)) pinCount++
     assert.ok(marks.includes(mark))
     assert.equal(report.oneOut, 0)
-    assert.ok(floor > 0 && floor <= report.lowerBound)
+    assert.ok(floor >= 2 && floor <= report.lowerBound)
     assert.equal(fits(cues, marks.filter(m => m !== mark), 1), true, 'suggested omission ' + trial)
 
     for (const omitted of marks) {
@@ -239,7 +240,7 @@ test('the full 12,000-mark path keeps a single near-limit pin distinct from the 
   const { report, marks } = scenario(starts, sounds)
   assert.equal(report.recheck.mark, marks.at(-1))
   assert.notEqual(report.witness, report.recheck.mark)
-  assert.ok(report.recheck.floor > 0)
+  assert.ok(report.recheck.floor >= 2)
 })
 
 test('recheck is read-only and disappears on exclusion, reset, or a new file', async () => {
@@ -392,6 +393,7 @@ test('all small rounded fits obey both numbers on the replay button', t => {
     }
     if (!report.recheck) continue
     const { mark, floor } = report.recheck
+    assert.ok(floor >= 2)
     const survivors = marks.filter(m => m !== mark)
     assert.ok(fits(cues, survivors, 1))
     if (!fits(cues, survivors, 0)) inexact++
@@ -405,4 +407,37 @@ test('all small rounded fits obey both numbers on the replay button', t => {
   assert.equal(checked, 7203)
   assert.ok(issued > 0 && inexact > 0 && equal > 0 && reversals > 0)
   t.diagnostic(JSON.stringify({ checked, issued, inexact, equal, reversals }))
+})
+
+test('a short pair of pins cannot hide the break between two distant checks', () => {
+  const starts = [0, 100, 10000, 10001, 10101]
+  const sounds = [0, 100, 10000, 10100, 10101]
+  const { cues, marks, pins, checks, fit } = scenario(starts, sounds, 0, 1)
+  for (const m of checks) assert.equal(minimumMiss(cues, ...pins, m), 0)
+  for (const pair of [pins, pins.toReversed()]) {
+    for (const observations of [checks, checks.toReversed()]) {
+      const report = analyzeTiming(cues, fit, pair, observations)
+      assert.equal(report.lowerBound, 50)
+      assert.equal(report.witness, marks[3])
+      assert.deepEqual(report.recheck, { mark: marks[3], floor: 49 })
+      assert.equal(report.oneOut, 0)
+    }
+  }
+  assert.ok(!fits(cues, marks, 49))
+  assert.ok(fits(cues, marks, 50))
+  for (const omitted of marks) {
+    const left = marks.filter(m => m !== omitted)
+    if (omitted === marks[3]) assert.ok(fits(cues, left, 0))
+    else assert.ok(!fits(cues, left, 48))
+  }
+})
+
+test('a one-millisecond tie never singles out a replay', () => {
+  const { cues, marks, report } = scenario([0, 10, 20, 30, 40], [3, 9, 18, 25, 34])
+  for (const omitted of marks) {
+    const rest = marks.filter(m => m !== omitted)
+    assert.equal(fits(cues, rest, 0), false)
+    assert.equal(fits(cues, rest, 1), true)
+  }
+  assert.equal(report.recheck, undefined)
 })

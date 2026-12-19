@@ -38,8 +38,8 @@ const demos = [sample('Beacon Bay', [3000, 10000, 17000]), sample('Beacon Cut', 
  * @property {number | null} target  A predicted destination in ms, including zero. Null allows a new sound.
  */
 // The controller owns the browser state. Only update() can authorize a new export.
-// A file read must still match pendingSrt when its promise settles.
-let source, fit, selected, edit, pendingSrt, ready = false
+// File identity guards asynchronous reads. A new video, SRT or demo retires any unfinished choice.
+let source, fit, selected, edit, latest, ready = false
 
 // source retains the imported text and times. fit holds adjusted times. raw changes only the preview.
 const now = () => Math.round(video.currentTime * 1000), startOf = i => source.cues[i].start
@@ -301,16 +301,14 @@ for (const [id, slot, cue] of actions) $(id).onclick = () => {
 $('file').onchange = $('media').onchange = async ({ target }, file = target.files[0]) => {
   // Clearing the input lets the same file be chosen again after a failed import.
   target.value = ''; if (!file) return
+  latest = file
   if (target === $('media')) return load(edit.builtIn ? null : source, file)
-  pendingSrt = file
   try {
     if (file.size > 4 * 1024 * 1024) throw Error('Choose an SRT up to 4 MiB.')
     // Keep the initial byte order mark as text so the serializer writes it back.
     const bytes = await file.arrayBuffer(), utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-    if (pendingSrt === file) load(readSrt(utf8.decode(bytes), file.name))
-  } catch (e) {
-    if (pendingSrt === file) message((e.name === 'TypeError' ? 'Use UTF-8.' : e.message) + ' Track unchanged.', true)
-  }
+    if (latest === file) load(readSrt(utf8.decode(bytes), file.name))
+  } catch (e) { if (file === latest) message((e.name === 'TypeError' ? 'Use UTF-8.' : e) + ' Track unchanged.', true) }
 }
 
 $('save').onclick = $('balance').onclick = ({ currentTarget: { value } }) => {
@@ -325,7 +323,7 @@ $('save').onclick = $('balance').onclick = ({ currentTarget: { value } }) => {
 // Each switch replaces just the SRT. The marks, pins, undo history and player stay put.
 for (const [box, pair] of [[$('cut'), demos], [$('variant'), trials]])
   set(box, { checked: false, onchange() { source = pair[Number(box.checked)]; update() } })
-$('demo').onclick = () => { pendingSrt = null; $('cut').checked = $('variant').checked = false; load(demos[0]) }
+$('demo').onclick = () => { latest = null; $('cut').checked = $('variant').checked = false; load(demos[0]) }
 
 // Only ?pin and ?four select an alternate example. User files and times never enter a URL.
 // Keep the viewport still during a reload so an early second click hits the intended button.

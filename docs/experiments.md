@@ -43,7 +43,7 @@ This assumes one straight-line correction with nearest-millisecond rounding, tie
 
 [Check all 24,010 triples](../tests/limits.test.js) against an independent calculation that intersects the admissible speed intervals with positive speeds, including cases where recording order goes backwards.
 
-`minimumMiss` uses exact integers. TwinCue takes the strongest bound from A, B and each independent check in turn. With many marks or file constraints this bound can be lower than the best achievable result. Silence means no positive lower bound was found. Unchecked lines remain unknown.
+`minimumMiss` uses integer arithmetic. For a fast lower bound, TwinCue tests every mark against two pairs, the pins and the earliest and latest marked starts. These tests can underestimate the true minimum. Silence means no positive bound was found. Unchecked lines remain unknown.
 
 </details>
 
@@ -138,7 +138,7 @@ For each of the eight cases the test constructs a working clock at the reported 
 <details>
 <summary>Why only three kinds of omission need a new calculation</summary>
 
-Let W be the check that gives the strongest bound with A and B. Removing any other check leaves that triple intact. If A is lost, pair B and W with each other check and keep the strongest result. Repeat with A and W. For A and B, reuse the original bounds except the one from W. The smallest of the three results is a safe guarantee. The A and B case cannot exceed the original bound. Only two extra passes need new three-point calculations.
+Call the strongest tested triple U, V and W. Removing a different mark leaves all three in place, so their bound still holds. There are only three ways to break that triple by dropping one mark. In each case, test the remaining pair alongside the outermost surviving pair. Keep the smaller of the original bound and the cheapest of these three results. [Follow the two baselines through a full example](#why-the-suggestion-is-conditional).
 
 The calculation can be conservative with more than four marks. For subtitle starts of 10, 11, 12, 13 and 14 seconds and observations of 10, 10.6, 11.8, 13.2 and 14 seconds, pin the endpoints. TwinCue proves 100 ms after any one omission. An independent calculation using all remaining marks gives 167 ms as the best achievable maximum error in the most favorable case.
 
@@ -179,26 +179,28 @@ A mark pairs a subtitle start with the time of a sound. The calculation assumes 
 | Which tested triple gives the strongest limit at any speed and offset? | `witness`, `lowerBound` | A, B and #3 force at least 247 ms |
 | Which single pair could we reconsider to get below 30 ms? | `recheck` | #4, even though B has zero error at the current settings |
 
-Call the strongest positive bound **L** and its supporting check **W**. The triple A, B, W is enough to distinguish four kinds of omission.
+Call the strongest positive bound **L**. Its three marks U, V and W can come from the pins and a check, or from the first and last marked starts and another mark. At least one is an independent check. **Compare** takes you to that check, preferring the third mark if it is unpinned.
 
 | Omission | What remains | Lower bound used |
 | --- | --- | --- |
-| A | B and W | Largest bound from B, W and one remaining check |
-| B | A and W | Largest bound from A, W and one remaining check |
-| W | A and B | Largest original bound among the other checks |
-| Any other mark | A, B and W | L |
+| U | V and W | Largest bound from V, W and a third survivor |
+| V | U and W | Largest bound from U, W and a third survivor |
+| W | U and V | Largest bound from U, V and a third survivor |
+| Any other mark | U, V and W | L |
 
-Each of the first three rows tests every surviving mark against the two members of A, B and W that remain. The last row needs no new calculation. The first test can miss a change of speed far from both pins.
+For each of the first three rows, all survivors are tested against the indicated pair. A second test looks beyond that pair. The last row needs no new calculation.
 
 **Test the full span too.** Sort once by subtitle start. After each of the three omissions, use the first and last surviving starts as a second baseline. Test every survivor against that line. In the same pass compare each sound with the latest sound seen so far. A backward jump of R ms forces at least **ceil(R / 2)** ms of error under any forward clock. Keep the largest of these bounds for each omission. Three passes after one sort take O(k log k) time and O(k) space for k checks.
 
 1. If all three tested omissions have positive bounds, dropping any one mark still leaves a miss. Keep the cap at L, even if all three exceed it.
-2. If exactly one bound is zero, offer **Recheck** for that pair. Keeping it leaves at least the smaller of L and the second-lowest bound after any other single omission.
+2. If exactly one bound is zero, take the smaller of L and the second-lowest bound. Offer **Recheck** only when this floor for the alternatives is at least 2 ms.
 3. With two or more zeros, the evidence cannot single out one pair. No replay is suggested. The same applies if the pins are invalid, the original bound is zero, or there are fewer than two independent checks.
 
-**Why cap the result at L?** Try subtitle starts `[100, 110, 120, 130]` ms with sounds `[100, 110, 128, 130]` ms. Pin the first two. Omitting A, B or W gives 4, 4 and 0 ms. Leaving out the fourth mark instead allows 2 ms. Reporting 4 ms would exaggerate the evidence.
+**When do the two baselines disagree?** Try starts `[100, 110, 120, 130]` ms with sounds `[100, 110, 128, 130]` ms. Pin the first two. The pins alone prove 2 ms. The outer line proves 4 ms. The four omission costs are 4, 4, 0 and 2 ms, so the alternative to rechecking #3 costs at least **2 ms**.
 
-**Try two distant checks that cross.** For starts `[0, 50, 100, 10000, 10001]` ms and sounds `[0, 110, 100, 10099, 10000]` ms, pin #1 and #3. The strongest check is #2. Even without it, the last two sounds run backwards by 99 ms. The five independent minima for omitting #1 through #5 are **50, 50, 50, 30 and 30 ms**. TwinCue reports at least **30 ms** after any single omission and offers no replay.
+**Try two distant checks that cross.** For starts `[0, 50, 100, 10000, 10001]` ms and sounds `[0, 110, 100, 10099, 10000]` ms, pin #1 and #3. The pin test points at #2 and proves 30 ms. The outer test points at #4 and proves 50 ms because the last two sounds run backwards by 99 ms. The five independent minima for omitting #1 through #5 are **50, 50, 50, 30 and 30 ms**. TwinCue reports at least **30 ms** after any single omission and offers no replay.
+
+**Try a cut well beyond both pins.** Pair starts `[0, 100, 10000, 10001, 10101]` ms with sounds `[0, 100, 10000, 10100, 10101]` ms. Pin the first two. The pins alone prove zero for every check. The outer line now proves **50 ms**. Rechecking #4 is justified because leaving it out permits an exact fit. Leaving out any other mark costs at least 49 ms.
 
 **Try six increasing sounds.** Use starts `[0, 50, 100, 10000, 10001, 10101]` ms and sounds `[0, 90, 100, 10000, 10100, 10101]` ms. Pin #1 and #3. Drop #2 and the local test alone sees no obstacle, but the outer line misses #5 by 99 ms. It proves a 50 ms floor for that omission. Dropping #5 instead permits 20 ms. The overall result is at least **20 ms**, without a replay suggestion.
 
@@ -208,7 +210,7 @@ Suppose just one tested omission has zero cost. Write S for the gap between the 
 
 There is no backward jump. If the outer sounds differ, the line has positive speed. If they agree, all sounds agree. A positive speed small enough to span less than half a millisecond also rounds every start to that sound.
 
-Every other omission costs at least 1 ms. The proposed omission is therefore one of the best choices for rounded start times. A competing floor of 2 ms or more makes it the unique best choice. The calculation does not identify a cause or guarantee a valid whole SRT. Unmarked cues, duration and file boundaries need separate checks.
+A competing floor of 2 ms or more makes this the unique best choice for rounded starts. A floor of 1 ms could tie. For example, starts `[0, 10, 20, 30, 40]` ms and sounds `[3, 9, 18, 25, 34]` ms cost exactly 1 ms whichever single mark you omit. Pin the endpoints and no replay is offered. The calculation does not identify a cause or guarantee a valid whole SRT. Unmarked cues, duration and file boundaries need separate checks.
 
 **Can the 1 ms be necessary?** Pin the last and first cues of `[10000, 10010, 10020, 10030, 10040]` ms to the corresponding sounds in `[10008, 10009, 10018, 10025, 10034]` ms. The independent minima by omission are **1, 2, 3, 3, 2 ms**. Leaving out #1 really does cost one millisecond.
 
@@ -235,7 +237,7 @@ With four bells, cue #1 misses by 400 ms yet proves 14 ms with A and B, while #3
 
 Select #1 and tick **Exclude check**. The remaining check still proves 100 ms. The offered copy now shifts by −100 ms and meets that limit on the three retained marks. It no longer promises anything about #1. Restore #1 and exclude #3 instead. Now the strongest tested bound is 14 ms even though the worst miss is still 400 ms. **Export SRT** stays identical throughout.
 
-A small speed change moves the distant first cue a long way. It has less freedom to shift #3 between two close pins. Here A and B with #3 prove a 100 ms floor. A different triple, #1 with #2 and #3, proves 105 ms. TwinCue checks the triples containing A and B, so it makes no claim of an exact optimum here. [Reproduce both results](../tests/review.test.js).
+A small speed change moves the distant first cue a long way. It has less freedom to shift #3 between two close pins. Here A and B with #3 prove a 100 ms floor. A different triple, #1 with #2 and #3, proves 105 ms. This last triple uses neither the two pins nor both outer marks, so TwinCue can still understate the exact optimum. [Reproduce both results](../tests/review.test.js).
 
 ## Six bells, one late caption
 

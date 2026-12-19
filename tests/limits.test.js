@@ -139,7 +139,7 @@ test('extrapolating across nine pin spans never turns an outside miss of 400 ms 
   assert.equal(ui.limit.textContent, '')
 })
 
-test('a smaller interior miss can give the strongest proof, even after a successful recheck', async () => {
+test('the outer baseline reveals a distant miss even after an interior check is repaired', async () => {
   const ui = await open([2000, 2500, 3000, 12000, 14000])
   mark(ui, 0, 'a', 2000)
   mark(ui, 2, 'b', 3000)
@@ -147,9 +147,9 @@ test('a smaller interior miss can give the strongest proof, even after a success
   mark(ui, 3, 'check', 11600)
   mark(ui, 4, 'check', 14000)
   assert.match(ui.reading.textContent, /Worst #4 · 400 ms late/)
-  assert.match(ui.limit.textContent, /≥50 ms/)
+  assert.match(ui.limit.textContent, /Compare #4.*≥200 ms/)
   mark(ui, 1, 'check', 2500)
-  assert.match(ui.limit.textContent, /≥20 ms/)
+  assert.match(ui.limit.textContent, /Compare #4.*≥200 ms/)
   mark(ui, 3, 'check', 12000)
   assert.equal(ui.limit.textContent, '')
 })

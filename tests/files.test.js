@@ -567,3 +567,59 @@ test('text imports lose only their final source extension before either type of 
     assert.equal(stripClocks(bytes.toString('utf8')), stripClocks(original.lines.join('')))
   }
 })
+
+test('a slow read or error cannot disturb a replacement video or edits made on it', async () => {
+  for (const success of [true, false]) {
+    const ui = studio()
+    const active = srt(captions.replace('First', 'Keep this cue'))
+    await ui.choose(ui.file, active)
+    await ui.choose(ui.media, clip)
+    ui.ready()
+
+    const { promise, resolve, reject } = Promise.withResolvers()
+    const reading = ui.choose(ui.file, { name: 'slow.srt', arrayBuffer: () => promise })
+    await ui.choose(ui.media, new File(['next'], 'new.webm'))
+    ui.ready()
+    ui.player.currentTime = 3.1
+    ui.a.click()
+    const summary = ui.status.textContent
+    const pin = ui.a.textContent
+    assert.match(pin, /Replace A #1/)
+    ui.save.click()
+
+    if (success) resolve(await srt().arrayBuffer())
+    else reject(Error('Read failed'))
+    await reading
+    assert.equal(ui.film.textContent, 'new.webm')
+    assert.equal(ui.track.cues[0].text, 'Keep this cue')
+    assert.equal(ui.a.textContent, pin)
+    assert.equal(ui.status.textContent, summary)
+    assert.equal(ui.status.className, '')
+    assert.equal(ui.undo.disabled, false)
+    ui.save.click()
+    const [before, after] = ui.downloads
+    assert.equal(after.name, before.name)
+    assert.equal(await after.blob.text(), await before.blob.text())
+  }
+})
+
+test('a malformed merged cue cannot quietly turn into dialogue or damage the current download', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.save.click()
+  const baseline = await ui.downloads[0].blob.text()
+  for (const arrow of ['->', '-->', '--->', '→']) {
+    const data = '00:00:01,000 --> 00:00:02,000\nFirst\n00:00:03 ' + arrow + ' 00:00:04\nSecond'
+    await ui.choose(ui.file, srt(data))
+    assert.match(ui.status.textContent, /Missing blank before line 3.*Track unchanged/)
+    assert.equal(ui.save.disabled, false)
+    ui.save.click()
+    assert.equal(await ui.downloads.at(-1).blob.text(), baseline)
+  }
+  for (const words of ['00:00:03 -> start here', 'At 00:00:03 -> 00:00:04', '00:00:03 → north']) {
+    const raw = '00:00:00,000 --> 00:00:01,000\n' + words
+    assert.equal(readSrt(raw).cues[0].text, words)
+  }
+})

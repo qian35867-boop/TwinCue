@@ -22,7 +22,7 @@ const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s
  */
 function readSrt(raw, name) {
   /** @type {Cue[]} */
-  const cues = [], lines = raw.split(/(\r\n?|\n)/), runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*-->/
+  const cues = [], lines = raw.split(/(\r\n?|\n)/), runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*(?:-->|(?:-+>|→)\s*\d+:\d+)/
   // Even indices are content lines. Each nonempty block starts with an optional number, then the time range.
   for (let i = 0; i < lines.length; i += 2) if (lines[i].trim()) {
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
@@ -35,7 +35,7 @@ function readSrt(raw, name) {
     if (end <= start) throw Error(where + ' must end after it starts.')
 
     // A second timing line usually means two blocks ran together. Catch near misses too.
-    // A stray decimal point in the next block should never turn an uncorrected timing line into dialogue.
+    // Recognize a mistyped arrow only when it leads into the next clock. A spoken arrow can stay in the dialogue.
     // Advance over one preserved separator at a time. Leave i on the blank line or past the file.
     while (lines[i += 2]?.trim()) if (runOn.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)
@@ -135,65 +135,68 @@ function minimumMiss(cues, ...marks) {
  * @property {number | null} lowerBound Null if there is no valid pair of pins.
  * @property {Mark | null} witness Check supporting the strongest positive bound.
  * @property {number} [oneOut] Guaranteed error after any single omission, when tested.
- * @property {{mark: Mark, floor: number}} [recheck] Keeping this mark costs at least floor after any other omission.
+ * @property {{mark: Mark, floor: number}} [recheck] Omitting this mark costs ≤1 ms. All alternatives cost at least floor (≥2 ms).
  * @property {{delta: number, max: number, worsened: number} | null} copy Optional shift at this speed.
  */
 
 /**
- * @param {Span[]} cues Original times.
- * @param {Span[] | null} adjusted Result of calibration, if available.
+ * @param {Span[]} src Original times.
+ * @param {Span[] | null} fit Result of calibration, if available.
  * @param {Pins} pins
- * @param {Mark[]} samples Newest first, with distinct subtitle starts excluding the two pinned starts.
+ * @param {Mark[]} checks Newest first, with distinct subtitle starts excluding the two pinned starts.
  * @returns {TimingReport}
  */
-function analyzeTiming(cues, adjusted, [a, b], samples) {
-  // At the current settings, late cues have positive errors. Ignore the sign when ranking misses.
-  const track = adjusted || cues, errors = samples.map(([i, t]) => track[i].start - t), misses = errors.map(Math.abs)
+function analyzeTiming(src, fit, [a, b], checks) {
+  // At the current settings, late captions have positive errors. Ignore the sign when ranking misses.
+  const track = fit || src, errors = checks.map(([i, t]) => track[i].start - t), misses = errors.map(Math.abs)
 
   // Pins contribute zero. Fold long tracks instead of passing thousands of arguments to Math.min and Math.max.
   const [low, high] = errors.reduce(([lo, hi], e) => [Math.min(lo, e), Math.max(hi, e)], [0, 0])
 
-  // Null means there is no valid pair. Zero means we could not prove a positive lower bound.
-  // In the latter case, a different shift may still reduce the largest error.
-  const costs = adjusted && a && b ? samples.map(m => minimumMiss(cues, a, b, m)) : null
+  // A short distance between pins can hide a cut several minutes later.
+  // Test the pinned line and the line through the two outermost marks. Keep the input order for ties.
+  // Each candidate places its third mark first, followed by the pair that defined the line.
+  // Ignore a baseline's own endpoints. This also leaves a valid pair without checks at zero.
+  const all = fit && a && b ? [...checks, a, b] : [], list = all.toSorted(([i], [j]) => src[i].start - src[j].start)
+  /** @param {Mark} p @param {Mark} q */
+  const test = (p, q) => all.map(m => ({ triple: [m, p, q], cost: m === p || m === q ? 0 : minimumMiss(src, p, q, m) }))
+  const cases = a && b ? test(a, b).concat(test(list[0], list[all.length - 1])) : []
+  // Stable order prefers the pins on a tie. Compare must visit an unpinned member of the winning triple.
+  // No valid fit gives null. Zero means that neither family proved a positive bound.
+  const { cost: best = null, triple = [] } = cases.sort((x, y) => y.cost - x.cost)[0] || {}
+  const witness = best ? triple.find(m => m !== a && m !== b) || null : null, [u, v, w] = triple
 
-  // A distant check can miss badly while proving little. Return the strongest triple's actual observation.
-  // Equal bounds choose the newest check, just like worstAt. A zero bound has no witness to review.
-  const best = costs && costs.reduce((x, y) => Math.max(x, y), 0), witness = best ? samples[costs.indexOf(best)] : null
-  // The peak is one of the two endpoints. indexOf keeps the newest tie and gives -1 for an empty list.
   /** @type {TimingReport} */
   const report = { errors, worstAt: misses.indexOf(Math.max(-low, high)), lowerBound: best, witness, copy: null }
+  if (best && checks.length > 1) {
 
-  // One potentially bad observation. Every omission outside A, B and the witness W keeps their bound.
-  // Test each of the other three possibilities against the full list in subtitle order.
-  if (a && b && best && witness && samples.length > 1) {
-    const ordered = [a, b, ...samples].sort(([i], [j]) => cues[i].start - cues[j].start)
-
-    // Keep two independent baselines. The surviving pair p, q tests the original local disagreement.
+    // Removing a mark outside u, v, w leaves the winning triple intact.
+    // For each other omission, p and q are the surviving members of that triple.
     // The two outermost survivors test even a distant change of speed. Both pairs have distinct starts.
     // Testing their endpoints again contributes no chord error. The running peak catches any reversal.
     /**
      * @param {Mark} mark Omitted observation.
-     * @param {Mark} p First survivor of A, B, W.
-     * @param {Mark} q Second survivor of A, B, W.
+     * @param {Mark} p First survivor of the winning triple.
+     * @param {Mark} q Second survivor of the winning triple.
      */
-    const omit = (mark, p, q) => ordered.filter(m => m !== mark).reduce(({ peak, cost }, m, i, kept) => ({
-      mark, peak: Math.max(peak, m[1]), cost: Math.max(cost, Math.ceil((peak - m[1]) / 2), minimumMiss(cues, p, q, m),
-        minimumMiss(cues, kept[0], kept[kept.length - 1], m)) }), { mark, peak: -Infinity, cost: 0 })
+    const omit = (mark, p, q) => list.filter(m => m !== mark).reduce(({ peak, cost }, m, _, kept) => ({
+      mark, peak: Math.max(peak, m[1]), cost: Math.max(cost, Math.ceil((peak - m[1]) / 2), minimumMiss(src, p, q, m),
+        minimumMiss(src, kept[0], kept[kept.length - 1], m)) }), { mark, peak: -Infinity, cost: 0 })
 
     // Any single omission either leaves the witness triple intact or is one of these three.
-    const [pick, next] = [omit(a, b, witness), omit(b, a, witness), omit(witness, a, b)].sort((x, y) => x.cost - y.cost)
+    const [pick, next] = [omit(u, v, w), omit(v, u, w), omit(w, u, v)].sort((x, y) => x.cost - y.cost)
     report.oneOut = Math.min(best, pick.cost)
 
     // Zero for the outer pair puts each remaining sound strictly within 1 ms of the line through its ends.
     // This concerns rounded starts, before testing durations and file boundaries. It does not prove a perfect fit.
-    if (report.oneOut === 0 && next.cost > 0) report.recheck = { mark: pick.mark, floor: Math.min(best, next.cost) }
+    // Only single out a replay if every alternative is provably worse. One millisecond could tie.
+    if (!pick.cost && best > 1 && next.cost > 1) report.recheck = { mark: pick.mark, floor: Math.min(best, next.cost) }
   }
 
   // Center the extremes, breaking half-millisecond ties toward the smaller shift.
   const delta = -Math.trunc((high + low) / 2), losses = errors.filter((e, i) => Math.abs(e + delta) > misses[i])
   // A shift preserves duration. Check the file boundaries even for cues with no mark.
-  if (!delta || !costs || track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta)) return report
+  if (!delta || !all.length || track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta)) return report
 
   // A nonzero shift always makes both pins worse, in addition to the checks above.
   return { ...report, copy: { delta, max: Math.ceil((high - low) / 2), worsened: losses.length + 2 } }
