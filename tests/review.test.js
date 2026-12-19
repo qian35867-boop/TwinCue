@@ -189,3 +189,67 @@ test('a video error prevents seeking while the last valid SRTs remain downloadab
   assert.equal(ui.player.currentTime, at)
   assert.deepEqual(await exportsAsBytes(ui), before)
 })
+
+test('compare flips the late middle caption on and off at the exact demo timestamps', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  ui.cut.checked = true
+  ui.cut.onchange()
+  const before = await exportsAsBytes(ui), reading = ui.reading.textContent
+  assert.match(ui.limit.textContent, /Compare #2/)
+  for (let step = 0; step < 10; step++) {
+    const predicted = step % 2 === 0
+    ui.limit.click()
+    assert.equal(ui.player.currentTime, predicted ? 8.4 : 8)
+    assert.equal(ui.check.disabled, predicted)
+    assert.equal(ui.reading.textContent, reading)
+    if (predicted) ui.check.click()
+    assert.equal(ui.reading.textContent, reading)
+  }
+  assert.deepEqual(await exportsAsBytes(ui), before)
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+  hidden(ui)
+})
+
+test('compare follows a change of preview immediately, including when the original cue equals the mark', async () => {
+  const ui = await open()
+  setMark(ui, [1, 13900], 'a')
+  setMark(ui, [3, 14740], 'b')
+  setMark(ui, [2, 14620])
+  ui.original.checked = true
+  ui.original.onchange()
+  assert.equal(ui.player.currentTime, 14.62)
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 14.62)
+  assert.equal(ui.check.disabled, true)
+  ui.limit.click()
+  assert.equal(ui.check.disabled, false)
+  ui.original.checked = false
+  ui.original.onchange()
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 14.52)
+  assert.equal(ui.check.disabled, true)
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 14.62)
+  assert.equal(ui.check.disabled, false)
+})
+
+test('a different selected cue, playback or a nudge always comes back to the sound first', async () => {
+  const ui = await measured()
+  ui.player.currentTime = 14.42
+  review(ui, ...middleBell)
+  ui.player.paused = false
+  review(ui, ...middleBell)
+  ui.ahead.click()
+  assert.equal(ui.player.currentTime, 14.52)
+  review(ui, ...middleBell)
+  review(ui, 2, 14620)
+  assert.equal(ui.check.disabled, true)
+  ui.back.click()
+  review(ui, ...middleBell)
+  assert.equal(ui.check.disabled, false)
+})

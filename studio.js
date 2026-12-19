@@ -35,8 +35,8 @@ function pauseAt(ms, predicted = false) {
 
 // On media events, just update the clock and the state of the measurement button.
 const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.onpause = () => {
-  scrub.value = now()
-  $('clock').textContent = clock(now())
+  // Sample once. The assignment returns the real time even when the range clips its thumb.
+  $('clock').textContent = clock(scrub.value = now())
   const pinned = source && sharesPin(selected), label = pinned ? 'Pinned' : 'Mark sound'
   $('check').disabled = !source || scrub.disabled || pinned || edit.predicted
   $('check').textContent = edit.predicted ? 'Play or nudge first' : `${label} #${selected + 1}`
@@ -73,10 +73,14 @@ function select(index, heard, reveal = false) {
 // The primary export always keeps the pins. An optional copy can trade pin accuracy for a smaller peak.
 function renderTiming(samples, latest = edit.marks[0]) {
   const { errors, worstAt, lowerBound, witness, copy } = analyzeTiming(source?.cues, result?.cues, pins(), samples)
-  // Reviewing a sound is navigation. Never pass its timestamp to select as a new measurement.
-  const label = witness ? `Review #${witness[0] + 1} · Any single speed misses a mark by ≥${lowerBound} ms` : ''
-  set($('limit'), { hidden: !witness, disabled: !witness || scrub.disabled, textContent: label })
-  $('limit').onclick = () => { pauseAt(witness[1]); select(witness[0], null, true) }
+  // Review is navigation, so select gets no measurement. Decide which frame to show at click time.
+  // A prediction and an observation can share a timestamp, especially with Show original.
+  const label = witness ? `Compare #${witness[0] + 1} sound ↔ cue · Any one speed misses by ≥${lowerBound} ms` : ''
+  set($('limit'), { hidden: !witness, disabled: !witness || scrub.disabled, textContent: label, onclick() {
+    const toCue = video.paused && selected === witness[0] && !edit.predicted && now() === witness[1]
+    pauseAt(toCue ? preview().cues[selected].start : witness[1], toCue)
+    select(witness[0], null, true)
+  } })
 
   const textContent = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +
     `${copy.max === lowerBound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
@@ -214,10 +218,9 @@ $('reset').onclick = () => { edit.history.push([null, null]); update() }
 const actions = [['a', 0], ['b', 1], ['check', null], ['first', 0, 0], ['last', 1, 2], ['middle', null, 1]]
 for (const [id, slot, cue] of actions) $(id).onclick = () => {
   pauseAt(bells[cue])
-  const index = cue ?? selected, ms = bells[cue] ?? now()
+  const index = cue ?? selected, ms = bells[cue] ?? now(), prior = pins()[slot]
   if (slot === null) return select(index, ms)
 
-  const prior = pins()[slot]
   if (prior?.[0] === index && prior[1] === ms) return select(index)
   edit.history.push(pins().with(slot, [index, ms]))
   update(index)

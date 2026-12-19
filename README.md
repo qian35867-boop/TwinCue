@@ -6,7 +6,7 @@
 
 TwinCue fixes SRT subtitle drift offline in your browser. Pin two sounds by ear, then check another independently. In the alternate cut demo, both pins match while the middle cue arrives 400 ms late. No single speed and offset can get all three below 200 ms. Export exact pins or a separate copy that reaches 200 ms by making them early.
 
-**Try it now.** Press **Pin A**, **Pin B**, then **Check**. Watch the middle caption move from 10 s to 9 s to 8 s. Switch on **Try a 1s cut** without moving the playhead. Where did the caption go?
+**Try it now.** Press **Pin A**, **Pin B**, then **Check**. Watch the middle caption move from 10 s to 9 s to 8 s. Switch on **Try a 1s cut** without moving the playhead. Press **Compare #2** twice to see the caption appear at 8.4 s and disappear at the sound.
 
 [![TwinCue at step 3. The second caption appears at the 8-second flash. Open the live demo.](docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)
 
@@ -20,6 +20,8 @@ For keyboard control, focus **Pin A** and press Space. Use Tab and Space for eac
 2. **Pin B · 14s** corrects the drift. The middle sound never entered the calculation.
 3. **Check · 8s** pauses at the middle flash. *[Two rising notes]* appears right on time.
 4. **Try a 1s cut** swaps in subtitles for a different edit. The pins stay exact, but the middle caption starts at 8.4 s. The blue panel shows **3000 ms late → 400 ms late**. Look for **≥200 ms** above the export choices.
+
+**Compare #2 sound ↔ cue** switches between the sound and the caption. At 8.000 s the bell rings without the caption. At 8.400 s the caption appears. Press Enter or Space to switch back. This works with the original track too, where the line starts at 11 s.
 
 Compare **Export SRT** with **Export copy**. The second file moves every cue 200 ms earlier. Its worst miss matches the lower bound. The cost of that improvement is visible before you download.
 
@@ -78,7 +80,7 @@ With four bells, cue #1 misses by 400 ms yet proves 14 ms with A and B, while #3
 | Mark sound #3 | 14.420 s | 14.620 s | 200 ms late | 100 ms |
 | Mark sound #1 | 2.000 s | 2.400 s | 400 ms late | 14 ms |
 
-**Worst #1** tells you where the current file misses most. **Review #3** takes you to the sound at 14.420 s. Press **Go to cue** to see the line appear at 14.620 s. The blue panel keeps the latest check, even if the selected row is on another page. The two downloads remain identical to their respective files before review.
+**Worst #1** tells you where the current file misses most. **Compare #3** takes you to the sound at 14.420 s. Press it again to see the line appear at 14.620 s. The blue panel keeps the latest check, even if the selected row is on another page. The two downloads remain identical to their respective files before review.
 
 A small speed change moves the distant first cue a long way. It has less freedom to shift #3 between two close pins. Here A and B with #3 prove a 100 ms floor. A different triple, #1 with #2 and #3, proves 105 ms. TwinCue checks the triples containing A and B, so it makes no claim of an exact optimum here. [Reproduce both results](tests/review.test.js).
 
@@ -150,7 +152,7 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 
 **Replace A** or **Replace B** overwrites that pin with the selected line and current playhead time. Use **Undo** if you meant to navigate. **Show original** only switches the preview. **Export SRT** always saves the corrected times in a new file.
 
-**Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. Play the video, drag the app timeline or nudge to find the sound. A nudge by itself cannot confirm a match.
+**Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. **Compare** does the same on its cue side. Its sound side returns to the stored observation. Play the video, drag the app timeline or nudge to find the sound. A nudge by itself cannot confirm a match.
 
 **Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Correct a bad mark by marking the same cue again. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
 
@@ -159,6 +161,7 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 | Timeline | Drag to seek. Orange shows the original ranges, green the correction, gold the pins and white the playhead |
 | −100 ms / +100 ms | Pause and step. Hold Shift for 10 ms steps |
 | Cue range | View up to 50 cues at a time. Selecting a line leaves the video in place |
+| Compare sound ↔ cue | From anywhere, select the check behind the limit. At that sound, jump to its caption in the current preview. Press again to return. |
 | Find nearest | Select the start closest to the playhead in the current preview |
 | Find gap | With at least one pin, select a cue far from all existing marks, across every page |
 | Undo / Reset pins | Reverse a pin edit or clear both pins. Checks stay and are recalculated. A reset can be undone |
@@ -178,11 +181,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L214) → [update](studio.js#L131) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Pin A or B | [Pin buttons](studio.js#L218) → [update](studio.js#L135) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
 | Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L74) → [analyzeTiming](sync.js#L88) | Selecting a row by itself cannot create a measurement. |
 | Review a sound | [Bound calculation](sync.js#L80) → [Review action](studio.js#L79) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L198) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L243) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
+| Compare the two searches | [Nearest and gap](studio.js#L202) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L246) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -227,7 +230,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 167 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [reviewing the decisive check](tests/review.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 170 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [reviewing the decisive check](tests/review.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
@@ -235,9 +238,9 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 28 |
+| `index.html` | 27 |
 | `style.css` | 36 |
-| `studio.js` | 170 |
+| `studio.js` | 171 |
 | `sync.js` | 66 |
 
 ## AI and asset credits

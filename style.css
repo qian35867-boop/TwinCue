@@ -10,7 +10,7 @@ button, header label { justify-content: center; font: 600 13px "Segoe UI",sans-s
 [type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
 button:enabled:hover, header label:is(:hover,:focus-within) { outline: 2px solid #8371fa; outline-offset: 1px }
 button:disabled { cursor: default; opacity: .61 }
-summary, #demo, .bar button, #limit { background: none; border: 0; color: #5441c7; padding: 10px 2px; cursor: pointer }
+summary, #demo, .bar button { background: none; border: 0; color: #5441c7; padding: 10px 2px; cursor: pointer }
 button { position: relative; touch-action: manipulation; user-select: none; align-self: stretch }
 :is(#pins, #steps) button:enabled:active::after { content: ""; position: absolute; inset: -6px }
 
@@ -35,7 +35,7 @@ aside button, #pins button { flex: 1; margin-bottom: 8px; color: #5140ce; paddin
 main { display: flex; flex-direction: column; padding: min(2vw,18px); flex: 1 1 295px; align-self: stretch; gap: 4px }
 #rows { display: grid; align-content: start; contain: size; overflow: auto; flex: 1 0 222px; padding: 4px }
 #rows button { text-align: left; display: grid; grid: auto / 100%; overflow-wrap: anywhere; white-space: pre-line }
-#rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
+#rows [aria-pressed=true], #limit { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
 
 #reading { padding: 9px; background: #eaf4ff; border-radius: 9px; color: #235; white-space: pre-line; font-weight: 600 }
 #status.error, label:has(:checked), .cut label { color: #783506; background: #ffe5a7; outline: 4px solid #ffe5a7 }
