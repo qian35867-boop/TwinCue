@@ -3,7 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
-const { readSrt, calibrate, analyzeTiming } = require('../sync')
+const { readSrt, calibrate, analyzeTiming, serialize } = require('../sync')
 const { studio, srt, clip } = require('./test_fixture')
 
 const text = readFileSync(join(__dirname, '../docs/one-bad-mark.srt'), 'utf8')
@@ -167,4 +167,133 @@ test('the UI switches back to the tap allowance after a real exclusion, then res
   assert.equal(ui.limit.textContent, '')
   ui.undo.click()
   assert.equal(ui.limit.textContent, read)
+})
+
+// A self-contained example opens in another tab. It still uses the normal editor.
+test('four-mark startup separates measured times from the native track until metadata arrives', () => {
+  const ui = studio('?four')
+  assert.equal(ui.limit.disabled, true)
+  assert.equal(ui.track.cues.length, 0)
+  assert.equal(ui.count.textContent, 'one-bad-mark.srt · 4')
+  ui.ready()
+  assert.equal(ui.player.currentTime, 8)
+  assert.equal(ui.manual.open, true)
+  assert.equal(ui.steps.hidden, true)
+  assert.equal(ui.rows.children[1].attributes['aria-pressed'], 'true')
+  assert.equal(ui.limit.disabled, false)
+  assert.match(ui.limit.textContent, /≥231 ms.*\n.*≥215 ms/)
+  assert.match(ui.reading.textContent, /Worst #2 · 462 ms early/)
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 7.538, 8.849, 14])
+  ui.original.checked = true
+  ui.original.onchange()
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 9.42, 15])
+  assert.equal(ui.player.currentTime, 8)
+})
+
+test('the two exercise downloads match the plain SRT example through the production serializer', async () => {
+  const ui = studio('?four')
+  ui.ready()
+  ui.save.click()
+  ui.balance.click()
+  const [primary, copy] = ui.downloads
+  const { lines } = readSrt(text)
+  assert.equal(primary.name, 'one-bad-mark.synced.srt')
+  assert.equal(copy.name, 'one-bad-mark.balanced.srt')
+  assert.equal(await primary.blob.text(), serialize(lines, adjusted, 0))
+  assert.equal(await copy.blob.text(), serialize(lines, adjusted, 16))
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 7.538, 8.849, 14])
+})
+
+test('one Undo removes the two preloaded pins together, leaving both independent checks', () => {
+  const ui = studio('?four')
+  ui.ready()
+  ui.undo.click()
+  assert.equal(ui.undo.disabled, true)
+  assert.equal(ui.a.textContent, 'Set A')
+  assert.equal(ui.b.textContent, 'Set B')
+  assert.equal(ui.save.disabled, true)
+  assert.match(ui.reading.textContent, /2 raw checks/)
+  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.player.currentTime, 8)
+})
+
+test('reset and undo preserve an excluded observation and restore the other one', () => {
+  const ui = studio('?four')
+  ui.ready()
+  ui.skip.checked = true
+  ui.skip.onchange()
+  const after = ui.limit.textContent
+  ui.reset.click()
+  assert.equal(ui.limit.hidden, true)
+  ui.undo.click()
+  assert.equal(ui.skip.checked, true)
+  assert.equal(ui.limit.textContent, after)
+  assert.match(after, /≥215 ms.*\n.*≥165 ms/)
+  ui.skip.checked = false
+  ui.skip.onchange()
+  assert.match(ui.limit.textContent, /≥231 ms.*\n.*≥215 ms/)
+})
+
+test('importing even the identical SRT starts clean and detaches the exercise video', async () => {
+  const ui = studio('?four')
+  ui.ready()
+  await ui.choose(ui.file, new File([text], 'one-bad-mark.srt'))
+  assert.equal(ui.player.src, '')
+  assert.equal(ui.track.cues.length, 0)
+  assert.equal(ui.undo.disabled, true)
+  assert.equal(ui.save.disabled, true)
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.equal(ui.rows.children.length, 4)
+  assert.equal(ui.skip.disabled, true)
+  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.player.currentTime, 0)
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 9.42, 15])
+})
+
+test('a personal video never inherits exercise subtitles, pins or measurements', async () => {
+  const ui = studio('?four')
+  ui.ready()
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.equal(ui.film.textContent, clip.name)
+  assert.equal(ui.rows.children.length, 0)
+  assert.equal(ui.track.cues.length, 0)
+  assert.equal(ui.skip.disabled, true)
+  assert.equal(ui.save.disabled, true)
+  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.undo.disabled, true)
+})
+
+test('Load demo leaves the exercise and supersedes an unfinished file read', async () => {
+  const ui = studio('?four')
+  ui.ready()
+  let finish
+  const pending = ui.choose(ui.file, {
+    name: 'late.srt', size: 32, arrayBuffer: () => new Promise(resolve => { finish = resolve })
+  })
+  ui.demo.click()
+  ui.ready()
+  finish(await srt(text).arrayBuffer())
+  await pending
+  assert.equal(ui.steps.hidden, false)
+  assert.equal(ui.manual.open, false)
+  assert.equal(ui.rows.children.length, 3)
+  assert.equal(ui.player.currentTime, 2)
+  assert.equal(ui.save.disabled, true)
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  assert.match(ui.reading.textContent, /On time$/)
+})
+
+test('only the fixed four-mark query selects the exercise', () => {
+  for (const search of ['', '?four=1', '?four&extra', '?file=other.srt', '?FOUR']) {
+    const ui = studio(search)
+    ui.ready()
+    assert.equal(ui.rows.children.length, 3)
+    assert.equal(ui.steps.hidden, false)
+    assert.equal(ui.save.disabled, true)
+    assert.equal(ui.player.src, 'beacon.webm')
+  }
 })

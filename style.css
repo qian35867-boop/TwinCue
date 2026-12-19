@@ -28,7 +28,7 @@ canvas, #scrub { grid-area: 1/2; width: 100%; min-width: 0; height: 48px; appear
 
 /* Reserve the clock width so time changes cannot move the nudge buttons. */
 nav, section footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw,18px); flex-wrap: wrap }
-small, #clock { min-width: 12ch; font: 14px Consolas,monospace; color: #495173 }
+small, #clock { display: block; min-width: 12ch; font: 14px Consolas,monospace; color: #495173 }
 #count, nav div, #demo, #undo, #next, footer label, aside label { margin-left: auto; white-space: nowrap; gap: 5px }
 footer, i, #count, header span { color: #60627c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #e9eaf3 }
@@ -37,10 +37,10 @@ footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,2
 aside { padding: 13px min(2vw,18px); background: #f0efff; color: #373168; font-weight: 600 }
 aside button, #pins button { flex: 1; margin-bottom: 8px; color: #5140ce; padding: 12px 1px; border-color: #c4befa }
 
-/* Long cue lists scroll inside the panel so the export controls stay put. */
+/* A short list shares the spare room. Long lists scroll without pushing down the export controls. */
 main { display: flex; flex-direction: column; padding: min(2vw,18px); flex: 1 1 295px; align-self: stretch; gap: 4px }
-#rows { display: grid; align-content: start; contain: size; overflow: auto; flex: 1 0 222px; padding: 4px }
-#rows button { text-align: left; display: grid; grid: auto / 100%; overflow-wrap: anywhere; white-space: pre-line }
+#rows { display: grid; contain: size; overflow: auto; flex: 1 0 222px; gap: 5px; padding: 4px }
+#rows button { display: block; padding: 6px; text-align: left; overflow-wrap: anywhere; white-space: pre-line }
 #rows [aria-pressed=true], #limit { background: #f0efff; border-color: #7867ed; color: #4e3bcc; white-space: pre-line }
 
 /* Reading, error and suggested next action. */

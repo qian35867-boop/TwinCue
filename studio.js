@@ -5,15 +5,16 @@
 // Keep the viewport still during a reload. Stable hit targets matter for fast clicks.
 history.scrollRestoration = 'manual'
 const $ = id => document.getElementById(id), make = tag => document.createElement(tag), set = Object.assign
-const video = $('player'), track = video.addTextTrack('subtitles', 'TwinCue')
+const video = $('player'), track = video.addTextTrack('subtitles', 'TwinCue'), ctx = $('bars').getContext('2d')
 const pageSize = 50, rows = $('rows'), page = $('page'), scrub = $('scrub'), raw = $('original')
 const clock = ms => stamp(ms).replace(',', '.'), signed = ms => ms > 0 ? '+' + ms : String(ms)
 
-// Both demo tracks use the SRT parser. The second edition adds one second after the first bell.
+// Both guided tracks and the four-mark example use the regular SRT parser.
 const bells = [2000, 8000, 14000], sounds = ['One low chime', 'Two rising notes', 'Three bright bells']
-const block = (t, i) => `${i + 1}\n${stamp(t)} --> ${stamp(t + 2100)}\n[${sounds[i]}]`
-const editions = [['Bay', 3000, 10000, 17000], ['Cut', 3000, 11000, 18000]].map(([name, ...ms]) =>
-  readSrt(ms.map(block).join('\n\n'), `Beacon ${name}.srt`))
+const sample = (name, times, words = sounds, duration = 2100) => readSrt(times.map((t, i) =>
+  `${i + 1}\n${stamp(t)} --> ${stamp(t + duration)}\n[${words[i]}]`).join('\n\n'), name + '.srt')
+const trial = sample('one-bad-mark', [2000,8000,9420,15000], ['Low bell','First note','Second note','Final bells'], 420)
+const editions = [sample('Beacon Bay', [3000,10000,17000]), sample('Beacon Cut', [3000,11000,18000]), trial]
 
 // Editor state
 // source is the untouched file. result is derived from the current pair of pins.
@@ -110,8 +111,7 @@ function renderTiming(kept, checks = kept.filter(([i]) => !sharesPin(i))) {
 
 // Timeline and native subtitles
 // Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
-function drawTimeline() {
-  const ctx = $('bars').getContext('2d'), width = ctx.canvas.width, ms = Math.round(video.duration * 1000)
+function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas.width) {
   ctx.clearRect(0, 0, width, ctx.canvas.height)
 
   // Some recordings have no duration metadata. In that case use the subtitle span.
@@ -149,7 +149,7 @@ function update(index = selected, mediaChanged = false) {
 
   // Duration and metadata can arrive in either order. Build the native track just once when playback becomes ready.
   if (mediaChanged && !video.error && ready === !scrub.disabled) return drawTimeline()
-  if (ready && scrub.disabled && edit.isDemo) pauseAt(bells[0])
+  if (ready && scrub.disabled && editions.includes(source)) pauseAt(source === trial ? 8000 : bells[0])
 
   // Invalidate the old export first. A bad time blocks export, but a bad video cannot spoil a valid SRT.
   result = null
@@ -179,12 +179,14 @@ function update(index = selected, mediaChanged = false) {
 
 // File lifecycle
 // Switching away from the demo always drops its video. A user's own clip stays for new SRTs.
-function load(srt, file, isDemo = editions.includes(srt)) {
-  $('manual').open = !isDemo
-  edit = { isDemo, history: [[null, null]], predicted: false, marks: isDemo ? [[1, bells[1]]] : [] }
+function load(srt, file, isDemo = editions.includes(srt), four = srt === trial) {
+  $('manual').open = !isDemo || four
+  edit = { isDemo: isDemo && !four, history: [[null, null]], predicted: false, marks: isDemo ? [[1, bells[1]]] : [] }
+  // The exercise is pre-measured. It uses the manual controls and never supplies marks to a user's files.
+  if (four) { edit.history.push([[0, 2000], [3, 14000]]); edit.marks.push([2, 8420]) }
   if (file || editions.includes(source) || isDemo) {
-    previewTrack([]) // Detach active cues before changing timelines.
-    URL.revokeObjectURL(video.src)
+    // Detach the previous captions and media before changing timelines.
+    previewTrack([]); URL.revokeObjectURL(video.src)
     $('film').textContent = file?.name || (isDemo ? 'Beacon Bay.webm' : 'Open a video to start')
     if (file || isDemo) video.src = file ? URL.createObjectURL(file) : 'beacon.webm'
     else video.removeAttribute('src')
@@ -193,10 +195,10 @@ function load(srt, file, isDemo = editions.includes(srt)) {
 
   // Replacing only the video keeps the current page and selection.
   if (file && source === srt) return update()
-  source = srt
   const n = srt?.cues.length || 0, range = i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)
   page.replaceChildren(...Array.from({ length: Math.ceil(n / pageSize) }, (_, i) => range(i * pageSize)))
-  rows.scrollTop = 0; update(0)
+  // Install the new track at its starting row only after replacing the page choices.
+  source = srt; rows.scrollTop = 0; update(four ? 1 : 0)
 }
 
 // Navigation and pin commands
@@ -239,7 +241,7 @@ for (const [id, slot, cue] of actions) $(id).onclick = () => {
 $('file').onchange = $('media').onchange = async ({ target }, file = target.files[0]) => {
   if (!file) return
   target.value = ''
-  if (target === $('media')) return load(edit.isDemo ? null : source, file)
+  if (target === $('media')) return load(editions.includes(source) ? null : source, file)
   pendingSrt = file
   try {
     if (file.size > 4 * 1024 * 1024) throw Error('Choose an SRT up to 4 MiB.')
@@ -265,4 +267,5 @@ $('save').onclick = $('balance').onclick = ({ currentTarget: button }) => {
 $('cut').onchange = () => { source = editions[Number($('cut').checked)]; update() }
 $('demo').onclick = () => { pendingSrt = null; $('cut').checked = false; load(editions[0]) }
 
-$('demo').onclick()
+// Only this fixed query can select an alternate example. User files and times never enter a URL.
+location.search === '?four' ? load(trial) : $('demo').onclick()

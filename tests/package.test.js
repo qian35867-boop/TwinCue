@@ -12,6 +12,7 @@ test('the offline entry point loads local assets and both classic scripts in ord
   assert.deepEqual(refs.filter(s => s.endsWith('.js')), ['sync.js', 'studio.js'])
   assert(refs.includes('style.css'))
   for (const ref of refs) {
+    if (ref === '?four') continue // Query on the same offline entry point.
     assert.match(ref, /^(?:(?:icons\/)?[\w-]+\.(?:js|css|svg)|docs\/tour\.mp4)$/)
     assert(statSync(file(ref)).size > 0)
   }
@@ -153,4 +154,10 @@ test('each step in the code walkthrough opens the described line', () => {
   for (const name of [...targets.keys(), 'update', 'calibrate', 'select', 'renderTiming', 'analyzeTiming', 'serialize']) {
     assert.ok(seen.has(name), name)
   }
+})
+
+test('the four-mark exercise has one fixed same-file link opening in a separate tab', () => {
+  assert.equal(html.match(/href="\?four"/g)?.length, 1)
+  assert.match(html, /<a href="\?four" target="_blank">4-mark test<\/a>/)
+  assert.doesNotMatch(html, /rel="opener"/)
 })

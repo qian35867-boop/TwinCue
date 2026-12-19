@@ -82,7 +82,11 @@ The copy minimizes the largest absolute error on the marked starts **among whole
 
 A single bad tap can make a good subtitle file look wrong. This experiment asks whether **any** one mistake could explain the whole discrepancy.
 
-Open [one-bad-mark.srt](one-bad-mark.srt) and [beacon.webm](../beacon.webm) from the extracted project. Set A and B on the first and last rows. Mark #3, then #2. Hold Shift while nudging to move by 10 ms at a time.
+[**Open 4-mark sync exercise**](https://qian35867-boop.github.io/TwinCue/?four) or click **4-mark test** in the footer. The link opens a separate tab, keeping your work in place.
+
+This exercise preloads pins at 2s and 14s plus checks at 8s and 8.420s. Even if any single mark is omitted, including either pin, one speed and offset still misses a remaining mark by at least 215 ms. TwinCue does not identify which mark or cause is wrong. Use Compare and reversible Exclude check on either check to verify by ear.
+
+**Recreate it manually.** Open [one-bad-mark.srt](one-bad-mark.srt) and [beacon.webm](../beacon.webm) from the extracted project. Set A and B on the first and last rows. Mark #3, then #2. Hold Shift while nudging to move by 10 ms at a time.
 
 | Mark | SRT time | Sound | Adjusted time | Lower bound if this mark is removed |
 | --- | ---: | ---: | ---: | ---: |

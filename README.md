@@ -2,7 +2,7 @@
 
 **Can one speed actually sync your subtitles?**
 
-[**Open TwinCue**](https://qian35867-boop.github.io/TwinCue/) · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/tour.mp4) · [Trace the 400 ms error](#read-the-code)
+[**Open TwinCue**](https://qian35867-boop.github.io/TwinCue/) · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/tour.mp4) · [Open 4-mark sync exercise](https://qian35867-boop.github.io/TwinCue/?four)
 
 TwinCue fixes SRT subtitle drift offline in your browser. Pin two sounds by ear, then check a third cue independently. In the alternate cut demo, both pins match while the middle line arrives 400 ms late, and TwinCue proves no single speed and offset can put all three below 200 ms.
 
@@ -70,7 +70,7 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 
 **Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. **Compare** does the same on its cue side. Its sound side returns to the stored observation. A browser seek can land a few milliseconds away, so the button treats a paused position less than 5 ms from that sound as a match. It never rounds or replaces the saved observation. Play the video, drag the app timeline or nudge to find the sound. A nudge by itself cannot confirm a match.
 
-**Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Correct a bad mark by marking the same cue again. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
+**Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Select a measured cue and toggle **Exclude check** to see what changes without it. Mark it again to replace the observation. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
 
 **Set aside a suspect check.** Select its row and tick **Exclude check** in **Manual timing**. The report and **Export copy** update immediately. **Find gap** can suggest the missing start again. Untick the same box to restore the original observation, or mark that start again to replace it. The count of excluded checks stays visible. Neither action changes the pins, their undo history or **Export SRT**.
 
@@ -104,7 +104,7 @@ cd TwinCue
 node --test
 ```
 
-The 195 tests use built-in modules. The controller tests use an in-memory page and player.
+The 204 tests use built-in modules. The controller tests use an in-memory page and player.
 
 | Area | Tests |
 | --- | --- |
@@ -118,9 +118,9 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 27 |
+| `index.html` | 28 |
 | `style.css` | 35 |
-| `studio.js` | 172 |
+| `studio.js` | 171 |
 | `sync.js` | 66 |
 
 ## Read the code
@@ -129,11 +129,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L227) → [update](studio.js#L147) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L81) → [analyzeTiming](sync.js#L89) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L81) → [Review action](studio.js#L90) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L211) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L254) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L229) → [update](studio.js#L147) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L49) → [renderTiming](studio.js#L82) → [analyzeTiming](sync.js#L89) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L81) → [Review action](studio.js#L91) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Compare the two searches | [Nearest and gap](studio.js#L213) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L256) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -178,7 +178,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 ## AI and asset credits
 
-OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction, five walkthrough captions, four-bell overview and opening of the tap experiment, reviewed pin handling and cue search, and independently calculated the 14, 100 and 105 ms bounds. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering and identified boundary cases for the independent model tests.
+OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction, five walkthrough captions, four-bell overview and opening of the tap experiment, reviewed pin handling and cue search, and independently calculated the 14, 100 and 105 ms bounds. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering, suggested reversible exclusions and the four-mark exercise, and checked the 215 ms bound.
 
 In first-use reviews, Antigravity Neon Extra High proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
 
