@@ -47,7 +47,7 @@ test('the timing illustration and the standalone movie ship with the documentati
 
 test('the uninitialized page has no actionable calibration controls', () => {
   assert.match(html, /<aside\b[^>]*id="steps"[^>]*\bhidden\b/)
-  for (const id of ['a', 'b', 'save', 'undo', 'reset', 'back', 'ahead', 'jump', 'near']) {
+  for (const id of ['a', 'b', 'save', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check']) {
     const tag = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'))[0]
     assert.match(tag, /\bdisabled\b/, id)
   }

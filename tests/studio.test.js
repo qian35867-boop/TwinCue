@@ -1330,3 +1330,246 @@ test('a rapid seek followed by a manual pin uses the current video time', async 
   assert.equal(ui.b.textContent, 'Set B')
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2.25, 9.25])
 })
+
+function withCut(ui, enabled) {
+  ui.cut.checked = enabled
+  ui.cut.onchange()
+}
+
+async function savedBytes(ui) {
+  const before = ui.downloads.length
+  ui.save.click()
+  assert.equal(ui.downloads.length, before + 1)
+  return Buffer.from(await ui.downloads.at(-1).blob.arrayBuffer())
+}
+
+test('the middle sound is measured before either pin and follows each change of slope', () => {
+  const ui = studio()
+  assert.ok(ui.check.disabled)
+  ui.ready()
+  assert.match(ui.reading.textContent, /#2.*08\.000\n2000 ms late$/)
+  ui.last.click()
+  assert.match(ui.reading.textContent, /2000 ms late → 1000 ms early$/)
+  ui.first.click()
+  assert.match(ui.reading.textContent, /2000 ms late → On time$/)
+  ui.undo.click()
+  assert.match(ui.reading.textContent, /1000 ms early$/)
+  ui.reset.click()
+  assert.match(ui.reading.textContent, /\n2000 ms late$/)
+  ui.undo.click()
+  assert.match(ui.reading.textContent, /1000 ms early$/)
+})
+
+test('one extra second after the first sound defeats two perfect endpoints', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  const clean = await savedBytes(ui)
+  const pins = [ui.a.textContent, ui.b.textContent]
+  const loads = ui.player.leftOnLoad.length
+  for (let i = 0; i < 3; i++) {
+    withCut(ui, true)
+    assert.equal(ui.proof.textContent, '8.4s')
+    assert.match(ui.reading.textContent, /3000 ms late → 400 ms late$/)
+    assert.deepEqual([ui.a.textContent, ui.b.textContent], pins)
+    assert.equal(ui.player.currentTime, 8)
+    assert.equal(ui.chosen.textContent, 'Selected cue 2')
+    assert.equal(ui.player.leftOnLoad.length, loads)
+    assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8.4, 14])
+    const adjusted = readSrt((await savedBytes(ui)).toString()).cues
+    assert.deepEqual(spans(adjusted), [[2000, 3680], [8400, 10080], [14000, 15680]])
+    withCut(ui, false)
+    assert.deepEqual(await savedBytes(ui), clean)
+  }
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+  ui.undo.click()
+  assert.ok(ui.undo.disabled)
+})
+
+test('cut mode may be enabled before calibration and resets on a fresh demo', () => {
+  const ui = studio()
+  ui.ready()
+  withCut(ui, true)
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 11, 18])
+  assert.ok(ui.save.disabled && ui.undo.disabled)
+  ui.last.click()
+  ui.first.click()
+  assert.match(ui.reading.textContent, /400 ms late$/)
+  ui.original.checked = true
+  ui.original.onchange()
+  assert.equal(ui.proof.textContent, '11s')
+  assert.match(ui.reading.textContent, /400 ms late$/)
+  ui.demo.click()
+  ui.ready()
+  assert.equal(ui.cut.checked, false)
+  assert.equal(ui.proof.textContent, '10s')
+  assert.ok(ui.save.disabled && ui.undo.disabled)
+  assert.match(ui.reading.textContent, /2000 ms late$/)
+})
+
+test('a check uses the paused sound and never seeks, overwrites pins or changes the download', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  const bytes = await savedBytes(ui)
+  ui.original.checked = true
+  ui.original.onchange()
+  ui.rows.children[1].click()
+  ui.player.paused = false
+  let at = 8.135
+  Object.defineProperty(ui.player, 'currentTime', {
+    get() { return at },
+    set() { assert.fail('a measurement must not seek to the calculated caption') }
+  })
+  const track = ui.track.cues.slice()
+  ui.check.click()
+  assert.ok(ui.player.paused && ui.original.checked)
+  assert.match(ui.reading.textContent, /08\.135\n1865 ms late → 135 ms early$/)
+  assert.equal(ui.track.cues[1], track[1])
+  assert.deepEqual(await savedBytes(ui), bytes)
+  at = 7.9
+  ui.player.ontimeupdate()
+  assert.match(ui.reading.textContent, /135 ms early$/)
+  ui.check.click()
+  assert.match(ui.reading.textContent, /2100 ms late → 100 ms late$/)
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+  assert.match(ui.reading.textContent, /1100 ms late$/)
+  ui.undo.click()
+  assert.ok(ui.undo.disabled)
+})
+
+test('a perfect starting cue can get worse without non-finite error percentages', () => {
+  const ui = studio()
+  ui.ready()
+  ui.rows.children[1].click()
+  ui.player.currentTime = 10
+  ui.check.click()
+  assert.match(ui.reading.textContent, /\nOn time$/)
+  assert.ok(ui.undo.disabled && ui.save.disabled)
+  ui.first.click()
+  assert.match(ui.reading.textContent, /On time → 1000 ms early$/)
+  ui.last.click()
+  assert.match(ui.reading.textContent, /On time → 2000 ms early$/)
+  assert.doesNotMatch(ui.reading.textContent, /Infinity|NaN/)
+})
+
+test('a check with the same original timestamp as a pin cannot count as independent evidence', async () => {
+  const ui = studio()
+  const repeated = captions + '\r\n10\r\n00:00:03,000 --> 00:00:05,000\r\nSame start'
+  await ui.choose(ui.file, srt(repeated))
+  assert.ok(ui.check.disabled)
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.player.currentTime = 2
+  ui.rows.children[2].click()
+  ui.check.click()
+  ui.rows.children[0].click()
+  ui.a.click()
+  assert.match(ui.reading.textContent, /unpinned|shares a pin/)
+  assert.doesNotMatch(ui.reading.textContent, /On time|→/)
+  ui.undo.click()
+  assert.match(ui.reading.textContent, /1000 ms late$/)
+})
+
+test('invalid pin pairs hide any prior adjusted reading, and undo restores it', () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  const good = ui.reading.textContent
+  ui.a.click()
+  assert.ok(ui.save.disabled)
+  assert.match(ui.status.textContent, /different start/)
+  assert.doesNotMatch(ui.reading.textContent, /→|On time/)
+  ui.undo.click()
+  assert.equal(ui.reading.textContent, good)
+})
+
+test('the check stays attached to a global index across pages and rejected imports', async () => {
+  const ui = studio()
+  const { stamp } = require('../sync')
+  const blocks = Array.from({ length: 103 }, (_, i) => {
+    const at = (i + 1) * 1000
+    return String(i + 1) + '\n' + stamp(at) + ' --> ' + stamp(at + 500) + '\nLine ' + (i + 1)
+  })
+  await ui.choose(ui.file, srt(blocks.join('\n\n')))
+  await ui.choose(ui.media, clip)
+  ui.ready(120)
+  ui.page.value = '50'
+  ui.page.onchange()
+  ui.player.currentTime = 50.5
+  ui.check.click()
+  assert.match(ui.reading.textContent, /#51.*50\.500\n500 ms late$/)
+  ui.page.value = '0'
+  ui.page.onchange()
+  ui.player.currentTime = 0.5
+  ui.a.click()
+  ui.page.value = '100'
+  ui.page.onchange()
+  ui.player.currentTime = 100.6
+  ui.b.click()
+  assert.match(ui.reading.textContent, /#51.*50\.500\n500 ms late → 50 ms late$/)
+  const previous = ui.reading.textContent
+  await ui.choose(ui.file, srt('broken'))
+  assert.equal(ui.reading.textContent, previous)
+  await ui.choose(ui.media, clip)
+  ui.ready(120)
+  assert.doesNotMatch(ui.reading.textContent, /#51|500 ms/)
+  ui.check.click()
+  assert.match(ui.reading.textContent, /#101/)
+  await ui.choose(ui.file, srt())
+  assert.doesNotMatch(ui.reading.textContent, /#101|500 ms/)
+})
+
+test('a zero-time check on an imported file survives metadata refresh and becomes unavailable on video failure', async () => {
+  const ui = studio()
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.ok(ui.check.disabled)
+  await ui.choose(ui.file, srt())
+  ui.check.click()
+  assert.match(ui.reading.textContent, /#1.*00\.000\n3000 ms late$/)
+  ui.player.ondurationchange({ type: 'durationchange' })
+  assert.match(ui.reading.textContent, /3000 ms late$/)
+  ui.player.error = new Error()
+  ui.player.onerror({ type: 'error' })
+  assert.ok(ui.check.disabled)
+  assert.match(ui.status.textContent, /cannot play/i)
+})
+
+test('the 8-second shortcut restores the known sound after a user takes a different measurement', () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  ui.ahead.click()
+  ui.check.click()
+  assert.match(ui.reading.textContent, /100 ms early$/)
+  ui.middle.click()
+  assert.match(ui.reading.textContent, /08\.000\n2000 ms late → On time$/)
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+})
+
+test('changing editions never leaks the sample or its reference into a real video', async () => {
+  const ui = studio()
+  ui.ready()
+  withCut(ui, true)
+  ui.first.click()
+  ui.last.click()
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.equal(ui.track.cues.length, 0)
+  assert.ok(ui.steps.hidden && ui.undo.disabled && ui.save.disabled && ui.check.disabled)
+  assert.doesNotMatch(ui.reading.textContent, /400 ms|On time/)
+  await ui.choose(ui.file, srt())
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 10])
+  assert.equal(ui.check.disabled, false)
+  assert.doesNotMatch(ui.reading.textContent, /400 ms|On time/)
+})

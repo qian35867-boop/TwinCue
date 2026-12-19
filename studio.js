@@ -3,12 +3,12 @@ history.scrollRestoration = 'manual'
 const $ = id => document.getElementById(id)
 const player = $('player'), rows = $('rows'), original = $('original'), scrub = $('scrub')
 const page = $('page'), pageSize = 50, track = player.addTextTrack('subtitles', 'TwinCue')
-const clock = ms => stamp(ms).replace(',', '.')
-const now = () => Math.round(player.currentTime * 1000)
-// Each example cue lasts 2.1 seconds. The subtitle starts are 7 seconds apart and the flashes are 6 seconds apart.
-const sample = readSrt(['One low chime', 'Two rising notes', 'Three bright bells'].map((text, i) =>
-  `${i + 1}\n${stamp(3000 + 7000 * i)} --> ${stamp(5100 + 7000 * i)}\n[${text}]`).join('\n\n'), 'Beacon Bay.srt')
-let source, result, selected, edits, pending
+const clock = ms => stamp(ms).replace(',', '.'), now = () => Math.round(player.currentTime * 1000)
+// One version of the subtitle track includes an extra second after the first bell.
+const sounds = ['One low chime', 'Two rising notes', 'Three bright bells']
+const example = extra => readSrt([3000, 10000 + extra, 17000 + extra].map((start, i) =>
+  `${i + 1}\n${stamp(start)} --> ${stamp(start + 2100)}\n[${sounds[i]}]`).join('\n\n'), 'Beacon Bay.srt')
+let source, result, selected, edits, pending, reference, sample
 const visibleCues = () => (original.checked ? source : result || source)?.cues
 
 // With no target, pause on the exact current frame without starting another seek.
@@ -20,6 +20,7 @@ function pauseAt(ms) {
 // Reuse up to 50 buttons. Track times, searching and export always use every cue.
 function select(index) {
   selected = index
+  $('reading').textContent = reference ? checkTiming(reference) : 'Test a different cue at its sound.'
   $('chosen').textContent = source ? 'Selected cue ' + (index + 1) : 'No cue selected'
   const base = index - index % pageSize, group = source?.cues.slice(base, base + pageSize) || []
   page.value = base
@@ -31,6 +32,15 @@ function select(index) {
     button.replaceChildren(pad(i + 1) + '\u2003' + cue.text, time)
     button.onclick = () => select(i)
   }
+}
+
+// Keep a sound out of the fit. A second subtitle with the same start as a pin is not independent either.
+function checkTiming([index, heard], pins = edits.at(-1)) {
+  const start = source.cues[index].start
+  if (pins.some(pin => pin && source.cues[pin[0]].start === start)) return 'Pick a cue with an unpinned start.'
+  const error = ms => ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
+  const after = result ? ' → ' + error(result.cues[index].start - heard) : ''
+  return `Cue #${index + 1} · Heard ${clock(heard)}\n${error(start - heard)}${after}`
 }
 
 // Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
@@ -57,10 +67,9 @@ function preview(cues = visibleCues() || []) {
   if (source === sample && cues[1]) $('proof').textContent = cues[1].start / 1000 + 's'
   track.mode = 'hidden'
   while (track.cues.length) track.removeCue(track.cues[track.cues.length - 1])
-  for (const { start, end, text } of cues) {
-    const literal = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-    track.addCue(Object.assign(new VTTCue(start / 1000, end / 1000, literal), { line: -4 }))
-  }
+  const literal = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  for (const { start, end, text } of cues)
+    track.addCue(Object.assign(new VTTCue(start / 1000, end / 1000, literal(text)), { line: -4 }))
   track.mode = 'showing'
 }
 const message = (textContent, error) => Object.assign($('status'), { textContent, className: error ? 'error' : '' })
@@ -72,7 +81,7 @@ function update(event) {
   if (event && !player.error && ready === !scrub.disabled) return draw()
   if (ready && scrub.disabled && source === sample) pauseAt(2000)
   scrub.disabled = $('back').disabled = $('ahead').disabled = !ready
-  $('near').disabled = $('jump').disabled = $('a').disabled = $('b').disabled = !source || !ready
+  for (const id of ['near', 'jump', 'a', 'b', 'check']) $(id).disabled = !source || !ready
   $('steps').hidden = source !== sample || !ready
   $('undo').disabled = edits.length === 1
   $('reset').disabled = !pins.some(Boolean)
@@ -97,6 +106,7 @@ function update(event) {
 // Switching away from the demo always drops its video. A user's own clip stays for new SRTs.
 function load(srt, file) {
   edits = [[null, null]]
+  reference = srt === sample ? [1, 8000] : null
   if (file || source === sample || srt === sample) {
     preview([]) // Detach active cues before changing timelines.
     URL.revokeObjectURL(player.src)
@@ -107,11 +117,10 @@ function load(srt, file) {
   }
   if (file && source === srt) return update()
   source = srt
-  $('count').textContent = srt ? srt.name + ' · ' + srt.cues.length : 'Open an SRT file'
-  const n = srt?.cues.length || 0
-  page.replaceChildren()
-  for (let i = 0; i < n; i += pageSize) page.add(new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i))
-  page.hidden = n <= pageSize
+  const n = srt?.cues.length || 0, pages = Array.from({ length: Math.ceil(n / pageSize) }, (_, i) => i * pageSize)
+  $('count').textContent = srt ? `${srt.name} · ${n}` : 'Open an SRT file'
+  page.replaceChildren(...pages.map(i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)))
+  page.hidden = pages.length < 2
   selected = rows.scrollTop = 0
   update()
 }
@@ -144,7 +153,8 @@ function pin(slot, index = selected, time) {
 // Manual pins use the selection and playhead. The two demo buttons provide exact targets.
 for (const [id, slot, cue, time] of [['a', 0], ['b', 1], ['first', 0, 0, 2000], ['last', 1, 2, 14000]])
   $(id).onclick = () => pin(slot, cue, time)
-$('middle').onclick = () => { select(1); pauseAt(8000) }
+$('middle').onclick = () => { reference = [1, 8000]; select(1); pauseAt(8000) }
+$('check').onclick = () => { pauseAt(); reference = [selected, now()]; select(selected) }
 
 // A late file read must never overwrite a newer choice.
 $('file').onchange = $('media').onchange = async ({ target }) => {
@@ -155,9 +165,8 @@ $('file').onchange = $('media').onchange = async ({ target }) => {
   pending = file
   try {
     if (file.size > 4194304) throw Error('Choose an SRT up to 4 MiB.')
-    const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-    const srt = readSrt(utf8.decode(await file.arrayBuffer()), file.name)
-    if (pending === file) load(srt)
+    const bytes = await file.arrayBuffer(), utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+    if (pending === file) load(readSrt(utf8.decode(bytes), file.name))
   } catch (e) {
     if (pending === file) message((e.name === 'TypeError' ? 'Use UTF-8.' : e.message) + ' Track unchanged.', true)
   }
@@ -168,5 +177,7 @@ $('save').onclick = () => {
   Object.assign(document.createElement('a'), { download, href }).click()
   setTimeout(() => URL.revokeObjectURL(href), 30000)
 }
-$('demo').onclick = () => { pending = null; load(sample) }
+// Change only the demo's input track. Keep the exact same video, pins and check.
+$('cut').onchange = () => { source = sample = example($('cut').checked ? 1000 : 0); update() }
+$('demo').onclick = () => { pending = null; $('cut').checked = false; load(sample = example(0)) }
 $('demo').onclick()
