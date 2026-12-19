@@ -1,8 +1,8 @@
 # TwinCue
 
-**Two pins can line up perfectly while a caption between them still starts late.**
+**How close can one speed get?**
 
-TwinCue fixes steady subtitle drift in your browser. Pin two lines to the sounds you hear. **Find gap** suggests a line far from those pins and the sounds you have already checked. Mark it by ear. TwinCue keeps the largest error visible even when the next line is on time.
+Pin two subtitles to sounds. Check a third. TwinCue can show that **every** speed and offset will miss at least one of those marks by a measurable amount. It runs locally in a browser with your own video and SRT.
 
 **[Open TwinCue](https://qian35867-boop.github.io/TwinCue/)** · [Take the 20-second listening test](https://qian35867-boop.github.io/TwinCue/docs/listen.mp4) · [Try the six-bell exercise](#six-bells-one-late-caption)
 
@@ -14,8 +14,29 @@ The *Beacon Bay* demo starts with the first caption one second late and the last
 
 1. **Pin A · 2s** shifts everything back one second. The middle caption still starts at 9 seconds.
 2. **Pin B · 14s** corrects the drift. Press **Check · 8s**. *[Two rising notes]* appears at the flash. The middle sound never entered the calculation.
-3. Turn on **Demo 1s cut**. The pins stay put, but the caption disappears at the same frame. Its start has moved to 8.4 seconds. The blue panel shows **3000 ms late → 400 ms late**.
+3. Turn on **Demo 1s cut**. The pins stay put, but the caption disappears at the same frame. Its start has moved to 8.4 seconds. The blue panel shows **3000 ms late → 400 ms late**. Below the pins, look for **≥200 ms**.
 4. Press **Go to cue**. The player jumps to 8.4 seconds. Marking is locked so this prediction cannot immediately replace the 8-second reference. Press **Check · 8s** to return to the chime.
+
+## Why 200 ms is unavoidable
+
+In **Demo 1s cut**, both pins are exact and the middle line is 400 ms late. Suppose another speed and offset could put every line within 150 ms. The middle prediction is a weighted average of the two outer predictions, so it can move by at most 150 ms before rounding. That still leaves about 250 ms at the middle sound. You cannot get all three within 150 ms.
+
+The same reasoning gives **at least 200 ms** here. It applies to the marked starts, including the pins. Check your marks first. If a smaller error is essential, look for subtitles from a matching edit or time the sections separately. This test cannot identify the cause of a mismatch.
+
+<details>
+<summary>Check the proof, including the rounding rule</summary>
+
+Sort any three marks by their original SRT starts `a < b < c`. Their observed times are `x, y, z` in integer milliseconds. The independent check can come first or last. Put `H = c − a` and `D = |(b − a)(z − x) − H(y − x)|`.
+
+The middle observation lies `D / H` ms away from the straight line between the outer observations. A single speed and offset always put the middle prediction on the straight line between the two outer predictions. The gap is therefore the difference between the middle prediction error and a weighted average of the outer errors.
+
+If every rounded prediction is within an integer `M` ms of its mark, the unrounded signed errors lie in `[−M − 0.5, M + 0.5)` because ties round up. Two values in this interval differ by **strictly less** than `2M + 1`. Hence `D / H < 2M + 1`, or **M ≥ floor((D + H) / (2H))**.
+
+This assumes one straight-line correction with nearest-millisecond rounding, ties up, and no clipping. Clamping negative times to zero would add a bend to the line. With ties to even, 1.5, 2.5 and 3.5 ms could all round to the marks 2, 2 and 4 ms. Those policies fall outside this proof.
+
+`minimumMiss` uses exact integers. TwinCue takes the strongest bound from A, B and each independent check in turn. With many marks or file constraints this bound can be lower than the best achievable result. Silence means no positive lower bound was found. Unchecked lines remain unknown.
+
+</details>
 
 ## Six bells, one late caption
 
@@ -85,7 +106,7 @@ Open a video and a UTF-8 SRT in either order. Pause at the start of a sound, sel
 
 **Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. Play the video, drag the app timeline or nudge to find the sound. A nudge by itself cannot confirm a match.
 
-**Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. Correct a bad mark by marking the same cue again. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
+**Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Correct a bad mark by marking the same cue again. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
 
 | Control | What it does |
 | --- | --- |
@@ -129,7 +150,7 @@ Pins must have different subtitle starts and preserve time order. Negative start
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 122 tests use built-in modules. [Timing](tests/sync.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 130 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
@@ -137,14 +158,14 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 40 |
+| `index.html` | 35 |
 | `style.css` | 42 |
 | `studio.js` | 169 |
-| `sync.js` | 49 |
+| `sync.js` | 54 |
 
 ## AI and asset credits
 
-OpenAI Codex implemented and tested TwinCue, wrote the documentation and created the original lighthouse, chimes and films. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input.
+OpenAI Codex implemented and tested TwinCue, wrote the documentation and created the original lighthouse, chimes and films. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound and identified clipping and rounding counterexamples for the tests.
 
 Two fresh Antigravity Neon Extra High sessions proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection and the persistent worst-error report.
 

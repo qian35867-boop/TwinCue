@@ -46,7 +46,9 @@ function select(index, heard) {
 // Equal starts share the same prediction, even when the corresponding cues are on different pages.
 // A pin temporarily excludes that start from the report. Undoing the pin can bring the check back.
 const sharesPin = i => pinHistory.at(-1).some(pin => pin && startOf(pin[0]) === startOf(i))
-function checkTiming(samples) {
+function checkTiming(samples, pins = pinHistory.at(-1)) {
+  const bound = result && pins.every(Boolean) && Math.max(0, ...samples.map(p => minimumMiss(source.cues, ...pins, p)))
+  $('limit').textContent = bound ? `\nOne speed + offset · worst miss ≥${bound} ms here` : ''
   if (!samples.length) return checks.length ? `Cue #${checks[0][0] + 1} shares a pin.` : 'Check an unpinned cue by ear.'
   const [i, heard] = samples[0], error = ([j, t]) => (result || source).cues[j].start - t
   const describe = ms => ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
@@ -90,7 +92,7 @@ function previewTrack(cues = visibleCues() || []) {
 const message = (textContent, error) => Object.assign($('status'), { textContent, className: error ? 'error' : '' })
 
 // Always calculate from the original file, including after replacing either pin.
-const update = player.onloadedmetadata = player.ondurationchange = player.onerror = event => {
+const update = player.onloadedmetadata = player.ondurationchange = player.onerror = (event, index = selected) => {
   const pins = pinHistory.at(-1), ready = player.readyState > 0 && player.duration > 0 && !player.error
   // Duration and metadata can arrive in either order. Build the native track just once when playback becomes ready.
   if (event && !player.error && ready === !scrub.disabled) return drawTimeline()
@@ -120,7 +122,7 @@ const update = player.onloadedmetadata = player.ondurationchange = player.onerro
 
   const pinLabel = (key, pin) => pin ? `Replace ${key} #${pin[0] + 1} · ${clock(pin[1])}` : `Set ${key}`
   for (const [i, id] of ['a', 'b'].entries()) $(id).textContent = pinLabel(id.toUpperCase(), pins[i])
-  select(selected)
+  select(index)
   drawTimeline()
   previewTrack(ready ? visibleCues() : [])
 }
@@ -185,9 +187,8 @@ for (const [id, slot, cue, time] of [['a', 0], ['b', 1], ['first', 0, 0, 2000], 
     pauseAt(time)
     const index = cue ?? selected, prior = pinHistory.at(-1)[slot], ms = time ?? now()
     if (prior?.[0] === index && prior[1] === ms) return select(index)
-    selected = index
     pinHistory.push(pinHistory.at(-1).with(slot, [index, ms]))
-    update()
+    update(null, index)
   }
 
 // Listening is independent of calibration. Only the demo knows the actual sound time in advance.
@@ -195,8 +196,7 @@ $('middle').onclick = () => { pauseAt(8000); select(1, 8000) }
 $('check').onclick = () => { pauseAt(); select(selected, now()) }
 
 // A late file read must never overwrite a newer choice.
-$('file').onchange = $('media').onchange = async ({ target }) => {
-  const file = target.files[0]
+$('file').onchange = $('media').onchange = async ({ target }, file = target.files[0]) => {
   if (!file) return
   target.value = ''
   if (target === $('media')) return load(editions.includes(source) ? null : source, file)

@@ -30,7 +30,7 @@ nav button, select { padding: 8px min(1.2vw,8px); color: inherit }
 #clock { min-width: 12ch; font: bold 15px Consolas,monospace }
 #count, #go, #demo, #undo, #next, footer label, aside label { margin-left: auto; white-space: nowrap; gap: 5px }
 footer, #count, header span, small, #status { color: #60627c }
-span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+span:not(#status) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #e9eaf3 }
 aside { padding: 12px min(2vw,18px); background: #f0efff; border-radius: 0 0 17px 17px; color: #373168 }
 aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 10px 1px; border-color: #c4befa }
@@ -41,6 +41,6 @@ aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
 small { display: block; margin: 6px 0 0 clamp(0px,50vw - 160px,30px); font: 13px Consolas,monospace }
 #test { padding: 8px; background: #ebf5ff; border-radius: 9px; color: #204468; white-space: pre-line }
-#status { margin: 8px 0; min-height: 20px; text-align: center }
+main p { margin: 8px 0; min-height: 20px; text-align: center; white-space: pre-line }
 #status.error, label:has(:checked) { color: #a13a16; font-weight: 600 }
 #save { border: none; padding: 15px; color: white; background: #5947e8; font-size: 16px }

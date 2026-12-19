@@ -1,11 +1,9 @@
-<!doctype html>
-<html lang="en">
+<!doctype html><html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TwinCue · Offline subtitle sync</title>
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 
-<header>
-  <h1><img src="mark.svg" width="40" height="40" alt="">TwinCue</h1><span>Offline SRT sync</span>
+<header><h1><img src="mark.svg" width="40" height="40" alt="">TwinCue</h1><span>Offline SRT sync</span>
   <button id="demo"><img src="icons/refresh.svg" alt="">Load demo</button>
   <label><img src="icons/video.svg" alt="">Open video<input type="file" id="media" accept="video/*"></label>
   <label><img src="icons/captions.svg" alt="">Open SRT<input type="file" id="file" accept=".srt,text/plain"></label>
@@ -19,14 +17,12 @@
     <button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button><span id="clock" role="timer"></span>
     <button id="ahead" value="1" title="Shift = 10 ms" disabled>+100 ms</button>
     <div id="go"><button id="jump" disabled><img src="icons/locate.svg" alt="">Go to cue</button>
-      <button id="near" disabled>Find nearest</button></div>
-  </nav>
+      <button id="near" disabled>Find nearest</button></div></nav>
   <footer><span id="film"></span><label><input type="checkbox" id="original" disabled>Show original</label></footer>
   <aside id="steps" hidden><div>Flash 8s · #2 at <b id="proof" aria-live="polite"></b>
       <label><input type="checkbox" id="cut">Demo 1s cut</label></div>
     <div><button id="first">Pin A · 2s</button><button id="last">Pin B · 14s</button>
-      <button id="middle">Check · 8s</button></div>
-  </aside>
+      <button id="middle">Check · 8s</button></div></aside>
 </section>
 
 <main id="panel">
@@ -36,9 +32,8 @@
   <div class="bar"><button id="check" disabled>Mark a sound</button>
     <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
   <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div>
-  <p id="status" role="status"></p>
-  <button id="save" disabled><img src="icons/download.svg" alt="">Export SRT</button>
-</main>
+  <p role="status"><span id="status"></span><strong id="limit"></strong></p>
+  <button id="save" disabled><img src="icons/download.svg" alt="">Export SRT</button></main>
 
 <footer><img src="icons/lock.svg" alt="">No uploads<a href="docs/listen.mp4" target="_blank">20s sound test</a></footer>
 <script src="sync.js"></script><script src="studio.js"></script>

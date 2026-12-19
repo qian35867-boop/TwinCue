@@ -55,6 +55,15 @@ function calibrate(cues, pins) {
   return { cues: adjusted, shift: firstSound - firstSub, scale: (lastSound - firstSound) / (lastSub - firstSub) }
 }
 
+// Sort the two pins and an independent check by subtitle time. The check can lie outside the pins.
+// An affine clock maps the middle start to the same fraction of the outer sounds' time span.
+// Its miss from that chord is at most twice the worst error. See README for the 1 ms rounding proof.
+function minimumMiss(cues, ...marks) {
+  const [[a, x], [b, y], [c, z]] = marks.map(([i, t]) => [cues[i].start, t]).sort(([p], [q]) => p - q)
+  const span = BigInt(c - a), gap = BigInt(b - a) * BigInt(z - x) - span * BigInt(y - x)
+  return Number(((gap < 0n ? -gap : gap) + span) / (2n * span))
+}
+
 const pad = (n, width = 2) => String(Math.floor(n)).padStart(width, '0')
 const stamp = t => `${pad(t / 3600000)}:${pad(t / 60000 % 60)}:${pad(t / 1000 % 60)},${pad(t % 1000, 3)}`
 
@@ -66,4 +75,4 @@ function serialize(lines, cues) {
   return copy.join('')
 }
 
-if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, stamp, serialize }
+if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, minimumMiss, stamp, serialize }
