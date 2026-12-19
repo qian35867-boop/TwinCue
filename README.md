@@ -2,22 +2,24 @@
 
 **Two perfect pins. One late caption. Can a different speed fix all three?**
 
-[**Open TwinCue**](https://qian35867-boop.github.io/TwinCue/) · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/limit.mp4)
+[**Open TwinCue**](https://qian35867-boop.github.io/TwinCue/) · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/limit.mp4) · [Trace the 400 ms error](#read-the-code)
 
-TwinCue fixes subtitle drift in your browser. Pin two sounds, then test a third. If the timing still misses, TwinCue shows how close any single speed and offset could get on your marks. Your files stay on your device.
+TwinCue fixes subtitle drift in your browser. Pin two sounds, then test a third. If a caption still misses, TwinCue can show a minimum error that no single speed and offset can beat on those marks. Your files stay on your device.
 
-**Try it now.** Press **Pin A**, **Pin B**, then **Check**. Watch the middle caption move from 10 s to 9 s to 8 s. Switch on **Demo 1s cut** without moving the playhead. Where did the caption go?
+**Try it now.** Press **Pin A**, **Pin B**, then **Check**. Watch the middle caption move from 10 s to 9 s to 8 s. Switch on **Try a 1s cut** without moving the playhead. Where did the caption go?
 
-[![TwinCue at step 3. Two rising notes appears at the 8-second flash. Open the live demo.](docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)
+[![TwinCue at step 3. The second caption appears at the 8-second flash. Open the live demo.](docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)
 
 ## Try it in 15 seconds
 
-The *Beacon Bay* demo starts with the first caption one second late and the last one three seconds late. Each button sets its pin immediately. You can also focus **Pin A** and use Space, then Tab and Space for each following step.
+The *Beacon Bay* demo starts with the first caption one second late and the last one three seconds late. **Pin A** sets cue 1, and **Pin B** sets cue 3. Each button chooses its own cue and time. The bell labels stay out of the saved SRT.
+
+For keyboard control, focus **Pin A** and press Space. Use Tab and Space for each following step.
 
 1. **Pin A · 2s** shifts everything back one second. You can already export the corrected file if you only need a fixed offset.
 2. **Pin B · 14s** corrects the drift. The middle sound never entered the calculation.
 3. **Check · 8s** pauses at the middle flash. *[Two rising notes]* appears right on time.
-4. **Demo 1s cut** swaps in subtitles for a different edit. The pins stay exact, but the middle caption starts at 8.4 s. The blue panel shows **3000 ms late → 400 ms late**. Look for **≥200 ms** above the export choices.
+4. **Try a 1s cut** swaps in subtitles for a different edit. The pins stay exact, but the middle caption starts at 8.4 s. The blue panel shows **3000 ms late → 400 ms late**. Look for **≥200 ms** above the export choices.
 
 Compare **Export SRT** with **Export copy**. The second file moves every cue 200 ms earlier. Its worst miss matches the lower bound. The cost of that improvement is visible before you download.
 
@@ -36,7 +38,7 @@ The 15-second film uses the two downloaded files. Its first scene plays the orig
 
 ## Why 200 ms is unavoidable
 
-In **Demo 1s cut**, both pins are exact and the middle line is 400 ms late. Suppose another speed and offset could put every line within 150 ms. The middle prediction is a weighted average of the two outer predictions, so its movement lies between the two outer movements. With nearest-millisecond rounding, the middle caption can move by at most 150 whole milliseconds here. That still leaves 250 ms at the middle sound. You cannot get all three within 150 ms.
+With **Try a 1s cut** checked, both pins are exact and the middle line is 400 ms late. Suppose another speed and offset could put every line within 150 ms. The middle prediction is a weighted average of the two outer predictions, so its movement lies between the two outer movements. With nearest-millisecond rounding, the middle caption can move by at most 150 whole milliseconds here. That still leaves 250 ms at the middle sound. You cannot get all three within 150 ms.
 
 The same reasoning gives **at least 200 ms** here. It applies to the marked starts, including the pins. Check your marks first. If a smaller error is essential, look for subtitles from a matching edit or time the sections separately. This test cannot identify the cause of a mismatch.
 
@@ -147,7 +149,7 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 
 ### Limits
 
-The browser must be able to play your video. The sample uses WebM with VP9 and Opus. Seeking precision depends on the video and browser.
+The browser must be able to play your video. The sample uses WebM with VP9 and Opus. Playback and SRT downloads were tested in Chromium and Firefox on Windows. Seeking precision depends on the video and browser.
 
 Use a UTF-8 SRT up to 4 MiB and 12,000 cues. Each cue needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Separate cues with blank lines. Numbering is optional and overlaps are allowed. The preview displays markup as text.
 
@@ -155,7 +157,23 @@ Pins must have different subtitle starts and preserve time order. Negative start
 
 ## Read the code
 
-[**sync.js**](sync.js) contains the timing model. It runs without the page or video player.
+**Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
+
+```js
+const { calibrate, analyzeTiming } = require('./sync')
+const cues = [3000, 11000, 18000].map(start => ({ start, end: start + 2100 }))
+const pins = [[0, 2000], [2, 14000]]
+const adjusted = calibrate(cues, pins).cues
+const check = [1, 8000]
+const report = analyzeTiming(cues, adjusted, pins, [check])
+console.log(adjusted[1].start, report.errors[0], report.lowerBound, report.copy)
+```
+
+Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the page start at 1. Array indices start at 0. The middle sound first appears in the check, after the pins have set the new times.
+
+### Timing model
+
+[**sync.js**](sync.js) works with integer milliseconds and has no player or page state.
 
 1. `readSrt` keeps each original line and separator. `millis` validates timestamps and converts them to integer milliseconds.
 2. `calibrate` sorts the pins by subtitle time. One pin shifts the whole track. Two pins map every start and end with the same formula.
@@ -166,18 +184,23 @@ Pins must have different subtitle starts and preserve time order. Negative start
 
    In the matching edition, 14 seconds of subtitles span 12 seconds of video. The middle line becomes `2 + (10 − 3) × 12 / 14 = 8` seconds. The other edition gives `2 + (11 − 3) × 12 / 15 = 8.4`. Products use `BigInt` and each endpoint rounds once. The six-digit scale shown on screen is for display only.
 
-3. `serialize` rewrites the two timestamps in a copy. Dialogue, tags, numbering, spacing, line endings and a UTF-8 byte order mark survive.
+3. `analyzeTiming` compares each independent sound against the adjusted cue start. Positive errors mean late captions. `worstAt` indexes the checks in newest-first order. For the same absolute error, the newest check wins.
+4. `minimumMiss` supplies a bound for each triple. The strongest becomes `lowerBound`. A missing fit or missing pin gives `null`. Zero means the test found no positive lower bound. A useful copy might still exist.
+5. `copy` is either `null` or a whole-file shift, its new maximum error and the number of marks it makes worse. Before offering it, the model checks every timestamp, including cues nobody marked.
+6. `serialize` rewrites the two timestamps in a copy. Dialogue, tags, numbering, spacing, line endings and a UTF-8 byte order mark survive.
+
+### Browser controls
 
 [**studio.js**](studio.js) connects the controls, local files and native video captions.
 
 - Each pin stores a cue index and an integer video time. Undo restores a pair of pins. Every change starts from the original track. The demo supplies exact times even while an earlier seek is still in progress.
-- `select` records a sound only when it receives an explicit measurement. `sharesPin` excludes calibration points. `checkTiming` recalculates the errors after edits. Checks never enter `calibrate`. Only the optional copy applies the suggested integer shift during `serialize`.
+- `select` records a sound only when it receives an explicit measurement. `sharesPin` excludes calibration points. `renderTiming` uses the report for the blue panel, lower bound and optional download. Only that second download applies the shift during `serialize`.
 - **Find gap** scores each cue by its shortest distance in the original SRT to any pin or check. The highest score wins. Ties go to the first entry in file order. This also tests extrapolation when both pins are near the middle.
 - `update` refreshes controls and previews. Playback updates the clock, slider and mark button without rebuilding captions. A rejected import leaves the current track intact.
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 147 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 155 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
@@ -185,15 +208,15 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 31 |
-| `style.css` | 41 |
-| `studio.js` | 174 |
-| `sync.js` | 54 |
+| `index.html` | 29 |
+| `style.css` | 40 |
+| `studio.js` | 167 |
+| `sync.js` | 64 |
 
 ## AI and asset credits
 
-OpenAI Codex implemented and tested TwinCue, wrote the documentation and created the original lighthouse, chimes and films. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests.
+OpenAI Codex implemented and tested TwinCue, wrote the documentation and created the original lighthouse, chimes and films. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering and identified boundary cases for the independent model tests.
 
-Three fresh Antigravity Neon Extra High sessions proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
+In first-use reviews, Antigravity Neon Extra High proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
 
 The app uses built-in Web APIs. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. Waveforms in the films come from the original audio. TwinCue itself relies on your listening and performs no automatic audio analysis.

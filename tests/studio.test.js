@@ -528,3 +528,30 @@ test('a file with duration before metadata builds the text track just once', asy
   assert.equal(ui.track.cues[0], first)
   assert.equal(ui.player.currentTime, 0)
 })
+
+test('the visible bell prompts belong only to the guide and never change exported text', async () => {
+  const ui = studio()
+  ui.ready()
+  const prompts = () => ui.rows.children.map(row => row.children.slice(0, -1).join(''))
+  assert.deepEqual(prompts(), [
+    '01\u2003[One low chime] · Bell at 2s',
+    '02\u2003[Two rising notes] · Bell at 8s',
+    '03\u2003[Three bright bells] · Bell at 14s'
+  ])
+  const guided = prompts()
+  assert.match(ui.status.textContent, /Export with one pin/)
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  ui.cut.checked = true
+  ui.cut.onchange()
+  assert.deepEqual(prompts(), guided)
+  for (const button of [ui.save, ui.balance]) {
+    button.click()
+    const file = await ui.downloads.pop().blob.text()
+    assert.doesNotMatch(file, /Bell at/)
+    assert.deepEqual(readSrt(file).cues.map(c => c.text), ['[One low chime]', '[Two rising notes]', '[Three bright bells]'])
+  }
+  await ui.choose(ui.file, srt())
+  assert.deepEqual(prompts(), ['01\u2003First', '02\u2003Last'])
+})

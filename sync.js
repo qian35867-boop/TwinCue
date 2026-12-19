@@ -1,4 +1,5 @@
-// The timing model has no player or DOM state. All times are integer milliseconds.
+// Timing model. Parse once, calibrate from pins, check against other sounds, serialize an independent copy.
+// All times are integer milliseconds. Cue indices are zero-based throughout the model.
 // Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
 function readSrt(raw, name) {
   const lines = raw.split(/(\r\n?|\n)/), cues = []
@@ -47,7 +48,7 @@ function calibrate(cues, pins) {
     // Reject even a fractional negative start before rounding. A positive scale keeps the end later.
     if (exactStart < 0n) throw Error(label + ' would start before zero.')
     const start = rounded(exactStart), end = rounded(numerator(cue.end))
-    if (end >= 360000000) throw Error(label + ' would reach 100 hours.')
+    if (end >= MAX_SRT_MS) throw Error(label + ' would reach 100 hours.')
     if (start === end) throw Error(label + ' would be shorter than 1 ms after rounding.')
     return { ...cue, start, end }
   })
@@ -64,15 +65,39 @@ function minimumMiss(cues, ...marks) {
   return Number(((gap < 0n ? -gap : gap) + span) / (2n * span))
 }
 
-const pad = (n, width = 2) => String(Math.floor(n)).padStart(width, '0')
+// A positive error means a late subtitle. Input cues and the adjusted track stay unchanged.
+// Each sample is [cue index, observed time]. Samples are newest first, excluding any pinned start.
+function analyzeTiming(cues, adjusted, [a, b], samples) {
+  const errors = samples.map(([cue, heard]) => (adjusted || cues)[cue].start - heard)
+  // Include the pins' zero errors. In a tie, keep the newest sample and its original sign.
+  const low = Math.min(0, ...errors), high = Math.max(0, ...errors), peak = Math.max(-low, high)
+  // worstAt indexes the samples. An empty list yields -1.
+  const worstAt = errors.findIndex(error => Math.abs(error) === peak)
+
+  // Null means there is no valid pair. Zero means we could not prove a positive lower bound.
+  // In the latter case, a different shift may still reduce the largest error.
+  const lowerBound = adjusted && a && b ? Math.max(0, ...samples.map(mark => minimumMiss(cues, a, b, mark))) : null
+  // At this speed, center the extremes. For a half-millisecond tie, choose the smaller move.
+  const delta = -Math.trunc((low + high) / 2), shiftedMax = Math.ceil((high - low) / 2)
+  // A shift preserves duration. Check both ends of every cue, even ones with no mark.
+  const inRange = cue => cue.start + delta >= 0 && cue.end + delta < MAX_SRT_MS
+  if (lowerBound === null || !delta || !adjusted.every(inRange)) return { errors, worstAt, lowerBound, copy: null }
+
+  // A nonzero shift always makes both pins worse. Count any other losses too.
+  const worsened = 2 + errors.filter(error => Math.abs(error + delta) > Math.abs(error)).length
+  return { errors, worstAt, lowerBound, copy: { delta, max: shiftedMax, worsened } }
+}
+
+// The SRT clock has two hour digits. Its first unrepresentable value is 100 hours.
+const MAX_SRT_MS = 100 * 3600000, pad = (n, width = 2) => String(Math.floor(n)).padStart(width, '0')
 const stamp = t => `${pad(t / 3600000)}:${pad(t / 60000 % 60)}:${pad(t / 1000 % 60)},${pad(t % 1000, 3)}`
 
 // Optionally move every start and end by the same integer offset. Only the two clock fields change.
-function serialize(lines, cues, ms = 0) {
-  const copy = lines.slice()
+// The rest pattern makes a shallow copy, so repeated downloads always start from the untouched file.
+function serialize([...copy], cues, ms = 0) {
   for (const { line, start, end } of cues)
     copy[line] = copy[line].replace(/\S{12}(\s*-->\s*)\S{12}/, (_, sep) => stamp(start + ms) + sep + stamp(end + ms))
   return copy.join('')
 }
 
-if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, minimumMiss, stamp, serialize }
+if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, minimumMiss, analyzeTiming, stamp, serialize }
