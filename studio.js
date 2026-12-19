@@ -5,23 +5,22 @@
 //   Export → serialize the calibrated cues. The input file stays untouched.
 
 // Page bindings
-// Keep the viewport still during a reload so an early second click hits the intended button.
-history.scrollRestoration = 'manual'
-const $ = id => document.getElementById(id), make = tag => document.createElement(tag)
+const $ = id => document.getElementById(id), make = tag => document.createElement(tag), set = Object.assign
 const video = $('player'), raw = $('original'), track = video.addTextTrack('subtitles', 'TwinCue')
-const rows = $('rows'), page = $('page'), scrub = $('scrub'), ctx = $('bars').getContext('2d')
-const pageSize = 50, set = Object.assign
+const rows = $('rows'), page = $('page'), pageSize = 50, scrub = $('scrub'), ctx = $('bars').getContext('2d')
 const clock = ms => stamp(ms).replace(',', '.'), signed = ms => ms > 0 ? '+' + ms : String(ms)
 
-// Both sample pairs use the regular parser and the same recording.
+// The samples use the regular parser and the same recording.
 // Times, including length, are integer milliseconds.
 const bells = [2000, 8000, 14000], notes = ['One low chime', 'Two rising notes', 'Three bright bells']
 /** @param {string} name @param {number[]} times */
 const sample = (name, times, words = notes, length = 2100) => readSrt(times.map((t, i) =>
   `${i + 1}\n${stamp(t)} --> ${stamp(t + length)}\n[${words[i]}]`).join('\n\n'), name + '.srt')
-// Only the last cue moves between the two test editions.
-const trials = [['one-bad-mark', 15000], ['one-late-cue', 14000]].map(([name, last]) =>
-  sample(name, [2000, 8000, 9420, last], ['Low bell', 'First note', 'Second note', 'Final bells'], 420))
+// Both experiments hold the same four sounds fixed. Switch SRT changes only the last cue.
+// In the pin test the third cue already matches its sound. Pin B can still pull it off time.
+const pinTest = location.search === '?pin', words = ['Low bell', 'First note', 'Second note', 'Final bells']
+const [thirdStart, files] = pinTest ? [8420, ['late-end', 'aligned']] : [9420, ['one-bad-mark', 'one-late-cue']]
+const trials = files.map((name, i) => sample(name, [2000, 8000, thirdStart, i ? 14000 : 15000], words, 420))
 const demos = [sample('Beacon Bay', [3000, 10000, 17000]), sample('Beacon Cut', [3000, 11000, 18000])]
 
 // Editor state
@@ -74,18 +73,18 @@ const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.o
  * @param {number} index Zero-based cue index across all pages.
  * @param {number | null} [heard] An independent observation in ms. Selection alone never supplies one.
  * @param {boolean} [reveal] Scroll to a search result or a sound being reviewed.
+ * @param {boolean} [guide] Show the known bell times only during the guided demo.
  */
-function select(index, heard, reveal = false) {
+function select(index, heard, reveal = false, guide = edit.guided && ready) {
   selected = index; showTime()
 
-  const [a, b] = pins(), guide = edit.guided && ready, after = index === 1 ? 'cut' : 'check'
+  const [a, b] = pins(), hint = i => guide ? ` · Bell at ${bells[i] / 1000}s` : ''
   if (heard != null) edit.marks = [[index, heard], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
 
   // Both checkboxes edit the same observation when cue three is selected.
   // Rebind on selection so a replacement cannot leave a stale mark inside the click handler.
-  const bind = (box, cue, mark = edit.marks.find(([i]) => i === cue)) => set(box, {
-    checked: !!mark?.excluded, disabled: !mark || sharesPin(cue),
-    onchange() { mark.excluded = box.checked; select(cue) } })
+  const bind = (box, cue, m = edit.marks.find(([i]) => i === cue)) => set(box, {
+    checked: !!m?.excluded, disabled: !m || sharesPin(cue), onchange() { m.excluded = box.checked; select(cue) } })
   bind($('skip'), index); bind($('third'), 2)
 
   const kept = edit.marks.filter(m => !m.excluded), count = edit.marks.length - kept.length
@@ -93,7 +92,7 @@ function select(index, heard, reveal = false) {
   set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
 
   // Suggest the next step, even if the user started with B.
-  set($('steps'), { hidden: !guide, className: !a ? 'A' : !b ? 'B' : after })
+  set($('steps'), { hidden: !guide, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
 
   // Reuse button nodes so focus survives changes to the displayed times.
   // j is the row within this page. Only the absolute index i goes into the history.
@@ -101,10 +100,9 @@ function select(index, heard, reveal = false) {
   set(page, { value: base, hidden: page.children.length < 2 })
   if (rows.children.length !== list.length) rows.replaceChildren(...list.map(() => make('button')))
   for (const [j, cue] of list.entries()) {
-    const i = base + j, button = rows.children[j], time = make('small')
+    const i = base + j, time = make('small'), label = pad(i + 1) + '\u2003' + cue.text + hint(i)
     time.textContent = clock(cue.start) + (fit ? ' → ' + clock(fit.cues[i].start) : ' – ' + clock(cue.end))
-    set(button, { ariaPressed: String(i === selected), onclick: () => select(i) })
-    button.replaceChildren(pad(i + 1) + '\u2003' + cue.text, guide ? ` · Bell at ${bells[i] / 1000}s` : '', time)
+    set(rows.children[j], { ariaPressed: String(i === index), onclick: () => select(i) }).replaceChildren(label, time)
   }
   if (reveal) rows.children[index - base].scrollIntoView({ block: 'nearest' })
 }
@@ -113,22 +111,29 @@ function select(index, heard, reveal = false) {
 /**
  * @param {Observation[]} kept Non-excluded observations, including any that now share a pin.
  * @param {Observation[]} [checks] Only unpinned starts contribute independent evidence.
- * @returns {string} Latest reading for the live region. Also updates the two review controls.
+ * @param {Cue[]} [cues] Original cues, absent before a file is selected.
+ * @returns {string} Latest reading for the live region. Also updates the review and export controls.
  */
-function renderTiming(kept, checks = kept.filter(([i]) => !sharesPin(i))) {
-  const { errors, worstAt, witness, lowerBound, oneOut, copy } = analyzeTiming(source?.cues, fit?.cues, pins(), checks)
+function renderTiming(kept, checks = kept.filter(([i]) => !sharesPin(i)), cues = source?.cues) {
+  const { errors, worstAt, witness, lowerBound, oneOut, recheck, copy } = analyzeTiming(cues, fit?.cues, pins(), checks)
   // Prefer the stronger claim if it survives losing any single mark, including a pin.
   // Otherwise show what survives if all observations are within 50 ms of the true sounds.
   const stress = oneOut ? `\nIf any 1 mark is left out, one speed misses ≥${oneOut} ms` :
     lowerBound > 50 ? `\nIf all marks are within ±50 ms, ≥${lowerBound - 50} ms remains` : ''
+  // Compare visits the strongest piece of evidence. Recheck may point at a different row, including a pin.
   // Compare alternates between the sound and the caption. Never record the predicted time as a mark.
-  const [row, sound] = witness || []
-  const text = witness ? `Compare #${row + 1} sound ↔ cue · Any speed misses ≥${lowerBound} ms` : ''
-  set($('limit'), { hidden: !witness, disabled: !witness || !ready, textContent: text + stress, onclick() {
+  // The report keeps the original mark objects. Two matching audio times can identify different captions.
+  const [row, sound] = witness || [], pin = [' (Pin A)', ' (Pin B)'][pins().indexOf(recheck?.mark)] || ''
+  set($('limit'), { hidden: !witness, disabled: !witness || !ready, onclick() {
     // A browser may round a seek. Stay within half a 10 ms nudge of the stored sound.
     const toCue = selected === row && video.paused && !edit.predicted && Math.abs(now() - sound) < 5
     pauseAt(toCue ? preview().cues[row].start : sound, toCue); select(row, null, true)
-  } })
+  }, textContent: witness ? `Compare #${row + 1} sound ↔ cue · Any speed misses ≥${lowerBound} ms${stress}` : '' })
+
+  // Pass no measured time to select. Replaying a mark must never replace it.
+  set($('listen'), { hidden: !recheck, disabled: !recheck || !ready,
+    textContent: recheck ? `Recheck #${recheck.mark[0] + 1}${pin} · Omit any other mark → ≥${recheck.floor} ms` : '',
+    onclick() { pauseAt(recheck.mark[1]); select(recheck.mark[0], null, true) } })
 
   const textContent = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +
     `${copy.max === lowerBound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
@@ -161,7 +166,7 @@ function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas
 
   // White marks are known demo events. Gold marks are user pins, including pins made on a different page.
   if (edit.guided) for (const t of bells) bar('#ffffff96', t * scale, 1, 3, 46)
-  for (const [, t] of pins().filter(Boolean)) bar('#ffe066', Math.min(t * scale, width - 6), 25, 6, 22)
+  for (const pin of pins()) if (pin) bar('#ffe066', Math.min(pin[1] * scale, width - 6), 25, 6, 22)
 }
 
 // Use native cues for full screen. Leave room for the playback controls.
@@ -196,10 +201,9 @@ function update(index = selected, mediaChanged = false, [a, b] = pins(), wasRead
   try {
     if (a || b) fit = calibrate(source.cues, [a, b])
     if (video.error) throw Error('Cannot play this video. Try another format.')
-    const next = fit?.cues.length === 1 ? 'Ready to export.' : `Set ${a ? 'B' : 'A'} for drift.`
     if (!fit) message(!source ? 'Open an SRT.' : ready ? 'Export with one pin. Two fix drift.' : 'Open a video.')
-    else if (a && b) message(`Time scale ${fit.scale.toPrecision(6)}× · Export SRT keeps both pins.`)
-    else message(`Shift ${signed(fit.shift)} ms · ${next}`)
+    else message(a && b ? `Time scale ${fit.scale.toPrecision(6)}× · Export SRT keeps both pins.` :
+      `Shift ${signed(fit.shift)} ms · ${fit.cues[1] ? `Set ${a ? 'B' : 'A'} for drift.` : 'Ready to export.'}`)
   } catch (error) { message(error.message, true) }
 
   // Controls depend on the video, the cue list, or the edit. A failed video still permits an SRT download.
@@ -234,9 +238,9 @@ function load(srt, file, guided = demos.includes(srt), four = trials.includes(sr
   if (four) { edit.history.push([[0, 2000], [3, 14000]]); edit.marks.push([2, 8420]) }
   // Replacing only the video keeps the current page and selection.
   if (file && source === srt) return update()
-  page.replaceChildren()
-  for (let i = 0, n = srt?.cues.length || 0; i < n; i += pageSize)
-    page.add(new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i))
+  // Create one option per page and install them with one DOM update.
+  const n = srt?.cues.length || 0, range = i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)
+  page.replaceChildren(...Array.from({ length: Math.ceil(n / pageSize) }, (_, i) => range(i * pageSize)))
   // Install the new track at its starting row only after replacing the page choices.
   source = srt; rows.scrollTop = 0; update(four ? 1 : 0)
 }
@@ -251,7 +255,7 @@ $('jump').onclick = () => pauseAt(preview()?.cues[selected].start, true)
 // Find nearest minimizes preview distance. Find gap maximizes distance to the closest pin or check in the SRT.
 // Reduce without allocating a list of distances per cue. Search runs only on request, for up to 12,000 cues.
 $('near').onclick = $('next').onclick = ({ currentTarget: button }) => {
-  const near = button === $('near'), cues = near ? preview().cues : source.cues
+  const near = button === $('near'), cues = (near ? preview() : source).cues
   const known = near ? [now()] : [...pins(), ...edit.marks].filter(m => m && !m.excluded).map(([i]) => startOf(i))
   const gaps = cues.map(c => known.reduce((d, t) => Math.min(d, Math.abs(c.start - t)), Infinity))
   if (!near && !gaps.some(Boolean)) return set(button, { disabled: true, textContent: 'All marked' })
@@ -268,11 +272,10 @@ $('reset').onclick = () => { edit.history.push([null, null]); update() }
 const actions = [['a', 0], ['b', 1], ['check', null], ['first', 0, 0], ['last', 1, 2], ['middle', null, 1]]
 for (const [id, slot, cue] of actions) $(id).onclick = () => {
   pauseAt(bells[cue])
-  const index = cue ?? selected, ms = bells[cue] ?? now(), prior = pins()[slot]
-  if (slot === null) return select(index, ms)
-  // Repeating the same pin only selects it. Never add an empty undo step.
-  if (prior?.[0] === index && prior[1] === ms) return select(index)
-  edit.history.push(pins().with(slot, [index, ms])); update(index)
+  const i = cue ?? selected, ms = bells[cue] ?? now(), prior = pins()[slot], isCheck = slot === null
+  // Neither a check nor an unchanged pin needs an undo step. Only a check records a new sound.
+  if (isCheck || (prior?.[0] === i && prior[1] === ms)) return select(i, isCheck ? ms : null)
+  edit.history.push(pins().with(slot, [i, ms])); update(i)
 }
 
 // File commands
@@ -306,5 +309,6 @@ for (const [box, pair] of [[$('cut'), demos], [$('variant'), trials]])
   box.onchange = () => { source = pair[Number(box.checked)]; update() }
 $('demo').onclick = () => { pendingSrt = null; $('cut').checked = $('variant').checked = false; load(demos[0]) }
 
-// Only this fixed query can select an alternate example. User files and times never enter a URL.
-load(location.search === '?four' ? trials[0] : demos[0])
+// Only ?pin and ?four select an alternate example. User files and times never enter a URL.
+// Keep the viewport still during a reload so an early second click hits the intended button.
+history.scrollRestoration = 'manual'; load(pinTest || location.search === '?four' ? trials[0] : demos[0])

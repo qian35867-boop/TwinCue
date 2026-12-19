@@ -28,11 +28,11 @@ canvas, #scrub { grid-area: 1/2; width: 100%; min-width: 0; height: 48px; appear
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
 
 /* Reserve clock width for nudges. Keep Mark sound on one line even at cue #12000, so pin controls stay put. */
-nav, section footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw,18px); flex-wrap: wrap }
+nav, footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw,18px); flex-wrap: wrap }
 small, #clock { display: block; min-width: 12ch; font: 14px Consolas,monospace; color: #495173 }
 #count, nav div, #demo, #check, #next, footer label, #steps label { margin-left: auto; white-space: nowrap; gap: 5px }
 footer, i, #count, header span { color: #60627c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #e9eaf3 }
+body>footer { flex: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #eef }
 
 /* The numbered demo and the manual pins share the same button sizing. */
 aside { padding: 13px min(2vw,18px); background: #f0efff; color: #373168; font-weight: 600 }
@@ -42,7 +42,7 @@ aside button, #pins button { flex: 1; margin-bottom: 8px; color: #5140ce; paddin
 main { display: flex; flex-direction: column; padding: 10px; flex: 1 1 295px; align-self: stretch; gap: 4px }
 #rows { display: grid; contain: size; overflow: auto; flex: 1 0 222px; gap: 5px; padding: 4px }
 #rows button { display: block; padding: 6px; text-align: left; overflow-wrap: anywhere; white-space: pre-line }
-#rows [aria-pressed=true], #limit { background: #f0efff; border-color: #7867ed; color: #4e3bcc; white-space: pre-line }
+[aria-pressed=true], #limit, #listen { background: #f0efff; border-color: #76e; color: #4e3bcc; white-space: pre-line }
 
 /* Reading, error and suggested next action. */
 /* Reserve three text lines plus padding so a check can be excluded without moving the pin buttons. */

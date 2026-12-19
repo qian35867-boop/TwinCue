@@ -12,7 +12,7 @@ test('the offline entry point loads local assets and both classic scripts in ord
   assert.deepEqual(refs.filter(s => s.endsWith('.js')), ['sync.js', 'studio.js'])
   assert(refs.includes('style.css'))
   for (const ref of refs) {
-    if (ref === '?four') continue // Query on the same offline entry point.
+    if (ref === '?four' || ref === '?pin') continue // Query on the same offline entry point.
     assert.match(ref, /^(?:(?:icons\/)?[\w-]+\.(?:js|css|svg)|docs\/tour\.mp4)$/)
     assert(statSync(file(ref)).size > 0)
   }
@@ -36,8 +36,8 @@ test('all controls used by the controller exist once and SVGs are static vector 
   }
 })
 
-test('the seven films and the optional SRTs are documentation only', () => {
-  for (const name of ['timing', 'check', 'listen', 'limit', 'tour', 'marks', 'contrast']) {
+test('the eight films and the optional SRTs are documentation only', () => {
+  for (const name of ['timing', 'check', 'listen', 'limit', 'tour', 'marks', 'contrast', 'recheck']) {
     const movie = readFileSync(file('docs/' + name + '.mp4'))
     assert.equal(movie.toString('ascii', 4, 8), 'ftyp')
     assert(movie.includes(Buffer.from('avc1')) && movie.includes(Buffer.from('mp4a')))
@@ -54,7 +54,7 @@ test('the seven films and the optional SRTs are documentation only', () => {
 test('the uninitialized page has no actionable calibration controls', () => {
   assert.match(html, /<input [^>]*id="skip"[^>]*\bdisabled\b/)
   assert.match(html, /<aside\b[^>]*id="steps"[^>]*\bhidden\b/)
-  for (const id of ['a', 'b', 'save', 'balance', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check', 'next']) {
+  for (const id of ['a', 'b', 'save', 'balance', 'listen', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check', 'next']) {
     const tag = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'))[0]
     assert.match(tag, /\bdisabled\b/, id)
   }
@@ -143,6 +143,9 @@ test('each step in the code walkthrough opens the described line', () => {
     ['Pin buttons', 'const actions ='],
     ['Bound calculation', 'function minimumMiss'],
     ['Review action', "set($('limit')"],
+    ['Recheck action', "set($('listen')"],
+    ['Omission costs', 'const omit ='],
+    ['Pin example', "test('cue 3 misses by 494"],
     ['Nearest and gap', "$('near').onclick"],
     ['Download handler', "$('save').onclick"],
     ['SRT switch', 'for (const [box, pair]'],
@@ -165,7 +168,9 @@ test('each step in the code walkthrough opens the described line', () => {
   }
 })
 
-test('the four-mark exercise has one fixed same-file link opening in a separate tab', () => {
+test('both four-mark exercises open their own local file in a separate tab', () => {
+  assert.equal(html.match(/href="\?pin"/g)?.length, 1)
+  assert.match(html, /<a href="\?pin" target="_blank">Pin example<\/a>/)
   assert.equal(html.match(/href="\?four"/g)?.length, 1)
   assert.match(html, /<a href="\?four" target="_blank">4-mark test<\/a>/)
   assert.doesNotMatch(html, /rel="opener"/)
@@ -206,6 +211,8 @@ test('both guides open the exercise and its film at their published addresses', 
   for (const name of ['README.md', 'docs/experiments.md']) {
     const guide = text(name)
     assert.ok(guide.includes('](' + site + '?four)'))
+    assert.ok(guide.includes('](' + site + '?pin)'))
+    assert.ok(guide.includes('](' + site + 'docs/recheck.mp4)'))
     assert.ok(guide.includes('](' + site + 'docs/marks.mp4)'))
     assert.ok(guide.includes('](' + site + 'docs/contrast.mp4)'))
     assert.ok(guide.includes('node --test tests/proof.test.js'))

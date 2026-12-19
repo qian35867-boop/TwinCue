@@ -16,9 +16,10 @@
 
   <!-- A fresh load always starts with the first SRT. Ignore saved checkbox values from a different visit. -->
   <aside id="challenge" hidden>Could one bad tap explain the drift?<h2><output id="peak"></output></h2><div id="pair">
-    <label><input type="checkbox" id="variant" autocomplete="off">1. Switch SRT · cue 4 from 15s to 14s</label>
-    <label><input type="checkbox" id="third" autocomplete="off">2. Exclude cue 3’s check</label></div></aside>
+    <label><input type="checkbox" id="variant" autocomplete="off">Switch SRT · cue 4 from 15s to 14s</label>
+    <label><input type="checkbox" id="third" autocomplete="off">Exclude cue 3’s check</label></div></aside>
 
+  <button id="listen" hidden disabled style="width: 94%; margin: 7px 3% 0"></button>
   <nav aria-label="Playhead"><button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button>
     <span id="clock" role="timer"></span><button id="ahead" value="1" title="Shift = 10 ms" disabled>+100 ms</button>
     <div><button id="jump" disabled>Go to cue</button><button id="near" disabled>Find nearest</button></div></nav>
@@ -35,7 +36,7 @@
   <output id="status"></output><button id="limit" hidden></button><button id="balance" hidden disabled></button>
   <button id="save" disabled><img src="icons/download.svg" alt="">Export SRT</button></main>
 
-<footer><img src="icons/lock.svg" alt="">No uploads<a href="?four" target="_blank">4-mark test</a>
-  <a href="docs/tour.mp4" target="_blank">15s sync demo</a></footer>
+<footer><img src="icons/lock.svg" alt="">No uploads<a href="?pin" target="_blank">Pin example</a>
+  <a href="?four" target="_blank">4-mark test</a><a href="docs/tour.mp4" target="_blank">15s sync demo</a></footer>
 
 <script src="sync.js"></script><script src="studio.js"></script>

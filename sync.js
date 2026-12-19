@@ -13,10 +13,6 @@
 const clockPart = /(\d\d):([0-5]\d):([0-5]\d),(\d{3})/.source
 const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+)?$`)
 
-// Read one clock at a time, including hours beyond midnight.
-/** @param {number[]} parts */
-const millis = ([h, m, s, ms]) => ((h * 60 + m) * 60 + s) * 1000 + ms
-
 // Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
 /**
  * @param {string} raw
@@ -29,10 +25,11 @@ function readSrt(raw, name) {
   for (let i = 0; i < lines.length; i += 2) if (lines[i].trim()) {
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
 
-    // Remember which line to rewrite. Each clock fills four consecutive matching groups.
-    const line = i, where = `SRT line ${i / 2 + 1}`, fields = lines[i]?.trim().match(timingLine)
-    if (!fields) throw Error(where + ' needs HH:MM:SS,mmm.')
-    const start = millis(fields.slice(1, 5).map(Number)), end = millis(fields.slice(5).map(Number))
+    // Keep the timing line for export. The two four-number groups are the start and end clocks.
+    // Convert both in the same order, including hours beyond midnight.
+    const line = i, where = `SRT line ${i / 2 + 1}`, pair = lines[i]?.trim().match(timingLine)?.slice(1).map(Number)
+    if (!pair) throw Error(where + ' needs HH:MM:SS,mmm.')
+    const [start, end] = [pair.slice(0, 4), pair.slice(4)].map(([h, m, s, ms]) => ((h * 60 + m) * 60 + s) * 1000 + ms)
     if (end <= start) throw Error(where + ' must end after it starts.')
 
     // A second timing line usually means two blocks ran together. Catch near misses too.
@@ -136,6 +133,7 @@ function minimumMiss(cues, ...marks) {
  * @property {number | null} lowerBound Null if there is no valid pair of pins.
  * @property {Mark | null} witness Check supporting the strongest positive bound.
  * @property {number} [oneOut] Guaranteed error after any single omission, when tested.
+ * @property {{mark: Mark, floor: number}} [recheck] Keeping this mark costs at least floor after any other omission.
  * @property {{delta: number, max: number, worsened: number} | null} copy Optional shift at this speed.
  */
 
@@ -143,34 +141,49 @@ function minimumMiss(cues, ...marks) {
  * @param {Span[]} cues Original times.
  * @param {Span[] | null} adjusted Result of calibration, if available.
  * @param {Pins} pins
- * @param {Mark[]} samples Newest first, excluding checks at pinned starts.
+ * @param {Mark[]} samples Newest first, with distinct subtitle starts excluding the two pinned starts.
  * @returns {TimingReport}
  */
 function analyzeTiming(cues, adjusted, [a, b], samples) {
-  const track = adjusted || cues, errors = samples.map(([i, t]) => track[i].start - t)
+  // At the current settings, late cues have positive errors. Ignore the sign when ranking misses.
+  const track = adjusted || cues, errors = samples.map(([i, t]) => track[i].start - t), misses = errors.map(Math.abs)
 
   // Pins contribute zero. A tie goes to the most recent observation.
   // Center the extremes at this speed. On a half-millisecond tie choose the smaller shift.
-  const low = Math.min(0, ...errors), high = Math.max(0, ...errors), peak = Math.max(-low, high)
-  const worstAt = errors.findIndex(e => Math.abs(e) === peak), delta = -Math.trunc((high + low) / 2)
+  const low = Math.min(0, ...errors), high = Math.max(0, ...errors), delta = -Math.trunc((high + low) / 2)
 
   // Null means there is no valid pair. Zero means we could not prove a positive lower bound.
   // In the latter case, a different shift may still reduce the largest error.
-  const bounds = adjusted && a && b ? samples.map(mark => minimumMiss(cues, a, b, mark)) : null
+  const bounds = adjusted && a && b ? samples.map(m => minimumMiss(cues, a, b, m)) : null
 
   // A distant check can miss badly while proving little. Return the strongest triple's actual observation.
   // Equal bounds choose the newest check, just like worstAt. A zero bound has no witness to review.
   const best = bounds && Math.max(0, ...bounds), witness = best ? samples[bounds.indexOf(best)] : null
   /** @type {TimingReport} */
-  const report = { errors, worstAt, lowerBound: best, witness, copy: null }
+  const report = { errors, worstAt: misses.indexOf(Math.max(...misses)), lowerBound: best, witness, copy: null }
 
-  // Only dropping A, B or the witness can break the strongest triple.
-  // Keep A and B to try losing the witness. Keep A and the witness to try losing B, and so on.
-  // Each pair gets one scan over the other checks. The weakest guarantee survives any one omission.
-  // This can be conservative with more than four marks. See tests/proof.test.js for an independent check.
-  /** @param {Mark} p @param {Mark} q */
-  const keep = (p, q) => Math.max(...samples.map(m => m === witness ? 0 : minimumMiss(cues, p, q, m)))
-  if (a && b && witness && samples.length > 1) report.oneOut = Math.min(keep(a, b), keep(a, witness), keep(b, witness))
+  // One potentially bad observation. The strongest triple contains pins A, B and the witness W.
+  // Removing a different mark leaves that triple intact, so its bound still applies.
+  // For each omission, keep the other two and measure them against every remaining check.
+  // Dropping the witness reuses the bounds above. The other two cases each need one new scan.
+  if (a && b && best && witness && samples.length > 1) {
+    // Skip W in all three cases. It is either omitted or already in the surviving pair.
+    /**
+     * @param {Mark} mark The omitted observation.
+     * @param {Mark} [pin] The pin paired with W. Leave this out when dropping W itself.
+     * @returns {{mark: Mark, cost: number}} The omission and its remaining lower bound in ms.
+     */
+    const omit = (mark, pin) => ({ mark, cost: Math.max(...samples.map((m, i) =>
+      m === witness ? 0 : pin ? minimumMiss(cues, pin, witness, m) : bounds[i])) })
+
+    // Keep the omitted mark attached to its cost, even if the two pins were recorded in reverse order.
+    const [first, next] = [omit(a, b), omit(b, a), omit(witness)].sort((x, y) => x.cost - y.cost)
+    report.oneOut = first.cost
+
+    // Suggest a replay only for a unique zero. Any other omission either costs at least next.cost
+    // or leaves the original triple intact. A zero alone does not promise a successful repair.
+    if (first.cost === 0 && next.cost > 0) report.recheck = { mark: first.mark, floor: Math.min(best, next.cost) }
+  }
 
   // A shift preserves duration. Check the file boundaries even for cues with no mark.
   if (!delta || !bounds || track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta)) return report

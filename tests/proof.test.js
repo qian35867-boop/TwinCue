@@ -81,6 +81,8 @@ test('both files, every omission, one independent clock for each attainable resu
     const result = analyzeTiming(cues, adjusted, pins, checks)
     assert.deepEqual(result.errors, example.errors)
     assert.equal(result.oneOut, Math.min(...minima))
+    const expected = example.last === 14000 ? { mark: marks[2], floor: 404 } : undefined
+    assert.deepEqual(result.recheck, expected)
     const row = minima.map(value => String(value).padStart(10)).join('')
     t.diagnostic(example.name.padEnd(13) + row + String(result.oneOut).padStart(8))
   }
@@ -165,4 +167,58 @@ test('the guide prints every omission in the same order as the calculation', () 
     const row = rows[heading + 2 + index] // Skip the heading and the Markdown alignment row.
     assert.equal(row, '| ' + [label, ...entries, best].join(' | ') + ' |')
   }
+})
+
+// Keep the sounds fixed. Move only the last subtitle. The largest symptom now points at the wrong row.
+test('cue 3 misses by 494 ms, yet pin B is the only single observation worth replaying first', t => {
+  const cues = [2000, 8000, 8420, 15000].map(start => ({ start, end: start + 420 }))
+  const minima = marks.map(omitted => {
+    const rest = marks.filter(mark => mark !== omitted)
+    const minimum = smallestMiss(cues, rest)
+    verifyClock(cues, rest, minimum)
+    return minimum
+  })
+  assert.deepEqual(minima, [30, 247, 231, 0])
+
+  const adjusted = calibrate(cues, pins).cues
+  const report = analyzeTiming(cues, adjusted, pins, checks)
+  assert.deepEqual(adjusted.map(cue => cue.start), [2000, 7538, 7926, 14000])
+  assert.deepEqual(report.errors, [-462, -494])
+  assert.equal(report.worstAt, 1)
+  assert.equal(report.witness, marks[2])
+  assert.equal(report.lowerBound, 247)
+  assert.equal(report.oneOut, 0)
+  assert.deepEqual(report.recheck, { mark: pins[1], floor: 30 })
+  t.diagnostic('Late end       ' + minima.map(v => String(v).padStart(8)).join('') + ' ms   Recheck #4')
+})
+
+test('replaying pin B leaves every byte unchanged and switching the last subtitle fixes both checks', async t => {
+  const ui = studio('?pin')
+  ui.ready()
+  assert.match(ui.peak.textContent, /Worst #3 · 494 ms early/)
+  assert.match(ui.limit.textContent, /Compare #3.*≥247 ms/)
+  assert.match(ui.listen.textContent, /Recheck #4 \(Pin B\).*≥30 ms/)
+  const regular = await exportBytes(ui)
+  const copy = await exportBytes(ui, ui.balance)
+  const pins = [ui.a.textContent, ui.b.textContent]
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 8.42)
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 7.926)
+  ui.listen.click()
+  assert.equal(ui.player.currentTime, 14)
+  assert.equal(ui.player.paused, true)
+  assert.equal(ui.rows.children[3].attributes['aria-pressed'], 'true')
+  assert.equal(ui.check.disabled, true)
+  assert.deepEqual([ui.a.textContent, ui.b.textContent], pins)
+  assert.deepEqual(await exportBytes(ui), regular)
+  assert.deepEqual(await exportBytes(ui, ui.balance), copy)
+  ui.variant.checked = true
+  ui.variant.onchange()
+  assert.equal(ui.peak.textContent, 'On time so far')
+  assert.equal(ui.listen.hidden, true)
+  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.balance.hidden, true)
+  assert.deepEqual(ui.track.cues.map(cue => cue.startTime), [2, 8, 8.42, 14])
+  t.diagnostic('Recheck #4   Paused at 14 s   Both downloads unchanged   Switch SRT   0 ms')
 })

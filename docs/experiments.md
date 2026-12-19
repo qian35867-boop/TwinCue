@@ -134,13 +134,67 @@ For each of the eight cases the test constructs a working clock at the reported 
 <details>
 <summary>Why only three kinds of omission need a new calculation</summary>
 
-Let W be the check that gives the strongest bound with A and B. Removing any other check leaves that triple intact. If A is lost, pair B and W with each other check and keep the strongest result. Repeat with A and W, then with A and B. The smallest of the three results is a safe guarantee. The A and B case cannot exceed the original bound. This uses three linear scans of the active checks.
+Let W be the check that gives the strongest bound with A and B. Removing any other check leaves that triple intact. If A is lost, pair B and W with each other check and keep the strongest result. Repeat with A and W. For A and B, reuse the original bounds except the one from W. The smallest of the three results is a safe guarantee. The A and B case cannot exceed the original bound. Only two extra passes need new three-point calculations.
 
 The calculation can be conservative with more than four marks. For subtitle starts of 10, 11, 12, 13 and 14 seconds and observations of 10, 10.6, 11.8, 13.2 and 14 seconds, pin the endpoints. TwinCue proves 100 ms after any one omission. An independent calculation using all remaining marks gives 167 ms as the best achievable maximum error in the most favorable case.
 
 [Check all four omissions and 5,850 randomized cases](../tests/one-out.test.js). The tests independently ask whether any positive speed has a valid offset by intersecting allowed speed intervals. They ignore file boundaries and subtitle ends. A valid export can have extra constraints.
 
 </details>
+
+## Which mark should I recheck?
+
+[Try the pin example](https://qian35867-boop.github.io/TwinCue/?pin) · [Watch 18 seconds](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4) · [Check the calculation](../tests/proof.test.js)
+
+Choose **Pin example** in the footer to try this offline. You hear the second note, cue 3, at 8.420 s. Its original caption starts exactly there. Pinning the last line to the final bells pulls that third line almost half a second early.
+
+| Cue | Subtitle start | Saved sound | Adjusted start | Miss |
+| --- | ---: | ---: | ---: | ---: |
+| 1 · Pin A | 2.000 s | 2.000 s | 2.000 s | 0 ms |
+| 2 · First note | 8.000 s | 8.000 s | 7.538 s | 462 ms early |
+| 3 · Second note | 8.420 s | 8.420 s | 7.926 s | **494 ms early** |
+| 4 · Pin B | 15.000 s | 14.000 s | 14.000 s | 0 ms |
+
+**Compare #3** alternates between the saved sound and its preview time. **Recheck #4** selects the last row and pauses at 14 s. Play from just before it to hear the bells. Both exports, the pins and every check stay unchanged. **Switch SRT** changes the input timing of the last caption from 15 s to 14 s, keeping its duration. The same four sounds now line up.
+
+What makes #4 worth checking? Give each possible omission its own best speed and offset. The smallest achievable worst error among the three remaining observations is different for each choice.
+
+| Omit A | Omit #2 | Omit #3 | Omit B |
+| ---: | ---: | ---: | ---: |
+| 30 ms | 247 ms | 231 ms | **0 ms** |
+
+Keeping B leaves at least 30 ms even after discarding the most helpful alternative mark. That makes #4 the only single observation that could change to bring the error below 30 ms. In this example, the sound mark was accurate. The input cue paired with it was late.
+
+### Why the suggestion is conditional
+
+A mark pairs a subtitle start with the time of a sound. The calculation assumes the other pairs are accurate and seeks one speed and offset. It checks three different questions.
+
+| Question | Code | Answer in this example |
+| --- | --- | --- |
+| Which cue misses most at the current speed and offset? | `worstAt` | #3, 494 ms early |
+| Which tested triple gives the strongest limit at any speed and offset? | `witness`, `lowerBound` | A, B and #3 force at least 247 ms |
+| Which single pair could we reconsider to get below 30 ms? | `recheck` | #4, even though B has zero error at the current settings |
+
+Call the strongest positive bound **L** and its supporting check **W**. The triple A, B, W is enough to distinguish four kinds of omission.
+
+| Omission | What remains | Lower bound used |
+| --- | --- | --- |
+| A | B and W | Largest bound from B, W and one remaining check |
+| B | A and W | Largest bound from A, W and one remaining check |
+| W | A and B | Largest original bound among the other checks |
+| Any other mark | A, B and W | L |
+
+The third row reuses the bounds already computed for A and B. Each of the first two rows needs one extra pass of three-point calculations. The last row needs none. With at least four distinct observations, this takes linear time and space in the number of active checks.
+
+1. If all three tested omissions have positive bounds, dropping any one mark still leaves a miss. The smallest of the three is safe because dropping W can never raise L.
+2. If exactly one bound is zero, offer **Recheck** for that pair. Keeping it leaves at least the smaller of L and the second-lowest bound after any other single omission.
+3. With two or more zeros, the evidence cannot single out one pair. No replay is suggested. The same applies if the pins are invalid, the original bound is zero, or there are fewer than two independent checks.
+
+**Why cap the result at L?** Try subtitle starts `[100, 110, 120, 130]` ms with sounds `[100, 110, 128, 130]` ms. Pin the first two. Omitting A, B or W gives 4, 4 and 0 ms. Leaving out the fourth mark instead allows 2 ms. Reporting 4 ms would exaggerate the evidence.
+
+**A zero cannot guarantee a repair.** With five or more observations the short test can miss a conflicting triple. For starts `[0, 50, 100, 10000, 10001]` ms and sounds `[0, 110, 100, 10099, 10000]` ms, pin #1 and #3. The report suggests #2 and guarantees 30 ms if a different mark is removed. Even dropping #2 still leaves a 50 ms minimum in an independent speed search.
+
+Run `node --test tests/recheck.test.js` on Node.js 24. The [tests](../tests/recheck.test.js) cover both counterexamples, opposite pin orders, ties, long files and 4,800 generated cases. They check each proposed floor against a [separate speed-interval calculation](../tests/test_speed_window.js) that never calls the app's three-point formula.
 
 ## Four bells
 
