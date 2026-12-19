@@ -47,7 +47,7 @@ test('the timing illustration and the standalone movie ship with the documentati
 
 test('the uninitialized page has no actionable calibration controls', () => {
   assert.match(html, /<aside\b[^>]*id="steps"[^>]*\bhidden\b/)
-  for (const id of ['a', 'b', 'save', 'undo', 'reset']) {
+  for (const id of ['a', 'b', 'save', 'undo', 'reset', 'back', 'ahead', 'jump', 'near']) {
     const tag = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'))[0]
     assert.match(tag, /\bdisabled\b/, id)
   }
@@ -67,5 +67,18 @@ test('the page reserves the size of icons, logo and clock before their contents 
       assert.match(rule, new RegExp(key + ':\\s*' + px + 'px\\b'))
     }
   }
-  assert.match(css, /output\s*\{[^}]*min-width:\s*12ch\b/)
+  assert.match(html, /id="clock" role="timer"/)
+  assert.match(css, /#clock\s*\{[^}]*min-width:\s*12ch\b/)
+})
+
+test('only a held pin or demo button gets extra release space, with native click activation', () => {
+  const css = text('style.css')
+  const release = css.match(/:is\(#pins, #steps\) button:enabled:active::after\s*\{([^}]+)}/)[1]
+  assert.match(release, /position:\s*absolute/)
+  assert.match(release, /inset:\s*-6px/)
+  assert.match(css, /button\s*\{[^}]*touch-action:\s*manipulation/)
+  assert.doesNotMatch(text('studio.js'), /pointerdown|mousedown|touchstart|setPointerCapture/i)
+  for (const id of ['a', 'b', 'first', 'last', 'middle']) {
+    assert.match(html, new RegExp('<button id="' + id + '"'))
+  }
 })

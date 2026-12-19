@@ -1237,3 +1237,96 @@ test('checking the middle cue with one pin never invents the missing pin', () =>
     assert.ok(ui.undo.disabled)
   }
 })
+
+test('the clock and thumb report every fast seek before playback events arrive', () => {
+  const ui = studio()
+  ui.ready()
+  const inputs = [
+    ['first', 2000], ['last', 14000], ['middle', 8000], ['back', 7900],
+    ['jump', 8000], ['ahead', 8100], ['last', 14000], ['first', 2000]
+  ]
+  for (const [action, target] of inputs) {
+    ui[action].click()
+    const expected = require('../sync').stamp(target).replace(',', '.')
+    assert.equal(ui.clock.textContent, expected, action)
+    assert.equal(Number(ui.scrub.value), target, action)
+    assert.equal(ui.player.currentTime, target / 1000)
+  }
+  ui.player.currentTime = 2.007
+  ui.player.onseeked()
+  assert.equal(ui.clock.textContent, '00:00:02.007')
+  assert.equal(Number(ui.scrub.value), 2007)
+  assert.equal(ui.proof.textContent, '8s')
+})
+
+test('rapid combinations of repeat pins and checks match an independent two-slot history', () => {
+  const ui = studio()
+  ui.ready()
+  const history = [0]
+  const middle = ['10s', '9s', '7s', '8s']
+  const pool = ['first', 'last', 'middle', 'first', 'last', 'undo', 'reset', 'middle', 'undo']
+  let seed = 971
+  for (let i = 0; i < 1000; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    const action = pool[seed % pool.length]
+    ui[action].click()
+    const prior = history.at(-1)
+    if (action === 'undo' && history.length > 1) history.pop()
+    if (action === 'reset' && prior) history.push(0)
+    if (action === 'first' && !(prior & 1)) history.push(prior | 1)
+    if (action === 'last' && !(prior & 2)) history.push(prior | 2)
+    const expected = history.at(-1)
+    assert.equal(ui.proof.textContent, middle[expected], 'step ' + i + ', ' + action)
+    assert.equal(ui.a.textContent, expected & 1 ? 'A · #1 · 00:00:02.000' : 'Set A')
+    assert.equal(ui.b.textContent, expected & 2 ? 'B · #3 · 00:00:14.000' : 'Set B')
+    assert.equal(ui.save.disabled, !expected)
+    assert.equal(ui.undo.disabled, history.length === 1)
+  }
+})
+
+test('alternating manual and preset pins in either order produces identical bytes with two undo steps', async () => {
+  const files = []
+  for (const order of [['first', 'last'], ['last', 'first']]) {
+    const ui = studio()
+    ui.ready()
+    for (const action of order) {
+      const slot = action === 'first' ? 'a' : 'b'
+      ui.flash(slot === 'a' ? 0 : 2)
+      ui[slot].click()
+      ui[action].click()
+      ui[slot].click()
+    }
+    ui.middle.click()
+    assert.equal(ui.clock.textContent, '00:00:08.000')
+    ui.save.click()
+    files.push(await ui.downloads[0].blob.text())
+    ui.undo.click()
+    assert.equal(ui.proof.textContent, order[0] === 'first' ? '9s' : '7s')
+    ui.undo.click()
+    assert.ok(ui.undo.disabled)
+    assert.equal(ui.proof.textContent, '10s')
+    assert.equal(ui.player.currentTime, 8)
+  }
+  assert.equal(files[0], files[1])
+  assert.deepEqual(spans(readSrt(files[0]).cues), [[2000, 3800], [8000, 9800], [14000, 15800]])
+})
+
+test('a rapid seek followed by a manual pin uses the current video time', async () => {
+  const ui = studio()
+  await ui.choose(ui.file, srt())
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.scrub.value = 2250
+  ui.scrub.oninput()
+  ui.a.click()
+  ui.rows.children[1].click()
+  ui.scrub.value = 8250
+  ui.scrub.oninput()
+  ui.b.click()
+  ui.b.click()
+  assert.equal(ui.clock.textContent, '00:00:08.250')
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2.25, 8.25])
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2.25, 9.25])
+})

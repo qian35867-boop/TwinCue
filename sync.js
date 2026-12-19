@@ -33,7 +33,8 @@ function calibrate(cues, pins) {
   // Use a common denominator and round each endpoint only once.
   const numerator = t => BigInt(y) * run + BigInt(t - x) * rise
   const nearest = n => Number((n + run / 2n) / run)
-  const adjusted = cues.map((cue, i) => {
+  // The display ratio never feeds back into the exact calculation.
+  return { shift: y - x, scale: (v - y) / (u - x), cues: cues.map((cue, i) => {
     const label = 'Subtitle ' + (i + 1), left = numerator(cue.start)
     // A positive slope keeps the start below the end. Check the lower bound before rounding.
     if (left < 0n) throw Error(label + ' would start before zero.')
@@ -41,9 +42,7 @@ function calibrate(cues, pins) {
     if (end >= 360000000) throw Error(label + ' would reach 100 hours.')
     if (start === end) throw Error(label + ' would be shorter than 1 ms after rounding.')
     return { ...cue, start, end }
-  })
-  // Report the first pin's offset and interval ratio. The display precision never feeds back into timing.
-  return { cues: adjusted, shift: y - x, scale: (v - y) / (u - x) }
+  }) }
 }
 
 const pad = (n, width = 2) => String(Math.floor(n)).padStart(width, '0')

@@ -15,6 +15,7 @@ const visibleCues = () => (original.checked ? source : result || source)?.cues
 function pauseAt(ms) {
   player.pause()
   if (ms != null && player.duration > 0) player.currentTime = Math.max(0, Math.min(ms / 1000, player.duration))
+  showTime() // Reflect the seek immediately, then let media events confirm the actual position.
 }
 // Reuse up to 50 buttons. Track times, searching and export always use every cue.
 function select(index) {
@@ -39,7 +40,7 @@ function draw() {
   // Some recordings have no duration metadata. In that case use the subtitle span.
   const extent = list => (list || []).reduce((end, cue) => Math.max(end, cue.end), 1)
   scrub.max = ms > 0 && Number.isFinite(ms) ? ms : Math.max(extent(source?.cues), extent(result?.cues))
-  scrub.value = now() // A range may have clamped its value to the previous maximum.
+  showTime() // A range may have clamped its value to the previous maximum.
   const scale = width / scrub.max
   for (const [cues, y, ink] of [[source?.cues, 6, '#ffb189'], [result?.cues, 30, '#67e3cf']]) {
     ctx.fillStyle = ink
@@ -75,7 +76,6 @@ function update(event) {
   $('steps').hidden = source !== sample || !ready
   $('undo').disabled = edits.length === 1
   $('reset').disabled = !pins.some(Boolean)
-  original.checked = false
   result = null
   try {
     if (pins.some(Boolean)) result = calibrate(source.cues, pins)
@@ -85,7 +85,7 @@ function update(event) {
     else if (pins.every(Boolean)) message(`Time scale ${result.scale.toPrecision(6)}× · SRT uses new times.`)
     else message(`Shift ${result.shift > 0 ? '+' : ''}${result.shift} ms · ${next}`)
   } catch (error) { message(error.message, true) }
-  original.disabled = !ready || !result
+  Object.assign(original, { checked: false, disabled: !ready || !result })
   $('save').disabled = !result
   select(selected)
   const label = (key, pin) => pin ? key + ' · #' + (pin[0] + 1) + ' · ' + clock(pin[1]) : 'Set ' + key
@@ -116,7 +116,7 @@ function load(srt, file) {
   update()
 }
 player.onloadedmetadata = player.onerror = player.ondurationchange = update
-player.ontimeupdate = player.onemptied = player.onseeked = player.onpause = () => {
+const showTime = player.ontimeupdate = player.onemptied = player.onseeked = player.onpause = () => {
   scrub.value = now()
   $('clock').textContent = clock(now())
 }
@@ -141,9 +141,9 @@ function pin(slot, index = selected, time) {
   edits.push(edits.at(-1).with(slot, [index, ms]))
   update()
 }
-for (const [slot, id] of ['a', 'b'].entries()) $(id).onclick = () => pin(slot)
-$('first').onclick = () => pin(0, 0, 2000)
-$('last').onclick = () => pin(1, 2, 14000)
+// Manual pins use the selection and playhead. The two demo buttons provide exact targets.
+for (const [id, slot, cue, time] of [['a', 0], ['b', 1], ['first', 0, 0, 2000], ['last', 1, 2, 14000]])
+  $(id).onclick = () => pin(slot, cue, time)
 $('middle').onclick = () => { select(1); pauseAt(8000) }
 
 // A late file read must never overwrite a newer choice.

@@ -24,7 +24,7 @@ canvas { background: repeating-linear-gradient(transparent 0 6px, #353857 6px 18
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
 nav, article footer { padding: clamp(4px, 10vh - 62px, 9px) 18px; flex-wrap: wrap }
 nav button, select { font-size: 13px; padding: 8px; color: inherit }
-output { min-width: 12ch; font: bold 15px Consolas,monospace }
+#clock { min-width: 12ch; color: inherit; font: bold 15px Consolas,monospace }
 #jump, #demo, #undo, footer label { margin-left: auto; flex-shrink: 0; gap: 5px }
 footer, span, small, #status { color: #60627c; font-size: 14px }
 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -33,6 +33,8 @@ footer:has(:checked) label { color: #9c4114; font-weight: 700 }
 [type=checkbox] { accent-color: #5441df; width: 16px; height: 16px }
 aside { padding: 12px 18px 15px; background: #f0efff; border-radius: 0 0 17px 17px; color: #373168 }
 aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 10px 1px; border-color: #c4befa }
+button { position: relative; touch-action: manipulation; user-select: none }
+:is(#pins, #steps) button:enabled:active::after { content: ""; position: absolute; inset: -6px }
 #panel { display: flex; flex-direction: column; padding: 20px; flex: 1 1 365px; align-self: stretch }
 .bar { justify-content: space-between; min-height: 40px }
 #rows { display: grid; align-content: start; gap: 10px; contain: size; overflow: auto; flex: 1 0 272px; padding: 4px }
