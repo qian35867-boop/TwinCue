@@ -154,7 +154,11 @@ test('leaving the exercise never gives a personal upload the two built-in switch
     const ui = exercise()
     toggle(ui.variant, true)
     toggle(ui.third, true)
-    if (action === 'demo') ui.demo.click()
+    if (action === 'demo') {
+      ui.demo.click()
+      assert.equal(ui.variant.checked, false)
+      assert.equal(ui.cut.checked, false)
+    }
     if (action === 'video') await ui.choose(ui.media, clip)
     if (action === 'captions') await ui.choose(ui.file, new File([second], 'one-late-cue.srt'))
     ui.ready()

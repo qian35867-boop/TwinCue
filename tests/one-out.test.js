@@ -5,37 +5,13 @@ const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { readSrt, calibrate, analyzeTiming, serialize, minimumMiss } = require('../sync')
 const { studio, srt, clip } = require('./test_fixture')
+const { fits } = require('./test_speed_window')
 
 const text = readFileSync(join(__dirname, '../docs/one-bad-mark.srt'), 'utf8')
 const { cues } = readSrt(text)
 const observed = [2000, 8000, 8420, 14000].map((ms, i) => [i, ms])
 const pins = [observed[0], observed[3]]
 const adjusted = calibrate(cues, pins).cues
-
-// Ask a different question from the app. Is there any positive speed with a common
-// offset putting all rounded times within 'error'? Ignore file edges and end times.
-// Two open speed constraints per pair follow from the half-open offset intervals.
-// If the intervals all intersect pairwise they share an offset on the real line.
-function fits(starts, marks, error) {
-  const order = marks.map(([i, time]) => [starts[i].start, time]).sort((a, b) => a[0] - b[0])
-  let lower = [0n, 1n]
-  let upper = null
-  const less = ([a, b], [c, d]) => a * d < c * b
-  for (let j = 1; j < order.length; j++) {
-    for (let i = 0; i < j; i++) {
-      const span = BigInt(order[j][0] - order[i][0])
-      const difference = BigInt(order[j][1] - order[i][1])
-      const radius = BigInt(2 * error + 1)
-      assert.ok(span > 0n)
-      const left = [difference - radius, span]
-      const right = [difference + radius, span]
-      if (less(lower, left)) lower = left
-      if (!upper || less(right, upper)) upper = right
-      if (!less(lower, upper)) return false
-    }
-  }
-  return true
-}
 
 function except(list, index) {
   return list.filter((_, i) => i !== index)

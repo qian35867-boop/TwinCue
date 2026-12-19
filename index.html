@@ -13,11 +13,12 @@
   <aside id="steps" hidden><div class="row"><button id="first" title="Pin cue 1">1. Pin A · 2s</button>
     <button id="last" title="Pin cue 3">2. Pin B · 14s</button><button id="middle">3. Check · 8s</button></div>
     <div class="row">Bell 8s · Cue 2 at <b id="proof" aria-live="polite"></b>
-      <label><input type="checkbox" id="cut">4. Try a 1s cut</label></div></aside>
+      <label><input type="checkbox" id="cut" autocomplete="off">4. Try a 1s cut</label></div></aside>
 
-  <aside id="challenge" hidden>Could one bad tap explain the drift?<h2><output id="peak"></output></h2>
-    <div class="row"><label><input type="checkbox" id="variant">1. Switch SRT · cue 4 from 15s to 14s</label>
-      <label><input type="checkbox" id="third">2. Exclude cue 3’s check</label></div></aside>
+  <!-- A fresh load always starts with the first SRT. Ignore saved checkbox values from a different visit. -->
+  <aside id="challenge" hidden>Could one bad tap explain the drift?<h2><output id="peak"></output></h2><div id="pair">
+    <label><input type="checkbox" id="variant" autocomplete="off">1. Switch SRT · cue 4 from 15s to 14s</label>
+    <label><input type="checkbox" id="third" autocomplete="off">2. Exclude cue 3’s check</label></div></aside>
 
   <nav aria-label="Playhead"><button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button>
     <span id="clock" role="timer"></span><button id="ahead" value="1" title="Shift = 10 ms" disabled>+100 ms</button>

@@ -36,8 +36,8 @@ test('all controls used by the controller exist once and SVGs are static vector 
   }
 })
 
-test('the six films and the optional SRTs are documentation only', () => {
-  for (const name of ['timing', 'check', 'listen', 'limit', 'tour', 'marks']) {
+test('the seven films and the optional SRTs are documentation only', () => {
+  for (const name of ['timing', 'check', 'listen', 'limit', 'tour', 'marks', 'contrast']) {
     const movie = readFileSync(file('docs/' + name + '.mp4'))
     assert.equal(movie.toString('ascii', 4, 8), 'ftyp')
     assert(movie.includes(Buffer.from('avc1')) && movie.includes(Buffer.from('mp4a')))
@@ -144,9 +144,15 @@ test('each step in the code walkthrough opens the described line', () => {
     ['Bound calculation', 'function minimumMiss'],
     ['Review action', "set($('limit')"],
     ['Nearest and gap', "$('near').onclick"],
-    ['Download handler', "$('save').onclick"]
+    ['Download handler', "$('save').onclick"],
+    ['SRT switch', 'for (const [box, pair]'],
+    ['Interval test', 'function speedWindow('],
+    ['All omissions', "test('both files"],
+    ['Export check', "test('the report changes"],
+    ['the data types', '@typedef {{start: number, end: number}} Span'],
+    ['the report fields', '@typedef {object} TimingReport']
   ])
-  const locations = text('README.md').matchAll(/\[([^\]]+)\]\((\w+\.js)#L(\d+)\)/g)
+  const locations = text('README.md').matchAll(/\[([^\]]+)\]\(([\w./-]+\.js)#L(\d+)\)/g)
   const seen = new Set()
   for (const [, name, path, line] of locations) {
     const declaration = targets.get(name) || 'function ' + name + '('
@@ -163,6 +169,15 @@ test('the four-mark exercise has one fixed same-file link opening in a separate 
   assert.equal(html.match(/href="\?four"/g)?.length, 1)
   assert.match(html, /<a href="\?four" target="_blank">4-mark test<\/a>/)
   assert.doesNotMatch(html, /rel="opener"/)
+})
+
+test('a new page cannot restore edition switches from a previous visit', () => {
+  for (const id of ['variant', 'third', 'cut']) {
+    const control = html.match(new RegExp('<input[^>]*id="' + id + '"[^>]*>'))[0]
+    assert.match(control, /autocomplete="off"/)
+    assert.doesNotMatch(control, /\bchecked\b/)
+  }
+  assert.match(html, /<aside id="challenge" hidden>/)
 })
 
 // Treat the two README calculations as executable examples. Supply the public timing model only.
@@ -192,6 +207,8 @@ test('both guides open the exercise and its film at their published addresses', 
     const guide = text(name)
     assert.ok(guide.includes('](' + site + '?four)'))
     assert.ok(guide.includes('](' + site + 'docs/marks.mp4)'))
+    assert.ok(guide.includes('](' + site + 'docs/contrast.mp4)'))
+    assert.ok(guide.includes('node --test tests/proof.test.js'))
     assert.ok(guide.includes('**Exclude check**'))
   }
 })

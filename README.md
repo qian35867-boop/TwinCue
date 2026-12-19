@@ -2,21 +2,38 @@
 
 **Could one bad tap explain the drift?**
 
-TwinCue syncs captions offline from sounds you mark by ear. Two pins set the speed and offset. Check a different sound to see where the correction fails, then export a new SRT.
+TwinCue syncs drifting subtitles offline in your browser. Mark two sounds by ear to set one speed and offset. Check another sound before exporting a new SRT. If one bad mark cannot explain the mismatch, TwinCue can show you why.
 
-[**Try the 4-mark test**](https://qian35867-boop.github.io/TwinCue/?four) · [Open the 3-cue demo](https://qian35867-boop.github.io/TwinCue/) · [Watch the four omissions](https://qian35867-boop.github.io/TwinCue/docs/marks.mp4) · [Read the code](#read-the-code)
+[**Try the 4-mark test**](https://qian35867-boop.github.io/TwinCue/?four) · [Watch 20 seconds](https://qian35867-boop.github.io/TwinCue/docs/contrast.mp4) · [Sync your own SRT](https://qian35867-boop.github.io/TwinCue/) · [Verify](#verify) · [Read the code](#read-the-code)
 
-**Try two subtitle files against the same four sounds.** The first file misses by 462 ms. Could a bigger miss be easier to explain?
+**Code Olympics Winter 2026 · Sprint** · 300 counted lines · Built-in Web APIs
 
-1. Tick **Switch SRT**. Only cue 4 moves, from 15 to 14 seconds. With both pins on the same sounds as before, cue 3 is now **1,000 ms late**.
-2. Tick **Exclude cue 3’s check**. The remaining three marks line up. Cue 3 stays in the video and the exported file.
-3. Untick **Switch SRT**. Cue 2 is still **462 ms early**, even with cue 3 set aside.
+**Offline** · Open `index.html` from an extracted ZIP or a fresh clone. Choose **4-mark test** in the footer. No install or server required.
 
-In the first file, **any** single speed and offset must miss a remaining mark by at least **215 ms** even if you drop any one mark, including either pin. The second file shows why a large miss alone cannot prove that. [Check the four cases](docs/experiments.md#one-bad-mark).
+## Two files, four sounds
 
-**Run offline** · Open `index.html` from a fresh clone or extracted ZIP in a recent desktop browser. No install or server is needed. Choose **4-mark test** in the footer to open the exercise in a new tab.
+Try both files against the same four preset sounds. Cue 2 starts **462 ms early**.
 
-**Sprint** · 300 counted lines · Built-in Web APIs · [Run the tests](#verify)
+1. Tick **Switch SRT**. Only the final cue in the input file changes. Cue 3 is now **1,000 ms late**.
+2. Tick **Exclude cue 3’s check**. All three remaining marks line up. The caption stays in the file.
+3. Clear **Switch SRT**. With that very same check excluded, cue 2 is **462 ms early** again.
+
+[![TwinCue showing two editions of the same four sounds. Watch the 20-second comparison.](docs/contrast.png)](https://qian35867-boop.github.io/TwinCue/docs/contrast.mp4)
+
+The larger miss **could** come from a single bad mark. In the first file, dropping any one mark, including either pin, still leaves at least **215 ms** of error under any single speed and offset. This assumes the other marks are accurate. Listening is still up to you.
+
+## Check the result
+
+From the project folder, run `node --test tests/proof.test.js` with Node.js 24. It prints the eight results and compares both pairs of downloads in memory.
+
+| Try it | Expected result | Evidence |
+| --- | --- | --- |
+| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L98) |
+| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L277) · [analyzeTiming](sync.js#L147) |
+| Use **Export SRT** before and after excluding that check | Within each edition, the two files are identical, all four captions included. **Export copy** can change. | [Export check](tests/proof.test.js#L96) |
+| Allow any one observation to be wrong, then refit | The independent test finds **215 ms** and **0 ms** as the two best possible worst errors. | [All omissions](tests/proof.test.js#L61) · [Interval test](tests/test_speed_window.js#L18) |
+
+[Watch all four omissions](https://qian35867-boop.github.io/TwinCue/docs/marks.mp4) · [Inspect the two SRT files and the numbers](docs/experiments.md#one-bad-mark) · [Run the full suite and count the source](#verify)
 
 ## Try it in 15 seconds
 
@@ -116,7 +133,7 @@ cd TwinCue
 node --test
 ```
 
-The 219 tests use built-in modules. The controller tests use an in-memory page and player. [Check both editions and their exports](tests/editions.test.js).
+The tests use built-in modules. The controller tests use an in-memory page, player and download sink. [Check both editions and their exports](tests/editions.test.js). For a browser check, try **Switch SRT**, reload, and confirm that the selected edition matches the displayed file.
 
 | Area | Tests |
 | --- | --- |
@@ -137,15 +154,19 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 ## Read the code
 
-Start with the action you want to understand. The timing model accepts ordinary arrays. Only the controller reads browser state.
+Start with the action you want to understand. [sync.js](sync.js) maps timestamps and measures errors using ordinary arrays. [studio.js](studio.js) owns browser state. An edit recalculates the mapping, a check changes the report, and playback moves the clock.
+
+Open [the data types](sync.js#L5) and [the report fields](sync.js#L131) to see what each number means. A mark pairs a zero-based cue index with a time in milliseconds. The report names both the largest measured miss (`worstAt`) and the check behind the strongest bound (`witness`). They can point to different captions.
+
+**Why only three extra scans?** Take the two pins and the check that gives the strongest evidence of a mismatch. If you remove any other check, those three observations are still there. Only removing a member of that triple can break the argument. For each of those three possibilities, keep the surviving pair and try each remaining check once. This part of the analysis grows linearly with the number of checks. [Inspect an example where the bound is conservative](docs/experiments.md#one-bad-mark).
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L235) → [update](studio.js#L153) → [calibrate](sync.js#L54) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L50) → [renderTiming](studio.js#L86) → [analyzeTiming](sync.js#L92) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L84) → [Review action](studio.js#L95) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L220) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L262) → [serialize](sync.js#L42) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L239) → [update](studio.js#L157) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L53) → [renderTiming](studio.js#L90) → [analyzeTiming](sync.js#L147) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L124) → [Review action](studio.js#L98) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Compare the two searches | [Nearest and gap](studio.js#L224) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L266) → [serialize](sync.js#L65) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -216,6 +237,6 @@ OpenAI Codex implemented and tested TwinCue, wrote the technical notes and creat
 
 In first-use reviews, Antigravity Neon Extra High proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
 
-Antigravity Neon Extra High reviewed the two-file comparison and proposed keeping all four sounds fixed. Codex implemented the two switches and checked the resulting downloads in Chromium and Firefox.
+Antigravity Neon Extra High reviewed the two-file comparison, drafted English copy and flagged a browser history issue. Codex implemented the switches, reproduced the stale checkboxes, fixed them and compared real downloads in Chromium and Firefox. Codex also wrote the independent speed-interval tests. The 20-second film combines four paused browser captures with an added pointer, explanations, charts and sound cues. The export comparison uses the files saved by the browser.
 
 The app uses built-in Web APIs. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. Waveforms in the films come from the original audio. TwinCue itself relies on your listening and performs no automatic audio analysis.

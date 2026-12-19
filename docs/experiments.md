@@ -91,9 +91,11 @@ This exercise preloads pins at 2s and 14s plus checks at 8s and 8.420s. Both sub
 | [First SRT](one-bad-mark.srt) | Cue 2 is 462 ms early | Cue 2 is still 462 ms early | 215 ms |
 | [Switch SRT](one-late-cue.srt) | Cue 3 is 1,000 ms late | The other three agree | 0 ms |
 
-Tick **Switch SRT** and press **Compare #3** to visit the second note at 8.420s. Press it again to visit the caption at 9.420s. Play from just before each time to listen. Tick **Exclude cue 3’s check** to see what the remaining marks can tell you. Untick **Switch SRT** without restoring the check. The first file still misses the first note.
+[Watch the 20-second comparison](https://qian35867-boop.github.io/TwinCue/docs/contrast.mp4) or tick **Switch SRT** and press **Compare #3** to visit the second note at 8.420s. Press it again to visit the caption at 9.420s. Play from just before each time to listen. Tick **Exclude cue 3’s check** to see what the remaining marks can tell you.
 
-**What changed?** Setting aside one observation tests an explanation. It cannot identify a bad tap or fix the third caption. Save with **Export SRT** before and after excluding the check. Within either edition, the two downloads are byte-for-byte identical and contain all four captions. **Export copy** can change because it uses the active checks. [Run the export tests](../tests/editions.test.js).
+**Switch back with cue 3 still excluded.** The current pins miss cue 2 by 462 ms. Even with both speed and offset free, the remaining three marks force a miss of at least **231 ms**. Restore the check to see **215 ms** again. That figure covers every possible single omission, including either pin.
+
+**What changed?** Setting aside one observation tests an explanation. It cannot identify a bad tap or fix the third caption. Save with **Export SRT** before and after excluding the check. Within either edition, the two downloads are byte-for-byte identical and contain all four captions. **Export copy** can change because it uses the active checks. [Inspect the export tests](../tests/editions.test.js).
 
 **Why zero in the second file?** After omitting cue 3, the subtitle times and sound times match at 2, 8 and 14 seconds. The identity mapping works. In general, failing to find a positive lower bound does not prove an exact fit.
 
@@ -115,6 +117,19 @@ The [15-second walkthrough](https://qian35867-boop.github.io/TwinCue/docs/marks.
 The first check is 462 ms early and the second is 429 ms late. A single speed and offset must miss at least one mark by **231 ms** using the triples tested with A and B. Omit any one mark and at least **215 ms** still remains among the other three. This conclusion assumes the remaining marks are accurate. It cannot identify the cause or detect which mark is wrong.
 
 Select #2 and tick **Exclude check**. The top bound changes to 215 ms on the remaining three marks. Untick the box, select #3 and repeat for 231 ms. The calculation also covers either pin being wrong. The checkbox only changes independent checks. **Export SRT** keeps the pins in all three cases.
+
+### Verify the two files independently
+
+Run `node --test tests/proof.test.js` from the project root on Node.js 24. The [test](../tests/proof.test.js) searches for the smallest feasible error without using the app's answer. Each column removes the named observation, then fits a new speed and offset to the other three.
+
+| Minimum worst error | Omit A | Omit 2 | Omit 3 | Omit B | Best |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First SRT | 399 ms | 215 ms | 231 ms | 404 ms | **215 ms** |
+| Second SRT | 500 ms | 500 ms | 0 ms | 404 ms | **0 ms** |
+
+The [independent check](../tests/test_speed_window.js) starts with a proposed error budget. Each pair of marks constrains how fast the subtitle clock can run. If those ranges have no common positive speed, the budget is impossible.
+
+For each of the eight cases the test constructs a working clock at the reported minimum and checks every start and end. When the minimum is positive it also rejects a budget one millisecond smaller. Finally it checks the app's calculation and compares regular exports in memory. A zero result in the second file needs no rounding trick. Leave out check 3 and all three sound times already equal their subtitle times.
 
 <details>
 <summary>Why only three kinds of omission need a new calculation</summary>
