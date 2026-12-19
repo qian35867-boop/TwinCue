@@ -68,6 +68,9 @@ const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.o
 }
 
 // Cue list and report
+// A signed shift is an action. A check describes a result, so name the direction in words everywhere.
+const describe = ms => ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
+
 // Selecting a row is safe. Only Mark sound or a demo check supplies an observation.
 // A new sound replaces any previous measurement at the same subtitle start, even on a different page.
 // A checkbox is narrower. It only affects the exact caption on which that sound was measured.
@@ -99,16 +102,17 @@ function select(index, heard, reveal = false, guide = edit.guided && ready, [a, 
   set($('steps'), { hidden: !guide, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
 
   // A pin hides an earlier check without deleting it. Undo restores its exact state.
-  const tag = (i, m = byRow.get(i)) => pinAt(i) || (!m ? '' : m.excluded ? ' · Excluded' : ' · Check')
+  // Without a fit, t is the original start. Show original changes the preview only.
+  const tag = (i, t, m = byRow.get(i)) => pinAt(i) || (m ? ' · ' + (m.excluded ? 'Excluded' : describe(t - m[1])) : '')
 
   // Reuse button nodes so focus survives changes to the displayed times.
   // j is the row within this page. Only the absolute index i goes into the history.
   const base = index - index % pageSize, list = source?.cues.slice(base, base + pageSize) || []
   set(page, { value: base, hidden: page.children.length < 2 })
   if (rows.children.length !== list.length) rows.replaceChildren(...list.map(() => make('button')))
-  for (const [j, cue] of list.entries()) {
-    const i = base + j, time = make('small'), label = pad(i + 1) + '\u2003' + cue.text + hint(i)
-    time.textContent = clock(cue.start) + (fit ? ' → ' + clock(fit.cues[i].start) : ' – ' + clock(cue.end)) + tag(i)
+  for (const [j, { start, end, text }] of list.entries()) {
+    const i = base + j, t = fit?.cues[i].start, time = make('small'), label = pad(i + 1) + '\u2003' + text + hint(i)
+    time.textContent = clock(start) + (fit ? ' → ' + clock(t) : ' – ' + clock(end)) + tag(i, t ?? start)
     set(rows.children[j], { ariaPressed: String(i === index), onclick: () => select(i) }).replaceChildren(label, time)
   }
   if (reveal) rows.children[index - base].scrollIntoView({ block: 'nearest' })
@@ -147,7 +151,6 @@ function renderTiming(kept, checks = kept.filter(([i]) => !pinAt(i)), cues = sou
   set($('balance'), { hidden: !copy, disabled: !copy, value: copy?.delta ?? '', textContent })
 
   // The experiment and the general editor share the same fit, including user edits to the presets.
-  const describe = ms => ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
   const worst = errors[worstAt], fallback = checks.length ? 'On time so far' : 'No active checks'
   const peak = $('peak').textContent = worst ? `Worst #${checks[worstAt][0] + 1} · ${describe(worst)}` : fallback
   if (!checks.length) return kept.length ? `Cue #${kept[0][0] + 1} shares a pin.` : 'Check an unpinned cue by ear.'

@@ -378,20 +378,21 @@ test('the four visible row labels explain what is a pin, a check or an exclusion
   for (const mode of ['?four', '?pin']) {
     const ui = studio(mode)
     ui.ready()
-    const all = ['Pin A', 'Check', 'Check', 'Pin B']
+    const third = mode === '?four' ? '429 ms late' : '494 ms early'
+    const all = ['Pin A', '462 ms early', third, 'Pin B']
     assert.deepEqual(labels(ui), all)
     ui.save.click()
     const before = await ui.downloads.at(-1).blob.text()
     ui.third.checked = true
     ui.third.onchange()
-    assert.deepEqual(labels(ui), ['Pin A', 'Check', 'Excluded', 'Pin B'])
+    assert.deepEqual(labels(ui), ['Pin A', '462 ms early', 'Excluded', 'Pin B'])
     ui.save.click()
     assert.equal(await ui.downloads.at(-1).blob.text(), before)
     ui.skip.checked = false
     ui.skip.onchange()
     assert.deepEqual(labels(ui), all)
     ui.reset.click()
-    assert.deepEqual(labels(ui), ['', 'Check', 'Check', ''])
+    assert.deepEqual(labels(ui), ['', 'On time', mode === '?four' ? '1000 ms late' : 'On time', ''])
     ui.undo.click()
     assert.deepEqual(labels(ui), all)
   }
@@ -400,7 +401,7 @@ test('the four visible row labels explain what is a pin, a check or an exclusion
 test('a pinned time covers all simultaneous starts, then undo reveals only the actual observation', async () => {
   const ui = await open([1000, 1000, 3500])
   act(ui, 1, 'check', 1250)
-  assert.deepEqual(labels(ui), ['Check', '', ''])
+  assert.deepEqual(labels(ui), ['250 ms early', '', ''])
   for (const excluded of [false, true]) {
     ui.skip.checked = excluded
     ui.skip.onchange()
@@ -409,12 +410,12 @@ test('a pinned time covers all simultaneous starts, then undo reveals only the a
     assert.equal(ui.skip.disabled, true)
     assert.doesNotMatch(ui.reading.textContent, /check at/)
     ui.undo.click()
-    assert.deepEqual(labels(ui), [excluded ? 'Excluded' : 'Check', '', ''])
+    assert.deepEqual(labels(ui), [excluded ? 'Excluded' : '250 ms early', '', ''])
     ui.rows.children[0].click()
     assert.equal(ui.skip.checked, excluded)
   }
   act(ui, 2, 'check', 1300)
-  assert.deepEqual(labels(ui), ['', 'Check', ''])
+  assert.deepEqual(labels(ui), ['', '300 ms early', ''])
 })
 
 test('page recycling never lends a check label to another cue', async () => {
@@ -428,7 +429,43 @@ test('page recycling never lends a check label to another cue', async () => {
   assert.deepEqual(labels(ui), [''])
   ui.page.value = '0'
   ui.page.onchange()
-  assert.equal(labels(ui)[0], 'Check')
+  assert.equal(labels(ui)[0], '100 ms early')
   await ui.choose(ui.file, srt())
   assert.deepEqual(labels(ui), ['', ''])
+})
+
+test('row errors track the export across editions and ignore a preview-only switch', () => {
+  const ui = studio('?four')
+  ui.ready()
+  const initial = ['Pin A', '462 ms early', '429 ms late', 'Pin B']
+  ui.original.checked = true
+  ui.original.onchange()
+  ui.rows.children[2].click() // Rebuild the visible labels while previewing original times.
+  assert.deepEqual(labels(ui), initial)
+  ui.variant.checked = true
+  ui.variant.onchange()
+  assert.deepEqual(labels(ui), ['Pin A', 'On time', '1000 ms late', 'Pin B'])
+  assert.match(ui.peak.textContent, /1000 ms late/)
+  ui.third.checked = true
+  ui.third.onchange()
+  assert.deepEqual(labels(ui), ['Pin A', 'On time', 'Excluded', 'Pin B'])
+  ui.variant.checked = false
+  ui.variant.onchange()
+  assert.deepEqual(labels(ui), ['Pin A', '462 ms early', 'Excluded', 'Pin B'])
+  ui.third.checked = false
+  ui.third.onchange()
+  assert.deepEqual(labels(ui), initial)
+})
+
+test('an invalid fit shows raw errors, and an adjusted start of zero is still a valid time', async () => {
+  const ui = await open([1000, 2000, 3000, 4000])
+  act(ui, 1, 'check', 1)
+  act(ui, 2, 'a', 1000)
+  assert.equal(labels(ui)[0], '1 ms early')
+  assert.match(ui.rows.children[0].lastChild.textContent, /→ 00:00:00\.000/)
+  act(ui, 3, 'b', 500)
+  assert.equal(ui.save.disabled, true)
+  assert.equal(labels(ui)[0], '999 ms late')
+  ui.undo.click()
+  assert.equal(labels(ui)[0], '1 ms early')
 })
