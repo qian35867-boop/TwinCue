@@ -469,3 +469,49 @@ test('an invalid fit shows raw errors, and an adjusted start of zero is still a 
   ui.undo.click()
   assert.equal(labels(ui)[0], '1 ms early')
 })
+
+test('both pin names stay visible during a same-start conflict, including two pins on the same row', async () => {
+  for (const secondRow of [1, 2]) {
+    for (const [first, second] of [['a', 'b'], ['b', 'a']]) {
+      const ui = await open([1000, 1000, 3000])
+      act(ui, 1, 'check', 1200)
+      act(ui, 1, first, 1000)
+      act(ui, secondRow, second, 1300)
+      assert.deepEqual(labels(ui), ['Pin A & B', 'Pin A & B', ''])
+      assert.match(ui.status.textContent, /different start times/)
+      assert.equal(ui.save.disabled, true)
+      for (const index of [0, 1]) {
+        ui.rows.children[index].click()
+        assert.equal(ui.check.disabled, true)
+        assert.equal(ui.skip.disabled, true)
+      }
+
+      ui.undo.click()
+      const remaining = 'Pin ' + first.toUpperCase()
+      assert.deepEqual(labels(ui), [remaining, remaining, ''])
+      assert.equal(ui.save.disabled, false)
+      ui.undo.click()
+      assert.deepEqual(labels(ui), ['200 ms early', '', ''])
+      assert.equal(ui.check.disabled, false)
+    }
+  }
+})
+
+test('a conflicting pin can be replaced, then undone, without losing an excluded observation', async () => {
+  const ui = await open([0, 1000, 1000, 3000])
+  act(ui, 2, 'check', 1250)
+  ui.skip.checked = true
+  ui.skip.onchange()
+  act(ui, 2, 'b', 1100)
+  act(ui, 3, 'a', 1150)
+  assert.equal(ui.save.disabled, true)
+  act(ui, 4, 'a', 3100)
+  assert.deepEqual(labels(ui), ['', 'Pin B', 'Pin B', 'Pin A'])
+  assert.equal(ui.save.disabled, false)
+  ui.undo.click()
+  assert.deepEqual(labels(ui), ['', 'Pin A & B', 'Pin A & B', ''])
+  ui.reset.click()
+  assert.deepEqual(labels(ui), ['', 'Excluded', '', ''])
+  ui.rows.children[1].click()
+  assert.equal(ui.skip.checked, true)
+})
