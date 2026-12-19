@@ -24,9 +24,9 @@
     <button id="near" disabled>Find nearest</button>
   </nav>
   <footer><span id="film"></span><label><input type="checkbox" id="original" disabled>Show original</label></footer>
-  <aside id="steps" hidden><div>Flash 8s · Cue 2 at <b id="proof" aria-live="polite"></b>
-      <label><input type="checkbox" id="cut">Try a 1s cut</label></div>
-    <div><button id="first">Pin first · 2s</button><button id="last">Pin last · 14s</button>
+  <aside id="steps" hidden><div>Flash 8s · #2 at <b id="proof" aria-live="polite"></b>
+      <label><input type="checkbox" id="cut">Demo 1s cut</label></div>
+    <div><button id="first">Pin A · 2s</button><button id="last">Pin B · 14s</button>
       <button id="middle">Check · 8s</button></div>
   </aside>
 </section>
@@ -34,8 +34,8 @@
 <main id="panel">
   <div class="bar"><h2>Subtitles</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
   <div id="rows" aria-label="Subtitle cues"></div>
-  <div id="test" class="bar"><output id="reading"></output><button id="check" disabled>Measure</button></div>
-  <div class="bar"><strong id="chosen"></strong>
+  <output id="reading" aria-label="Sound check"></output>
+  <div class="bar"><button id="check" disabled>Mark a sound</button>
     <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
   <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div>
   <p id="status" role="status"></p>

@@ -12,9 +12,9 @@ To run offline, choose **Code → Download ZIP** on GitHub, extract the folder a
 
 Try it on *Beacon Bay*. The lighthouse flashes and chimes at 2, 8 and 14 seconds.
 
-1. **Pin first · 2s** moves every line one second earlier. The second cue still starts at 9 seconds.
-2. **Pin last · 14s** brings the second cue to 8 seconds. Press **Check · 8s** to see *[Two rising notes]* at the flash. Only the first and last lines were pinned.
-3. Turn on **Try a 1s cut**. The two pins stay put. The caption disappears at the same frame. The blue readout shows **3000 ms late → 400 ms late**.
+1. **Pin A · 2s** moves every line one second earlier. The second cue still starts at 9 seconds.
+2. **Pin B · 14s** brings the second cue to 8 seconds. Press **Check · 8s** to see *[Two rising notes]* at the flash. Only the first and last lines were pinned.
+3. Turn on **Demo 1s cut**. The two pins stay put. The caption disappears at the same frame. The blue readout shows **3000 ms late → 400 ms late**.
 4. Switch the cut off and the caption returns. **Show original** changes the preview. **Export SRT** always saves the adjusted times in a new file.
 
 [![Three exported tracks at the middle flash. One caption starts early, one on time and one late. Play the comparison.](docs/check.png)](https://qian35867-boop.github.io/TwinCue/docs/check.mp4)
@@ -27,7 +27,7 @@ Try it on *Beacon Bay*. The lighthouse flashes and chimes at 2, 8 and 14 seconds
 | Matching edition | 3, 10, 17 s | 2, **8.0**, 14 s | On time |
 | Extra second before cue 2 | 3, 11, 18 s | 2, **8.4**, 14 s | 400 ms late |
 
-To reproduce the early case outside demo mode, open [after-bell.srt](docs/after-bell.srt) and [beacon.webm](beacon.webm) from the downloaded folder. Measure cue 2 at 8 s, then set A on cue 1 at 2 s and B on cue 3 at 14 s. Export and reopen the SRT. Its second line starts at `00:00:07,600`.
+To reproduce the early case outside demo mode, open [after-bell.srt](docs/after-bell.srt) and [beacon.webm](beacon.webm) from the downloaded folder. Mark the sound for cue 2 at 8 s, then set A on cue 1 at 2 s and B on cue 3 at 14 s. Export and reopen the SRT. Its second line starts at `00:00:07,600`.
 
 <details>
 <summary>See what each pin does in the matching edition</summary>
@@ -48,7 +48,7 @@ Open the exported `Beacon Bay.synced.srt` with `beacon.webm`. Without setting an
 
 Open a video and a UTF-8 SRT in either order. Pause at the start of a sound, select its subtitle and click **Set A**. One pin fixes a constant delay. For steady drift, set **B** near the other end. Either pin can come first.
 
-**Test a different line.** Pause at a recognizable sound, select the matching cue and press **Measure**. Listen for the sound independently. **Go to cue** jumps to the predicted time, so using it alone would make the comparison meaningless.
+**Test a different line.** Pause at a recognizable sound, select the matching cue and press **Mark sound** for that cue number. Listen for the sound independently. **Go to cue** lands at a prediction. TwinCue keeps the last measurement and disables marking there until you play or seek. A nudge alone does not prove that you found the sound.
 
 The blue readout compares the original and adjusted start with that one observation. Change or undo a pin to see the same check again. Measuring another sound replaces the observation without changing the export or undo history. A line with the same original start as a pin cannot verify that pin. A remaining error can indicate a misplaced mark or a different cut. One successful check cannot guarantee every line.
 
@@ -88,11 +88,11 @@ Pins must have different subtitle starts and preserve time order. Negative start
 
 - `pin` records a cue index and a video time. Undo stores pairs of pins. Every edit recalculates from the original input. Demo buttons supply exact times even if an earlier seek is still in progress.
 - `checkTiming` compares a separate measurement with the original and adjusted cue. That measurement never enters `calibrate`.
-- `update` enables controls and refreshes the preview. During playback only the slider and clock need to follow the video. A rejected import leaves the previous track and pins intact.
+- `update` enables controls and refreshes the preview. The playhead updates the clock, slider and measurement control without rebuilding the captions. A rejected import leaves the previous track and pins intact.
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 106 tests use built-in modules. [Timing](tests/sync.test.js), [measurements](tests/check.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 110 tests use built-in modules. [Timing](tests/sync.test.js), [measurements](tests/check.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
@@ -101,12 +101,12 @@ For a quick browser check, double-click each demo pin in succession, then press 
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 42 |
-| `style.css` | 44 |
-| `studio.js` | 164 |
+| `style.css` | 43 |
+| `studio.js` | 165 |
 | `sync.js` | 50 |
 
 ## AI and asset credits
 
-OpenAI Codex designed and implemented the app, tested it, wrote the documentation and produced the original animation, chimes and comparison films. Antigravity reviewed timing, file handling, layout and rapid input. Its Neon Extra High reviews also checked the independent measurement, alternate editions, variable names and feedback on pinned lines. DeepSeek reviewed the first-use flow and suggested the three-event demo.
+OpenAI Codex designed and implemented the app, tested it, wrote the documentation and produced the original animation, chimes and comparison films. Antigravity reviewed timing, file handling, layout and rapid input. Its Neon Extra High reviews also checked the independent measurement, alternate editions, variable names and feedback on pinned lines. A fresh Antigravity session proposed actions from a transcript of the first screen before seeing any source code. Codex replayed them in a browser and tested the risks of marking a predicted time. DeepSeek reviewed the first-use flow and suggested the three-event demo.
 
 The app uses built-in Web APIs and local media. Custom production scripts, Pillow, NumPy and FFmpeg produced the assets offline. The two comparison films are documentation only.

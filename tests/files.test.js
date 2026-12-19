@@ -125,7 +125,7 @@ test('choosing or replacing a matching clip keeps the existing list and selectio
     assert.equal(ui.track.cues.length, 0)
     ui.ready()
     assert.ok(ui.rows.children[1] === row, 'A movie change must not rebuild the SRT list')
-    assert.equal(ui.chosen.textContent, 'Selected cue 2')
+    assert.equal(ui.check.textContent, 'Mark sound #2')
     assert.equal(ui.save.disabled, true)
     ui.player.currentTime = 11
     ui.b.click()
@@ -294,7 +294,7 @@ test('a 12,000-cue input can be located from either end and re-exported', async 
   ui.ready(13000)
   ui.player.currentTime = 11999.9
   ui.near.click()
-  assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.equal(ui.check.textContent, 'Mark sound #12000')
   assert.equal(ui.rows.children.length, 50)
   assert.equal(ui.page.hidden, false)
   assert.equal(ui.page.children.length, 240)
@@ -306,7 +306,7 @@ test('a 12,000-cue input can be located from either end and re-exported', async 
   ui.b.click()
   ui.player.currentTime = 0.9
   ui.near.click()
-  assert.equal(ui.chosen.textContent, 'Selected cue 1')
+  assert.equal(ui.check.textContent, 'Mark sound #1')
   assert.equal(Number(ui.page.value), 0)
   assert.equal(ui.track.cues.length, 12000)
   assert.equal(ui.rows.children[0].children[0], '01\u2003word 0')
@@ -340,7 +340,7 @@ test('two hours of drift are corrected on every page, including the last two end
   ui.b.click()
   assert.equal(ui.player.currentTime, 7199.4)
   assert.equal(ui.rows.children.length, 50)
-  assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.equal(ui.check.textContent, 'Mark sound #12000')
   assert.equal(ui.rows.children.at(-1).children[0], '12000\u2003Cue 12000')
   assert.equal(ui.track.cues.length, 12000)
   ui.original.checked = true
@@ -359,12 +359,12 @@ test('two hours of drift are corrected on every page, including the last two end
     assert.equal(cue.text, 'Cue ' + (i + 1))
   }
   await ui.choose(ui.file, srt(text + '\r\n\r\n' + captions))
-  assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.equal(ui.check.textContent, 'Mark sound #12000')
   assert.match(ui.status.textContent, /12,000/)
   assert.equal(Number(ui.page.value), 11950)
   await ui.choose(ui.media, clip)
   ui.ready(7200)
-  assert.equal(ui.chosen.textContent, 'Selected cue 12000')
+  assert.equal(ui.check.textContent, 'Mark sound #12000')
   assert.equal(Number(ui.page.value), 11950)
   assert.equal(ui.save.disabled, true)
   ui.demo.click()

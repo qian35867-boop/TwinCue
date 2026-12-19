@@ -1,8 +1,7 @@
 // Reload starts a fresh demo. Do not restore an old scroll position under an active pointer.
 history.scrollRestoration = 'manual'
-const $ = id => document.getElementById(id)
-const player = $('player'), rows = $('rows'), original = $('original'), scrub = $('scrub')
-const page = $('page'), pageSize = 50, track = player.addTextTrack('subtitles', 'TwinCue')
+const $ = id => document.getElementById(id), player = $('player'), track = player.addTextTrack('subtitles', 'TwinCue')
+const rows = $('rows'), page = $('page'), pageSize = 50, original = $('original'), scrub = $('scrub')
 const clock = ms => stamp(ms).replace(',', '.'), now = () => Math.round(player.currentTime * 1000)
 
 // One version of the subtitle track includes an extra second after the first bell.
@@ -12,22 +11,23 @@ const makeDemo = (name, ...starts) => readSrt(starts.map((start, i) =>
 const editions = [makeDemo('Beacon Bay.srt', 3000, 10000, 17000), makeDemo('Beacon Cut.srt', 3000, 11000, 18000)]
 
 // Each edit starts with the original timestamps. The [cue index, heard ms] measurement never feeds calibration.
-let source, result, selected, pinHistory, pendingSrt, measurement
+let source, result, selected, pinHistory, pendingSrt, measurement, predictedTime
 const visibleCues = () => (original.checked ? source : result || source)?.cues
 
 // With no target, pause on the exact current frame without starting another seek.
-function pauseAt(ms) {
+function pauseAt(ms, predicted = false) {
   player.pause()
   if (ms != null && player.duration > 0) player.currentTime = Math.max(0, Math.min(ms / 1000, player.duration))
+  // A seek to a prediction is not an observation. Keep the previous check until the listener moves.
+  if (ms != null) predictedTime = predicted ? now() : null
   showTime() // Reflect the seek immediately, then let media events confirm the actual position.
 }
 
 // Reuse up to 50 buttons. Track times, searching and export always use every cue.
 function select(index) {
   selected = index
-  $('check').disabled = !source || scrub.disabled || sharesPin(index)
-  $('reading').textContent = measurement ? checkTiming(measurement) : 'Pause at a sound. Pick its unpinned cue.'
-  $('chosen').textContent = source ? 'Selected cue ' + (index + 1) : 'No cue selected'
+  showTime()
+  $('reading').textContent = measurement ? checkTiming(measurement) : 'Pause at a sound and mark its cue.'
 
   const base = index - index % pageSize, batch = source?.cues.slice(base, base + pageSize) || []
   page.value = base
@@ -48,7 +48,7 @@ function checkTiming([index, heard]) {
   if (sharesPin(index)) return `Cue #${index + 1} shares a pin.\nMeasure a different cue.`
   const describe = ms => ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
   const after = result ? ' → ' + describe(result.cues[index].start - heard) : ''
-  return `Cue #${index + 1} · Heard ${clock(heard)}\n${describe(start - heard)}${after}`
+  return `Cue #${index + 1} · Sound at ${clock(heard)}\n${describe(start - heard)}${after}`
 }
 
 // Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
@@ -89,7 +89,7 @@ function previewTrack(cues = visibleCues() || []) {
 const message = (textContent, error) => Object.assign($('status'), { textContent, className: error ? 'error' : '' })
 
 // Always calculate from the original file, including after replacing either pin.
-function update(event) {
+const update = player.onloadedmetadata = player.ondurationchange = player.onerror = event => {
   const pins = pinHistory.at(-1), ready = player.readyState > 0 && player.duration > 0 && !player.error
   // Duration and metadata can arrive in either order. Build the native track just once when playback becomes ready.
   if (event && !player.error && ready === !scrub.disabled) return drawTimeline()
@@ -101,7 +101,7 @@ function update(event) {
     if (pins.some(Boolean)) result = calibrate(source.cues, pins)
     if (player.error) throw Error('Cannot play this video. Try another format.')
     const next = result?.cues.length === 1 ? 'Ready to export.' : `Set ${pins[0] ? 'B' : 'A'} for drift.`
-    if (!result) message(!source ? 'Open an SRT file.' : !ready ? 'Open a video.' : 'Pin a cue when its sound starts.')
+    if (!result) message(!source ? 'Open an SRT file.' : !ready ? 'Open a video.' : 'Pin two sounds. Check a third.')
     else if (pins.every(Boolean)) message(`Time scale ${result.scale.toPrecision(6)}× · SRT uses new times.`)
     else message(`Shift ${result.shift > 0 ? '+' : ''}${result.shift} ms · ${next}`)
   } catch (error) { message(error.message, true) }
@@ -125,6 +125,7 @@ function update(event) {
 
 // Switching away from the demo always drops its video. A user's own clip stays for new SRTs.
 function load(srt, file, isDemo = editions.includes(srt)) {
+  predictedTime = null
   pinHistory = [[null, null]]
   measurement = isDemo ? [1, 8000] : null
   if (file || editions.includes(source) || isDemo) {
@@ -147,14 +148,15 @@ function load(srt, file, isDemo = editions.includes(srt)) {
 }
 
 // Playback can send many events between two clicks. None of them writes to the pin history.
-player.onloadedmetadata = player.onerror = player.ondurationchange = update
 const showTime = player.ontimeupdate = player.onemptied = player.onseeked = player.onpause = () => {
   scrub.value = now()
   $('clock').textContent = clock(now())
+  $('check').disabled = !source || scrub.disabled || sharesPin(selected) || predictedTime === now()
+  $('check').textContent = predictedTime === now() ? 'Play or seek first' : `Mark sound #${selected + 1}`
 }
 scrub.oninput = () => pauseAt(scrub.value)
 $('back').onclick = $('ahead').onclick = e => pauseAt(now() + Number(e.currentTarget.value) * (e.shiftKey ? 10 : 100))
-$('jump').onclick = () => pauseAt(visibleCues()[selected].start)
+$('jump').onclick = () => pauseAt(visibleCues()[selected].start, true)
 $('near').onclick = () => {
   const cues = visibleCues(), at = now(), distance = cue => Math.abs(cue.start - at)
   select(cues.reduce((best, cue, i) => distance(cue) < distance(cues[best]) ? i : best, 0))

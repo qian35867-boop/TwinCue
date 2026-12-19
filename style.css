@@ -21,8 +21,7 @@ video::cue { font: 600 clamp(16px,1.4vw,24px) system-ui; background: #10112be6 }
 #timeline { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 8px 12px; background: #191a34 }
 #timeline div { font: 600 13px/24px system-ui; color: #67e3cf }
 #timeline div::first-line { color: #ffb189 }
-canvas, #scrub { width: 100%; min-width: 0; grid-area: 1/2; height: 48px }
-canvas { background: repeating-linear-gradient(transparent 0 6px, #353857 6px 18px, transparent 18px 24px) }
+canvas, #scrub { width: 100%; min-width: 0; grid-area: 1/2; height: 48px; background: #303351 }
 #scrub { appearance: none; background: transparent; cursor: ew-resize }
 #scrub::-webkit-slider-thumb { appearance: none; background: white; width: 4px; height: 48px; border-radius: 4px }
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
@@ -30,7 +29,7 @@ canvas { background: repeating-linear-gradient(transparent 0 6px, #353857 6px 18
 nav, section footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw,18px); flex-wrap: wrap }
 nav button, select { padding: 8px min(1.2vw,8px); color: inherit }
 #clock { min-width: 12ch; font: bold 15px Consolas,monospace }
-#count, #jump, #demo, #undo, #check, footer label, aside label { margin-left: auto; white-space: nowrap; gap: 5px }
+#count, #jump, #demo, #undo, footer label, aside label { margin-left: auto; white-space: nowrap; gap: 5px }
 footer, #count, header span, small, #status { color: #60627c }
 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #e9eaf3 }
@@ -42,7 +41,7 @@ aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 
 #rows button { padding: 14px; text-align: left; display: block; overflow-wrap: anywhere; white-space: pre-line }
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
 small { display: block; margin: 6px 0 0 clamp(0px,50vw - 160px,30px); font: 13px Consolas,monospace }
-#test { padding: 8px; background: #ebf5ff; border-radius: 9px; color: #204468; white-space: pre-line; font-size: 13px }
+#reading { padding: 9px 12px; background: #ebf5ff; border-radius: 9px; color: #204468; white-space: pre-line }
 #status { margin: 8px 0; min-height: 20px; text-align: center }
 #status.error, label:has(:checked) { color: #a13a16; font-weight: 600 }
 #save { border: none; padding: 15px; color: white; background: #5947e8; font-size: 16px }
