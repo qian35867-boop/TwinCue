@@ -1,10 +1,10 @@
 # TwinCue
 
-**Two perfect pins. One late caption. Can a different speed fix all three?**
+**TwinCue proves when one speed falls short**
 
 [**Open TwinCue**](https://qian35867-boop.github.io/TwinCue/) · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/limit.mp4) · [Trace the 400 ms error](#read-the-code)
 
-TwinCue fixes subtitle drift in your browser. Pin two sounds, then test a third. If a caption still misses, TwinCue can show a minimum error that no single speed and offset can beat on those marks. Your files stay on your device.
+TwinCue syncs SRT subtitles offline in your browser. Pin two sounds by ear to align both cues perfectly, then check a middle line. In the sample cut, it arrives 400 ms late. TwinCue shows no single speed and offset can beat 200 ms on those marks. Keep both pins exact or export a shifted copy, cutting the miss to 200 ms while moving them early.
 
 **Try it now.** Press **Pin A**, **Pin B**, then **Check**. Watch the middle caption move from 10 s to 9 s to 8 s. Switch on **Try a 1s cut** without moving the playhead. Where did the caption go?
 
@@ -157,6 +157,15 @@ Pins must have different subtitle starts and preserve time order. Negative start
 
 ## Read the code
 
+Start with the action you want to understand. The timing model accepts ordinary arrays. Only the controller reads browser state.
+
+| Action | Follow the code | What must stay true |
+| --- | --- | --- |
+| Pin A or B | [Pin buttons](studio.js#L206) → [update](studio.js#L122) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L72) → [analyzeTiming](sync.js#L88) | Selecting a row by itself cannot create a measurement. |
+| Compare the two searches | [Nearest and gap](studio.js#L190) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L236) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
+
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
 ```js
@@ -175,14 +184,14 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 [**sync.js**](sync.js) works with integer milliseconds and has no player or page state.
 
-1. `readSrt` keeps each original line and separator. `millis` validates timestamps and converts them to integer milliseconds.
-2. `calibrate` sorts the pins by subtitle time. One pin shifts the whole track. Two pins map every start and end with the same formula.
+1. `readSrt` keeps each original line and separator. `millis` checks the four time fields before combining hours, minutes, seconds and milliseconds.
+2. `calibrate` and `minimumMiss` share `points`, which orders measurements by subtitle start. One pin shifts the whole track. Two pins map every start and end with the same formula.
 
    ```text
-   video time = firstSound + (subtitle time − firstSub) × videoSpan / subtitleSpan
+   video time = t0 + (subtitle time − sub0) × videoSpan / subtitleSpan
    ```
 
-   In the matching edition, 14 seconds of subtitles span 12 seconds of video. The middle line becomes `2 + (10 − 3) × 12 / 14 = 8` seconds. The other edition gives `2 + (11 − 3) × 12 / 15 = 8.4`. Products use `BigInt` and each endpoint rounds once. The six-digit scale shown on screen is for display only.
+   The earlier pin maps subtitle time `sub0` to video time `t0`. In the matching edition, 14 seconds of subtitles span 12 seconds of video. The middle line becomes `2 + (10 − 3) × 12 / 14 = 8` seconds. The other edition gives `2 + (11 − 3) × 12 / 15 = 8.4`. Products use `BigInt` and each endpoint rounds once. The six-digit scale shown on screen is for display only.
 
 3. `analyzeTiming` compares each independent sound against the adjusted cue start. Positive errors mean late captions. `worstAt` indexes the checks in newest-first order. For the same absolute error, the newest check wins.
 4. `minimumMiss` supplies a bound for each triple. The strongest becomes `lowerBound`. A missing fit or missing pin gives `null`. Zero means the test found no positive lower bound. A useful copy might still exist.
@@ -200,7 +209,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 155 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 157 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
@@ -208,14 +217,14 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 29 |
-| `style.css` | 40 |
-| `studio.js` | 167 |
-| `sync.js` | 64 |
+| `index.html` | 28 |
+| `style.css` | 39 |
+| `studio.js` | 168 |
+| `sync.js` | 65 |
 
 ## AI and asset credits
 
-OpenAI Codex implemented and tested TwinCue, wrote the documentation and created the original lighthouse, chimes and films. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering and identified boundary cases for the independent model tests.
+OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction and reviewed the changes to pin handling and cue search. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering and identified boundary cases for the independent model tests.
 
 In first-use reviews, Antigravity Neon Extra High proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
 

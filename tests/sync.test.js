@@ -215,3 +215,18 @@ test('repeated calibration and a rejected pair leave the parsed source, pin orde
   assert.equal(serialize(lines, align(cues, [])), raw)
   assert.equal(serialize(lines, cues), raw)
 })
+
+test('all 100 hour prefixes round-trip without absorbing an hour digit into the arrow', () => {
+  const arrow = ' \t-->  ', suffix = ' X1:1 X2:2 Y1:3 Y2:4'
+  for (let hour = 0; hour < 100; hour++) {
+    const start = hour * 3600000 + 62_345
+    const end = start + 789
+    const input = '\uFEFF09\r\n  ' + stamp(start) + arrow + stamp(end) + suffix + '\r\nA $1 and $&\n'
+    const file = readSrt(input)
+    assert.deepEqual(file.cues.map(span), [[start, end]])
+    assert.equal(serialize(file.lines, file.cues), input)
+    const shifted = serialize(file.lines, file.cues, 20)
+    assert.equal(shifted, input.replace(stamp(start), stamp(start + 20)).replace(stamp(end), stamp(end + 20)))
+    assert.equal(file.lines.join(''), input)
+  }
+})

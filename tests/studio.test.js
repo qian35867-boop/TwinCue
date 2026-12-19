@@ -555,3 +555,24 @@ test('the visible bell prompts belong only to the guide and never change exporte
   await ui.choose(ui.file, srt())
   assert.deepEqual(prompts(), ['01\u2003First', '02\u2003Last'])
 })
+
+test('nearest resolves a tie in the preview while gap still knows every demo start is covered', () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.player.currentTime = 11
+  ui.near.click()
+  assert.equal(ui.rows.children[1].attributes['aria-pressed'], 'true', 'first of two equally near starts')
+  ui.player.currentTime = 11.001
+  ui.near.click()
+  assert.equal(ui.rows.children[2].attributes['aria-pressed'], 'true')
+  ui.original.checked = true
+  ui.original.onchange()
+  ui.near.click()
+  assert.equal(ui.rows.children[1].attributes['aria-pressed'], 'true')
+  ui.next.click()
+  assert.equal(ui.next.textContent, 'All marked')
+  assert.equal(ui.player.currentTime, 11.001)
+  assert.equal(ui.downloads.length, 0)
+})
