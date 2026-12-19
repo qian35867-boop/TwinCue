@@ -4,7 +4,7 @@
 
 TwinCue syncs drifting SRT files offline in your browser from sounds you mark by ear. Two pins set the speed and offset. Extra sound marks test the fit and can point to one pair worth checking first.
 
-[**Try the pin example**](https://qian35867-boop.github.io/TwinCue/?pin) · [Watch 18 seconds](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4) · [Sync your own SRT](https://qian35867-boop.github.io/TwinCue/) · [Read the code](#read-the-code) · [Verify](#verify)
+[**Try the pin example**](https://qian35867-boop.github.io/TwinCue/?pin) · [Watch 18 seconds](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4) · [Sync your own SRT](https://qian35867-boop.github.io/TwinCue/) · [Test the claim](#what-can-one-bad-mark-explain) · [Read the code](#read-the-code) · [Verify](#verify)
 
 **Code Olympics Winter 2026 · Sprint** · 300 counted lines · Built-in Web APIs
 
@@ -29,6 +29,23 @@ Open the [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) with the 
 [![TwinCue showing two editions of the same four sounds. Watch the 20-second comparison.](docs/contrast.png)](https://qian35867-boop.github.io/TwinCue/docs/contrast.mp4)
 
 The larger miss **could** come from a single bad mark. In the first file, dropping any one mark, including either pin, still leaves at least **215 ms** of error under any single speed and offset. This assumes the other marks are accurate. Listening is still up to you.
+
+## What can one bad mark explain?
+
+The list shows what happened at the current settings. In the pin example the four labels read **Pin A**, **462 ms early**, **494 ms early**, **Pin B**. Change the last subtitle and both middle rows read **On time**.
+
+**Recheck** answers a different question. Could you get close to all the other sounds if you ignored just one observation and chose a new speed and offset? Try each omission in cue order. Smaller numbers mean a closer fit.
+
+| Recording and marks | TwinCue reports | Minimum worst error after dropping each mark, in ms | Best |
+| --- | --- | --- | --- |
+| Pin example | Recheck #4 | 30, 247, 231, 0 | 0 ms |
+| Four-mark test | At least 215 ms | 399, 215, 231, 404 | 215 ms |
+| Five marks, crossed sounds | At least 30 ms | 50, 50, 50, 30, 30 | 30 ms |
+| Six marks, increasing sounds | Recheck #2 | 50, 50, 50, 50, 20, 49 | 20 ms |
+
+**Why the last row matters.** Keeping #2 and removing any other mark costs at least 20 ms. Removing #2 itself still leaves a 50 ms miss. TwinCue found a necessary condition for getting below 20 ms. It could not establish that such a fit exists. Listen before changing anything.
+
+Run `node --test tests/evidence.test.js` for the four rows. The [test](tests/evidence.test.js) checks the labels and verifies each number independently using positive speeds and rounded start times. File limits can add further constraints. [See the five and six inputs and the proof](docs/experiments.md#why-the-suggestion-is-conditional).
 
 ## Check the result
 
@@ -256,14 +273,8 @@ Expect `[ 399, 215, 231, 404 ] 215`. With more checks the editor also looks for 
 
 ## AI and asset credits
 
-OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction, captions for both walkthroughs, the four-bell overview and the introductions to the tap and four-mark experiments, reviewed pin handling and cue search, and independently calculated the 14, 100 and 105 ms bounds. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering, suggested reversible exclusions and the four-mark exercise, and checked the 215 ms bound.
+- **OpenAI Codex** implemented the editor and timing model, wrote the tests and technical notes, and created the original lighthouse, chimes and films. It replayed suggested actions and checked real downloads in Chromium and Firefox.
+- **Antigravity Neon Extra High** drafted the introduction and walkthrough copy, reviewed the controls and timing analysis, checked error bounds independently and contributed counterexamples involving rounding, tied omissions and reversed sounds. Its reviews informed the replay suggestion, check exclusions and the two-file exercise.
+- **DeepSeek** reviewed the first-use flow and suggested the three-event demonstration. AI first-use reviews were simulations. The listening decisions in a real edit belong to the user.
 
-Antigravity Neon Extra High also reviewed the separation of media readiness from control state and the shared exclusion controls. Codex implemented these changes and tested metadata delivery, replacement failures and undo.
-
-In first-use reviews, Antigravity Neon Extra High proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
-
-Antigravity Neon Extra High reviewed the two-file comparison, drafted English copy and flagged a browser history issue. Codex implemented the switches, reproduced the stale checkboxes, fixed them and compared real downloads in Chromium and Firefox. Codex also wrote the independent speed-interval tests. The 20-second film combines four paused browser captures with an added pointer, explanations, charts and sound cues. The export comparison uses the files saved by the browser.
-
-Antigravity Neon Extra High proposed checking for a unique zero bound, supplied tied and five-mark counterexamples, and drafted the English introduction. Codex implemented the replay, the pin example and the tests. The 18-second film shows paused browser views with an added pointer, labels, audio and a chart verified against an independent speed search.
-
-The app uses built-in Web APIs. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. Waveforms in the films come from the original audio. TwinCue itself relies on your listening and performs no automatic audio analysis.
+The 18- and 20-second walkthroughs use paused browser captures with added pointers, labels, sound and charts. The current editor also shows each checked line's timing error. The films use the original audio for their waveforms. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. The app runs on built-in Web APIs and does no automatic audio analysis.
