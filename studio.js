@@ -144,10 +144,10 @@ function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cue
   // Compare alternates between the sound and the caption. Never record the predicted time as a mark.
   // The report keeps the original mark objects. Two matching audio times can identify different captions.
   const [row, sound] = witness || [], mark = recheck?.mark, pin = [' (Pin A)', ' (Pin B)'][pins().indexOf(mark)] || ''
-  set($('limit'), { hidden: !witness, disabled: !witness || !ready, onclick() {
-    // A browser may round a seek. Stay within half a 10 ms nudge of the stored sound.
-    const toCue = selected === row && video.paused && edit.target == null && Math.abs(now() - sound) < 5
-    pauseAt(toCue ? preview().cues[row].start : sound, toCue); select(row, null, 'reveal')
+  set($('limit'), { hidden: !witness, disabled: !witness || !ready, onclick(event, cue = preview().cues[row].start) {
+    // Tolerate half a nudge. Show original can put the cue on the known sound. Only lock a distinct prediction.
+    const time = selected === row && video.paused && edit.target == null && Math.abs(now() - sound) < 5 ? cue : sound
+    pauseAt(time, time !== sound); select(row, null, 'reveal')
   }, textContent: witness ? `Compare #${row + 1} sound ↔ cue · Any speed misses ≥${lowerBound} ms${stress}` : '' })
 
   // Pass no measured time to select. Replaying a mark must never replace it.
@@ -304,7 +304,7 @@ $('file').onchange = $('media').onchange = async ({ target }, file = target.file
   if (file) { last = file; target.value = '' } else return
   if (target === $('media')) return load(edit.builtIn ? null : source, file)
   try { if (file.size > 4 * 1024 * 1024) throw Error('Choose an SRT up to 4 MiB.')
-    // Keep the initial byte order mark as text so the serializer writes it back.
+    // Preserve the byte order mark as text. Only the video branch supplies a second argument to load().
     const bytes = await file.arrayBuffer(), utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
     if (last === file) load(readSrt(utf8.decode(bytes), file.name))
   } catch (e) { if (file === last) show(`${e.name === 'TypeError' ? 'Use UTF-8.' : e.message} Track unchanged.`, true) }

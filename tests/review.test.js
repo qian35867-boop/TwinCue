@@ -224,10 +224,16 @@ test('compare follows a change of preview immediately, including when the origin
   ui.original.checked = true
   ui.original.onchange()
   assert.equal(ui.player.currentTime, 14.62)
-  ui.limit.click()
+  // Go to cue only knows the preview. It must guard the jump even when it lands on the same millisecond.
+  ui.jump.click()
   assert.equal(ui.player.currentTime, 14.62)
   assert.equal(ui.check.disabled, true)
+  // Compare explicitly returns to the measured audio. It may recognize this instant on either side.
   ui.limit.click()
+  assert.equal(ui.player.currentTime, 14.62)
+  assert.equal(ui.check.disabled, false)
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 14.62)
   assert.equal(ui.check.disabled, false)
   ui.original.checked = false
   ui.original.onchange()

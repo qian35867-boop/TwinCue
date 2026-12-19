@@ -244,6 +244,35 @@ test('the full 12,000-mark path keeps a single near-limit pin distinct from the 
   assert.ok(report.recheck.floor >= 2)
 })
 
+test('Compare stays editable when the original cue and its measured sound are the same instant', () => {
+  const ui = studio('?pin')
+  ui.ready()
+  const report = [ui.reading, ui.limit, ui.listen, ui.balance]
+  const before = report.map(node => node.textContent)
+  const controls = [ui.a, ui.b, ui.check]
+  ui.original.checked = true
+  ui.original.onchange()
+
+  // First click selects the recorded sound. Neither side is a prediction at this exact instant.
+  for (let i = 0; i < 4; i++) {
+    ui.limit.click()
+    assert.equal(ui.player.currentTime, 8.42)
+    assert.equal(ui.rows.children[2].attributes['aria-pressed'], 'true')
+    assert.ok(controls.every(button => !button.disabled), 'click ' + (i + 1))
+  }
+
+  // The adjusted start really is a prediction. It must still be protected until the next click.
+  ui.original.checked = false
+  ui.original.onchange()
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 7.926)
+  assert.ok(controls.every(button => button.disabled))
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 8.42)
+  assert.ok(controls.every(button => !button.disabled))
+  assert.deepEqual(report.map(node => node.textContent), before)
+})
+
 test('recheck is read-only and disappears on exclusion, reset, or a new file', async () => {
   const ui = studio('?four')
   ui.ready()

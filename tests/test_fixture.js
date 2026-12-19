@@ -17,6 +17,7 @@ function studio(search = '', math = Math, restored = []) {
   let serial = 0
   const url = {
     createObjectURL(value) {
+      assert.ok(value instanceof Blob, 'Expected a video File or exported subtitle Blob')
       const key = 'blob:fixture/' + ++serial
       blobs.set(key, value)
       return key

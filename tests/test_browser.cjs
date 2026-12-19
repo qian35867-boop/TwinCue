@@ -66,6 +66,15 @@ async function run() {
     await ready()
     assert.equal(await timeMs(), 8420)
     await selectedRow(/Second note/)
+    // With the original track visible the measured bell and the subtitle coincide.
+    await control('original').check()
+    for (let repeat = 0; repeat < 3; repeat++) {
+      await click('limit')
+      await ready()
+      assert.equal(await timeMs(), 8420)
+      for (const id of ['check', 'a', 'b']) assert.equal(await control(id).isEnabled(), true)
+    }
+    await control('original').uncheck()
     await click('limit')
     await ready()
     assert.equal(await timeMs(), 7926)
