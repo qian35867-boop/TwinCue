@@ -9,8 +9,9 @@
  */
 
 // 1. SRT input and output
-// Each clock captures hours, minutes, seconds and milliseconds. SRT position fields are optional.
-const clockPart = /(\d\d):([0-5]\d):([0-5]\d),(\d{3})/.source
+// Each input clock captures hours, minutes, seconds and milliseconds. SRT position fields are optional.
+// For export, match only the validated clock pair. Keep the exact spaces and arrow captured between them.
+const clockPart = /(\d\d):([0-5]\d):([0-5]\d),(\d{3})/.source, clockPair = /\S{12}(\s*-->\s*)\S{12}/
 const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+)?$`)
 
 // Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
@@ -20,7 +21,7 @@ const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s
  */
 function readSrt(raw, name) {
   /** @type {Cue[]} */
-  const cues = [], lines = raw.split(/(\r\n?|\n)/)
+  const cues = [], lines = raw.split(/(\r\n?|\n)/), runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*-->/
   // Even indices are content lines. Each nonempty block starts with an optional number, then the time range.
   for (let i = 0; i < lines.length; i += 2) if (lines[i].trim()) {
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
@@ -34,8 +35,8 @@ function readSrt(raw, name) {
 
     // A second timing line usually means two blocks ran together. Catch near misses too.
     // A stray decimal point in the next block should never turn an uncorrected timing line into dialogue.
-    for (i = line + 2; lines[i]?.trim(); i += 2)
-      if (/^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*-->/.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
+    // Advance over one preserved separator at a time. Leave i on the blank line or past the file.
+    while (lines[i += 2]?.trim()) if (runOn.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)
     if (cues.length >= 12000) throw Error('Use a track with at most 12,000 subtitles.')
     cues.push({ line, start, end, text: lines.slice(line + 2, i - 1).join('') })
@@ -62,8 +63,7 @@ const stamp = t => `${pad(t / 3600000)}:${pad(t / 60000 % 60)}:${pad(t / 1000 % 
  * @param {number} [ms] Extra shift for the optional copy.
  */
 function serialize([...copy], cues, ms = 0) {
-  for (const { line, start, end } of cues)
-    copy[line] = copy[line].replace(/\S{12}(\s*-->\s*)\S{12}/, stamp(start + ms) + '$1' + stamp(end + ms))
+  for (const c of cues) copy[c.line] = copy[c.line].replace(clockPair, stamp(c.start + ms) + '$1' + stamp(c.end + ms))
   return copy.join('')
 }
 
@@ -168,6 +168,11 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
   // For each omission, keep the other two and measure them against every remaining check.
   // Dropping the witness reuses the bounds above. The other two cases each need one new scan.
   if (a && b && best && witness && samples.length > 1) {
+    // Every check other than W survives all three omissions. Measure reversals among those checks once.
+    // In subtitle order, the largest backward jump ends at t and starts at the highest sound seen so far.
+    const rest = points(cues, samples.filter(m => m !== witness))
+    const [, drop] = rest.reduce(([peak, worst], [, t]) => [Math.max(peak, t), Math.max(worst, peak - t)], [0, 0])
+
     // Skip W in all three cases. It is either omitted or already in the surviving pair.
     /**
      * @param {Mark} mark The omitted observation.
@@ -179,11 +184,12 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
 
     // Keep the omitted mark attached to its cost, even if the two pins were recorded in reverse order.
     const [first, next] = [omit(a, b), omit(b, a), omit(witness)].sort((x, y) => x.cost - y.cost)
-    report.oneOut = first.cost
+    // An omission outside the triple may remove a reversed sound, but the original bound still holds.
+    report.oneOut = Math.min(best, Math.max(first.cost, Math.ceil(drop / 2)))
 
     // Suggest a replay only for a unique zero. Any other omission either costs at least next.cost
     // or leaves the original triple intact. A zero alone does not promise a successful repair.
-    if (first.cost === 0 && next.cost > 0) report.recheck = { mark: first.mark, floor: Math.min(best, next.cost) }
+    if (report.oneOut === 0 && next.cost > 0) report.recheck = { mark: first.mark, floor: Math.min(best, next.cost) }
   }
 
   // A shift preserves duration. Check the file boundaries even for cues with no mark.

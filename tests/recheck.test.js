@@ -63,13 +63,111 @@ test('an omission outside the strongest triple can be cheaper than the runner-up
   assert.equal(fits(cues, marks.slice(0, 3), 2), true)
 })
 
-test('the suggested mark is necessary to beat the floor, yet changing it alone can still fail', () => {
-  const { cues, marks, report } = scenario([0, 50, 100, 10000, 10001], [0, 110, 100, 10099, 10000], 0, 2)
+test('two distant checks run backwards even if the strongest witness is ignored', () => {
+  const starts = [0, 50, 100, 10000, 10001]
+  const sounds = [0, 110, 100, 10099, 10000]
+  const { cues, marks, checks, fit, pins } = scenario(starts, sounds, 0, 2)
+  // Removing either far check can beat the 50 ms reversal.
+  for (const [i, optimum] of [50, 50, 50, 30, 30].entries()) {
+    const rest = marks.filter(m => m !== marks[i])
+    assert.equal(fits(cues, rest, optimum - 1), false)
+    assert.equal(fits(cues, rest, optimum), true)
+  }
+  for (const pair of [pins, pins.toReversed()]) {
+    for (const first of checks) {
+      const others = checks.filter(m => m !== first)
+      for (const tail of [others, others.toReversed()]) {
+        const observations = [first, ...tail]
+        const snapshot = structuredClone(observations)
+        const report = analyzeTiming(cues, fit, pair, observations)
+        assert.deepEqual(observations, snapshot)
+        assert.equal(report.witness, marks[1])
+        assert.equal(report.lowerBound, 30)
+        assert.equal(report.oneOut, 30)
+        assert.equal(report.recheck, undefined)
+      }
+    }
+  }
+})
+
+test('a full backward run matters even if no adjacent drop is large', () => {
+  const starts = [0, 50, 100, 10000, 10001, 10002, 10003]
+  const sounds = [0, 110, 100, 10099, 10070, 10041, 10012]
+  const { cues, marks, report } = scenario(starts, sounds, 0, 2)
+  // Each consecutive drop is only 29 ms, but the outer two checks differ by 87 ms.
+  assert.equal(report.oneOut, 30)
+  assert.equal(report.recheck, undefined)
+  for (const mark of marks) {
+    const others = marks.filter(m => m !== mark)
+    assert.equal(fits(cues, others, 29), false)
+  }
+  assert.equal(fits(cues, marks.filter(m => m !== marks[3]), 30), true)
+})
+
+test('permuting five far sounds agrees with a separate all-pairs reversal scan', () => {
+  function* permutations(left) {
+    if (left.length === 0) yield []
+    for (const first of left) {
+      for (const tail of permutations(left.filter(x => x !== first))) yield [first, ...tail]
+    }
+  }
+  let checked = 0
+  for (const far of permutations([10000, 10001, 10012, 10029, 10059])) {
+    const starts = [0, 50, 100, 10000, 10001, 10002, 10003, 10004]
+    const { report, marks, cues } = scenario(starts, [0, 110, 100, ...far], 0, 2)
+    let reversal = 0
+    for (let i = 0; i < far.length; i++) {
+      for (let j = i + 1; j < far.length; j++) reversal = Math.max(reversal, far[i] - far[j])
+    }
+    assert.equal(report.oneOut, Math.ceil(reversal / 2))
+    if (reversal) {
+      assert.equal(report.recheck, undefined)
+      for (const mark of marks) {
+        assert.equal(fits(cues, marks.filter(m => m !== mark), report.oneOut - 1), false)
+      }
+    }
+    checked++
+  }
+  assert.equal(checked, 120)
+})
+
+test('increasing sounds can still hide a conflict after the suggested mark is dropped', () => {
+  const starts = [0, 50, 100, 10000, 10001, 10101]
+  const sounds = [0, 90, 100, 10000, 10100, 10101]
+  const { cues, marks, report } = scenario(starts, sounds, 0, 2)
   assert.equal(report.oneOut, 0)
-  assert.deepEqual(report.recheck, { mark: marks[1], floor: 30 })
+  assert.deepEqual(report.recheck, { mark: marks[1], floor: 20 })
   const rest = marks.filter(mark => mark !== report.recheck.mark)
   assert.equal(fits(cues, rest, 49), false)
   assert.equal(fits(cues, rest, 50), true)
+})
+
+test('a five-mark reversal appears in the editor and disappears when a far check is excluded', async () => {
+  const starts = [0, 50, 100, 10000, 10001]
+  const text = starts.map((t, i) =>
+    [i + 1, stamp(t) + ' --> ' + stamp(t + 30), 'Sound ' + i].join('\n')).join('\n\n')
+  const ui = studio()
+  await ui.choose(ui.file, srt(text))
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  const taps = [[0, 0, 'a'], [2, 100, 'b'], [3, 10099, 'check'], [1, 110, 'check'], [4, 10000, 'check']]
+  for (const [index, ms, button] of taps) {
+    ui.rows.children[index].click()
+    ui.player.currentTime = ms / 1000
+    ui[button].click()
+  }
+  assert.equal(ui.listen.hidden, true)
+  assert.match(ui.limit.textContent, /If any 1 mark is left out, one speed misses ≥30 ms/)
+  ui.save.click()
+  const before = await ui.downloads.at(-1).blob.text()
+  ui.skip.checked = true
+  ui.skip.onchange()
+  assert.doesNotMatch(ui.limit.textContent, /If any 1 mark/)
+  ui.skip.checked = false
+  ui.skip.onchange()
+  assert.match(ui.limit.textContent, /If any 1 mark is left out, one speed misses ≥30 ms/)
+  ui.save.click()
+  assert.equal(await ui.downloads.at(-1).blob.text(), before)
 })
 
 test('no suggestion when aligned, missing checks, missing a pin, invalid, or no single omission suffices', () => {

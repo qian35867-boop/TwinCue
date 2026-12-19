@@ -188,15 +188,19 @@ Call the strongest positive bound **L** and its supporting check **W**. The trip
 | W | A and B | Largest original bound among the other checks |
 | Any other mark | A, B and W | L |
 
-The third row reuses the bounds already computed for A and B. Each of the first two rows needs one extra pass of three-point calculations. The last row needs none. With at least four distinct observations, this takes linear time and space in the number of active checks.
+The third row reuses the bounds already computed for A and B. Each of the first two rows needs one extra pass of three-point calculations. The last row needs none. The pin-based passes test every pair involving a surviving pin or W. They can miss a conflict between two other checks.
 
-1. If all three tested omissions have positive bounds, dropping any one mark still leaves a miss. The smallest of the three is safe because dropping W can never raise L.
+**One more scan protects all three cases.** Leave W out of the check list and sort the other checks by subtitle start. Every one of these checks survives each of the first three omissions. At each sound, subtract its time from the latest sound seen so far. The largest positive difference is the largest backward jump in the list. If it is R ms, every one of the first three costs must be at least **ceil(R / 2)**. The final row can remove either end of the jump, so it still uses L. The overall bound is the smaller of L and the cheapest of the first three strengthened costs. For k checks this takes O(k log k) time and O(k) space, including the sort.
+
+1. If all three tested omissions have positive bounds, dropping any one mark still leaves a miss. Keep the cap at L, even if all three exceed it.
 2. If exactly one bound is zero, offer **Recheck** for that pair. Keeping it leaves at least the smaller of L and the second-lowest bound after any other single omission.
 3. With two or more zeros, the evidence cannot single out one pair. No replay is suggested. The same applies if the pins are invalid, the original bound is zero, or there are fewer than two independent checks.
 
 **Why cap the result at L?** Try subtitle starts `[100, 110, 120, 130]` ms with sounds `[100, 110, 128, 130]` ms. Pin the first two. Omitting A, B or W gives 4, 4 and 0 ms. Leaving out the fourth mark instead allows 2 ms. Reporting 4 ms would exaggerate the evidence.
 
-**A zero cannot guarantee a repair.** With five or more observations the short test can miss a conflicting triple. For starts `[0, 50, 100, 10000, 10001]` ms and sounds `[0, 110, 100, 10099, 10000]` ms, pin #1 and #3. The report suggests #2 and guarantees 30 ms if a different mark is removed. Even dropping #2 still leaves a 50 ms minimum in an independent speed search.
+**Try two distant checks that cross.** For starts `[0, 50, 100, 10000, 10001]` ms and sounds `[0, 110, 100, 10099, 10000]` ms, pin #1 and #3. The strongest check is #2. Even without it, the last two sounds run backwards by 99 ms. The five independent minima for omitting #1 through #5 are **50, 50, 50, 30 and 30 ms**. TwinCue reports at least **30 ms** after any single omission and offers no replay.
+
+**A zero cannot guarantee a repair.** Increasing sounds can still have a local speed conflict. For starts `[0, 50, 100, 10000, 10001, 10101]` ms and sounds `[0, 90, 100, 10000, 10100, 10101]` ms, pin #1 and #3. Competing omissions all cost at least 20 ms. TwinCue suggests checking #2. Even dropping #2 still leaves a 50 ms minimum in an independent speed search.
 
 Run `node --test tests/recheck.test.js` on Node.js 24. The [tests](../tests/recheck.test.js) cover both counterexamples, opposite pin orders, ties, long files and 4,800 generated cases. They check each proposed floor against a [separate speed-interval calculation](../tests/test_speed_window.js) that never calls the app's three-point formula.
 

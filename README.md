@@ -178,7 +178,7 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 Open [the data types](sync.js#L5) and [the report fields](sync.js#L131) to see what each number means. A mark pairs a zero-based cue index with a time in milliseconds. The report names both the largest measured miss (`worstAt`) and the check behind the strongest bound (`witness`). They can point to different captions.
 
-**Which observations can matter?** Call the check behind the strongest bound W. Dropping any observation outside A, B and W leaves that triple intact. Dropping W reuses the original bounds for the remaining checks. Dropping A or B takes one more pass each. The analysis grows linearly with the number of checks.
+**Which observations can matter?** Call the check behind the strongest bound W. Dropping any observation outside A, B and W leaves that triple intact. Dropping W reuses the original bounds for the remaining checks. Dropping A or B takes one more pass each. A separate scan catches any backward jump among the checks that survive all three omissions. Sorting them by subtitle time brings the total to O(k log k) time and O(k) space for k checks.
 
 Each omission keeps its mark and its bound together. A unique zero suggests a replay. The guarantee for all other choices is the smaller of the second-lowest bound and the original bound. [See why both values matter](docs/experiments.md#why-the-suggestion-is-conditional).
 
@@ -187,9 +187,9 @@ Each omission keeps its mark and its bound together. A unique zero suggests a re
 | Pin A or B | [Pin buttons](studio.js#L281) → [update](studio.js#L203) → [calibrate](sync.js#L86) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
 | Listen for a different sound | [select](studio.js#L83) → [renderTiming](studio.js#L128) → [analyzeTiming](sync.js#L148) | Selecting a row by itself cannot create a measurement. |
 | Review a sound | [Bound calculation](sync.js#L124) → [Review action](studio.js#L138) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Recheck a suggested mark | [Omission costs](sync.js#L177) → [Recheck action](studio.js#L145) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
+| Recheck a suggested mark | [Omission costs](sync.js#L182) → [Recheck action](studio.js#L145) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
 | Compare the two searches | [Nearest and gap](studio.js#L266) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L307) → [serialize](sync.js#L64) | Only the clock fields change. The input, preview and undo stack survive. |
+| Export either file | [Download handler](studio.js#L307) → [serialize](sync.js#L65) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -222,7 +222,7 @@ const bounds = marks.map(omitted => {
 console.log(bounds, Math.min(...bounds))
 ```
 
-Expect `[ 399, 215, 231, 404 ] 215`. The editor can make this guarantee in linear time even with more checks. The [derivation and a five-mark counterexample](docs/experiments.md#one-bad-mark) show why the guarantee can be conservative.
+Expect `[ 399, 215, 231, 404 ] 215`. With more checks the editor also looks for reversed sounds, even when the pins alone do not reveal them. The [derivation and a five-mark counterexample](docs/experiments.md#one-bad-mark) show why the guarantee can be conservative.
 
 </details>
 
