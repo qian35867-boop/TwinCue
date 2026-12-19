@@ -180,3 +180,38 @@ test('the reported scale measures the actual interval in either direction withou
     assert.equal(result.cues[2].start, 100 + 20 * to)
   }
 })
+
+test('a discontinuity affects an unused cue even though both pins still match exactly', () => {
+  // Independent reference: interpolate between the two target timestamps with integer weights.
+  // All products here fit in a Number. The small examples include exact and half-ms results.
+  for (let gap = 0; gap <= 3000; gap += 20) {
+    for (const beforeMiddle of [false, true]) {
+      const last = 17000 + gap
+      const middle = 10000 + (beforeMiddle ? gap : 0)
+      const input = [cue(3000), cue(middle), cue(last)]
+      const pins = [[2, 14000], [0, 2000]]
+      const output = align(input, pins)
+      const interpolate = t => Math.round(((last - t) * 2000 + (t - 3000) * 14000) / (last - 3000))
+      assert.deepEqual(output.map(c => c.start), [2000, interpolate(middle), 14000])
+      assert.equal(output[1].end, interpolate(middle + 1000))
+      const residual = output[1].start - 8000
+      if (!gap) assert.equal(residual, 0)
+      else if (beforeMiddle) assert.ok(residual > 0)
+      else assert.ok(residual < 0)
+    }
+  }
+})
+
+test('repeated calibration and a rejected pair leave the parsed source, pin order and bytes intact', () => {
+  const raw = '\uFEFF' + document + '\n2\r\n00:00:08,000 --> 00:00:09,500\r\nNext\r\n'
+  const { cues, lines } = readSrt(raw, 'immutable.srt')
+  cues.forEach(Object.freeze)
+  Object.freeze(cues)
+  Object.freeze(lines)
+  const pins = Object.freeze([Object.freeze([1, 7000]), Object.freeze([0, 1000])])
+  const first = serialize(lines, align(cues, pins))
+  assert.throws(() => align(cues, [[0, 1000], [1, 1000]]), /later moment/)
+  assert.equal(serialize(lines, align(cues, pins)), first)
+  assert.equal(serialize(lines, align(cues, [])), raw)
+  assert.equal(serialize(lines, cues), raw)
+})

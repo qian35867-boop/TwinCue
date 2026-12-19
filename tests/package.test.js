@@ -35,14 +35,16 @@ test('all controls used by the controller exist once and SVGs are static vector 
   }
 })
 
-test('the timing illustration and the standalone movie ship with the documentation only', () => {
-  const mp4 = readFileSync(file('docs/timing.mp4'))
-  assert.equal(mp4.toString('ascii', 4, 8), 'ftyp')
-  assert(mp4.includes(Buffer.from('avc1')) && mp4.includes(Buffer.from('mp4a')))
-  assert(mp4.indexOf('moov') > 0 && mp4.indexOf('moov') < mp4.indexOf('mdat'))
-  const still = readFileSync(file('docs/timing.png'))
-  assert.deepEqual([still.readUInt32BE(16), still.readUInt32BE(20)], [1280, 720])
-  assert.doesNotMatch(html + text('studio.js'), /docs\/timing/)
+test('the two caption comparisons and the optional SRT are documentation only', () => {
+  for (const name of ['timing', 'check']) {
+    const movie = readFileSync(file('docs/' + name + '.mp4'))
+    assert.equal(movie.toString('ascii', 4, 8), 'ftyp')
+    assert(movie.includes(Buffer.from('avc1')) && movie.includes(Buffer.from('mp4a')))
+    assert(movie.indexOf('moov') > 0 && movie.indexOf('moov') < movie.indexOf('mdat'))
+    const still = readFileSync(file('docs/' + name + '.png'))
+    assert.deepEqual([still.readUInt32BE(16), still.readUInt32BE(20)], [1280, 720])
+  }
+  assert.doesNotMatch(html + text('studio.js') + text('sync.js') + text('style.css'), /docs\//)
 })
 
 test('the uninitialized page has no actionable calibration controls', () => {
@@ -81,4 +83,10 @@ test('only a held pin or demo button gets extra release space, with native click
   for (const id of ['a', 'b', 'first', 'last', 'middle']) {
     assert.match(html, new RegExp('<button id="' + id + '"'))
   }
+})
+
+test('the two calibration buttons stay level when a five-digit cue number wraps', () => {
+  const css = text('style.css')
+  assert.match(css, /^button\s*\{[^}]*align-self:\s*stretch\b/m)
+  assert.match(css, /#pins button\s*\{[^}]*flex:\s*1\b/)
 })

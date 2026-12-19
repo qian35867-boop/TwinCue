@@ -1,18 +1,17 @@
-// All times are integer milliseconds. The original line endings stay in the odd slots.
+// The timing model has no player or DOM state. All times are integer milliseconds.
+// Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
 function readSrt(raw, name) {
   const lines = raw.split(/(\r\n?|\n)/), cues = []
   for (let i = 0; i < lines.length; i += 2) {
     if (!lines[i].trim()) continue
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
+    // We only rewrite the two timestamps, so keep a pointer back to this particular line.
     const line = i, where = 'SRT line ' + (line / 2 + 1)
     const times = lines[i]?.trim().match(/^(\S{12})\s*-->\s*(\S{12})(?:\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+)?$/)
-    function millis(value) {
-      if (!/^\d\d:[0-5]\d:[0-5]\d,\d{3}$/.test(value)) throw Error(where + ' needs HH:MM:SS,mmm timestamps.')
-      const [h, m, s, ms] = value.split(/[:,]/).map(Number)
-      return ((h * 60 + m) * 60 + s) * 1000 + ms
-    }
-    const start = millis(times?.[1]), end = millis(times?.[2])
+    const start = millis(times?.[1], where), end = millis(times?.[2], where)
     if (end <= start) throw Error(where + ' must end after it starts.')
+
+    // A second timing line in the dialogue usually means two blocks ran together.
     for (i = line + 2; lines[i]?.trim(); i += 2)
       if (/^\s*\d\d:\d\d:\d\d,\d{3}\s*-->/.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)
@@ -23,26 +22,37 @@ function readSrt(raw, name) {
   return { name, lines, cues }
 }
 
-// Pins are [cue index, playhead ms]. A single pin moves both ends by a fixed offset.
+function millis(value, where) {
+  if (!/^\d\d:[0-5]\d:[0-5]\d,\d{3}$/.test(value)) throw Error(where + ' needs HH:MM:SS,mmm timestamps.')
+  const [hours, minutes, seconds, ms] = value.split(/[:,]/).map(Number)
+  return ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
+}
+
+// Pins are [cue index, video time]. Sort by original time, never by the order in which the pins were set.
+// No pins means identity. With just one pin, a second point 1 ms along both clocks gives a constant shift.
 function calibrate(cues, pins) {
-  const points = pins.filter(Boolean).map(([i, at]) => [cues[i].start, at]).sort(([a], [b]) => a - b)
-  const [[x, y] = [0, 0], [u, v] = [x + 1, y + 1]] = points
-  if (x === u) throw Error('Pick two subtitles with different start times.')
-  if (v <= y) throw Error('The later subtitle must be pinned to a later moment.')
-  const run = BigInt(u - x), rise = BigInt(v - y)
-  // Use a common denominator and round each endpoint only once.
-  const numerator = t => BigInt(y) * run + BigInt(t - x) * rise
-  const nearest = n => Number((n + run / 2n) / run)
-  // The display ratio never feeds back into the exact calculation.
-  return { shift: y - x, scale: (v - y) / (u - x), cues: cues.map((cue, i) => {
-    const label = 'Subtitle ' + (i + 1), left = numerator(cue.start)
-    // A positive slope keeps the start below the end. Check the lower bound before rounding.
-    if (left < 0n) throw Error(label + ' would start before zero.')
-    const start = nearest(left), end = nearest(numerator(cue.end))
+  const points = pins.filter(Boolean).map(([i, time]) => [cues[i].start, time]).sort(([a], [b]) => a - b)
+  const [[firstSub, firstSound] = [0, 0], [lastSub, lastSound] = [firstSub + 1, firstSound + 1]] = points
+  if (lastSub === firstSub) throw Error('Pick two subtitles with different start times.')
+  if (lastSound <= firstSound) throw Error('The later subtitle must be pinned to a later moment.')
+
+  // video time = firstSound + (subtitle time - firstSub) * videoSpan / subtitleSpan
+  // Keep one exact denominator. Products can exceed the safe integer range well before the 100-hour limit.
+  const subtitleSpan = BigInt(lastSub - firstSub), videoSpan = BigInt(lastSound - firstSound)
+  const numerator = time => BigInt(firstSound) * subtitleSpan + BigInt(time - firstSub) * videoSpan
+  const rounded = value => Number((value + subtitleSpan / 2n) / subtitleSpan)
+
+  const adjusted = cues.map((cue, index) => {
+    const label = 'Subtitle ' + (index + 1), exactStart = numerator(cue.start)
+    // Reject even a fractional negative start before rounding. A positive scale keeps the end later.
+    if (exactStart < 0n) throw Error(label + ' would start before zero.')
+    const start = rounded(exactStart), end = rounded(numerator(cue.end))
     if (end >= 360000000) throw Error(label + ' would reach 100 hours.')
     if (start === end) throw Error(label + ' would be shorter than 1 ms after rounding.')
     return { ...cue, start, end }
-  }) }
+  })
+  // The floating-point ratio is for display only.
+  return { cues: adjusted, shift: firstSound - firstSub, scale: (lastSound - firstSound) / (lastSub - firstSub) }
 }
 
 const pad = (n, width = 2) => String(Math.floor(n)).padStart(width, '0')

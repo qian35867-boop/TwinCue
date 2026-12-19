@@ -1,0 +1,116 @@
+// A test double for the page, video player, text track and download sink.
+// Load the two real scripts in the same order as index.html. No test code ships to the browser.
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { runInNewContext } = require('node:vm')
+
+const source = name => readFileSync(join(__dirname, '..', name), 'utf8')
+const html = source('index.html')
+const captions = '8\r\n00:00:03,000 --> 00:00:04,000\r\nFirst\r\n\r\n9\r\n00:00:10,000 --> 00:00:12,000\r\nLast\r\n'
+const clip = new File(['dummy'], 'clip.webm')
+const srt = (text = captions) => new File([text], 'trial.SRT')
+const spans = cues => cues.map(c => [c.start, c.end])
+
+function studio() {
+  const nodes = {}, blobs = new Map(), downloads = [], cleanup = []
+  let serial = 0
+  const url = {
+    createObjectURL(value) {
+      const key = 'blob:fixture/' + ++serial
+      blobs.set(key, value)
+      return key
+    },
+    revokeObjectURL(key) { blobs.delete(key) }
+  }
+
+  // Click behaves like the real disabled controls. Save the blob the link points to when it is clicked.
+  function node(tag) {
+    return {
+      tag, children: [], textContent: '', attributes: {}, style: {}, disabled: false, checked: false, value: '',
+      className: '',
+      append(...children) { this.children.push(...children) },
+      add(option) { this.children.push(option) },
+      scrollIntoView(options) { this.scrolled = options.block },
+      replaceChildren(...children) { this.children = children },
+      get lastChild() { return this.children.at(-1) },
+      setAttribute(key, value) { this.attributes[key] = value },
+      removeAttribute(key) { delete this.attributes[key]; if (key === 'src') this.src = '' },
+      click() {
+        if (this.disabled) return
+        if (this.tag === 'a') downloads.push({ name: this.download, blob: blobs.get(this.href) })
+        else this.onclick?.({ target: this, currentTarget: this })
+      }
+    }
+  }
+  for (const [, tag, id] of html.matchAll(/<(\w+)[^>]*\bid="([^"]+)"/g)) nodes[id] = node(tag)
+  for (const [, id, value] of html.matchAll(/<button id="([^"]+)" value="([^"]+)"/g)) nodes[id].value = value
+
+  // Inspect the rectangles in canvas coordinates without comparing pixels.
+  const paint = {
+    canvas: nodes.bars, rectangles: [],
+    fillRect(...args) { this.rectangles.push([this.fillStyle, ...args]) },
+    clearRect() { this.rectangles.length = 0 }
+  }
+  nodes.bars.width = Number(html.match(/<canvas[^>]*width="(\d+)"/)[1])
+  nodes.bars.height = Number(html.match(/<canvas[^>]*height="(\d+)"/)[1])
+  nodes.bars.getContext = type => {
+    assert.equal(type, '2d')
+    return paint
+  }
+
+  // Tests can deliver media events out of order, independently of player.load().
+  const track = {
+    cues: [],
+    addCue(cue) { this.cues.push(cue) },
+    removeCue(cue) { this.cues.splice(this.cues.indexOf(cue), 1) }
+  }
+  const player = Object.assign(nodes.player, {
+    leftOnLoad: [],
+    addTextTrack() { return track },
+    pause() { this.paused = true },
+    load() {
+      this.leftOnLoad.push(track.cues.length)
+      this.error = null
+      this.readyState = 0
+      this.duration = NaN
+      this.currentTime = 0
+      this.paused = true
+    }
+  })
+  class Cue {
+    constructor(startTime, endTime, text) { Object.assign(this, { startTime, endTime, text }) }
+  }
+  class Option {
+    constructor(text, value) { Object.assign(this, { text, value: String(value) }) }
+  }
+  const history = { scrollRestoration: 'auto' }
+  const document = {
+    createElement: node,
+    getElementById: id => nodes[id],
+  }
+  runInNewContext(source('sync.js') + '\n' + source('studio.js'), {
+    document, history, VTTCue: Cue, Option, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
+  })
+
+  function ready(duration = 20) {
+    player.duration = duration
+    player.readyState = 1
+    player.onloadedmetadata({ type: 'loadedmetadata' })
+    player.ontimeupdate()
+  }
+  function choose(input, file) {
+    input.files = file ? [file] : []
+    input.value = file?.name || ''
+    return input.onchange({ target: input })
+  }
+  // Simulate manual cue selection and frame seeking, independent of the demo buttons.
+  function flash(index) {
+    nodes.rows.children[index].click()
+    player.currentTime = [2, 8, 14][index]
+    player.ontimeupdate()
+  }
+  return { ...nodes, history, flash, ready, choose, track, downloads, blobs, cleanup, paint }
+}
+
+module.exports = { studio, captions, clip, srt, spans }

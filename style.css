@@ -1,46 +1,48 @@
-* { box-sizing: border-box; accent-color: #5441df }
+* { box-sizing: border-box; margin: 0; accent-color: #5441df }
 body { margin: auto; width: min(96%,1120px); font: 14px system-ui; color: #20233e; background: #f5f6fb }
+body { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: start }
 header, h1, .bar, footer, nav, #pins, aside div, button, label { display: flex; align-items: center; gap: 10px }
 img[src^="icons/"] { width: 18px; height: 18px }
-header { padding: clamp(12px,2vh,24px) 0; flex-wrap: wrap }
+header { width: 100%; padding-top: clamp(12px,2vh,24px); flex-wrap: wrap }
 @media (max-width: 730px) { header span { display: none } }
-h1, h2 { margin: 0; letter-spacing: -.035em }
+
 button, header label, select { background: #fff; border: 1px solid #d9dbea; border-radius: 9px; cursor: pointer }
 button, header label { justify-content: center; font: 600 13px "Segoe UI",sans-serif; gap: 6px; padding: 10px 1.2% }
 [type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
 button:enabled:hover, header label:is(:hover,:focus-within) { outline: 2px solid #8371fa; outline-offset: 1px }
 button:disabled { cursor: default; opacity: .52 }
 #demo, .bar button { background: transparent; border-color: transparent; color: #5441c7; padding-inline: 6px }
-main { display: flex; flex-wrap: wrap; gap: 20px; align-items: start }
-article { background: white; border-radius: 18px; border: 1px solid #dedfeb; flex: 1.5 1 500px; min-width: 0 }
+button { position: relative; touch-action: manipulation; user-select: none; align-self: stretch }
+:is(#pins, #steps) button:enabled:active::after { content: ""; position: absolute; inset: -6px }
+
+section, main { background: white; border-radius: 18px; border: 1px solid #dedfeb; flex: 1.5 1 500px; min-width: 0 }
 video { background: #171932; display: block; width: 100%; aspect-ratio: 16/9; border-radius: 17px 17px 0 0 }
 video::cue { font: 600 clamp(16px,1.4vw,24px) system-ui; background: #10112be6 }
 #timeline { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 8px 12px; background: #191a34 }
 #timeline div { font: 600 13px/24px system-ui; color: #67e3cf }
 #timeline div::first-line { color: #ffb189 }
-canvas, #scrub { width: 100%; min-width: 0; grid-area: 1/2; height: 48px; margin: 0 }
+canvas, #scrub { width: 100%; min-width: 0; grid-area: 1/2; height: 48px }
 canvas { background: repeating-linear-gradient(transparent 0 6px, #353857 6px 18px, transparent 18px 24px) }
 #scrub { appearance: none; background: transparent; cursor: ew-resize }
 #scrub::-webkit-slider-thumb { appearance: none; background: white; width: 4px; height: 48px; border-radius: 4px }
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
-nav, article footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw,18px); flex-wrap: wrap }
+
+nav, section footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw,18px); flex-wrap: wrap }
 nav button, select { padding: 8px min(1.2vw,8px); color: inherit }
-#clock { min-width: 12ch; color: inherit; font: bold 15px Consolas,monospace }
-#jump, #demo, #undo, #check, footer label, aside label { margin-left: auto; flex-shrink: 0; gap: 5px }
-footer, span, small, #status { color: #60627c }
+#clock { min-width: 12ch; font: bold 15px Consolas,monospace }
+#count, #jump, #demo, #undo, #check, footer label, aside label { margin-left: auto; white-space: nowrap; gap: 5px }
+footer, #count, header span, small, #status { color: #60627c }
 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-footer { justify-content: center; padding: clamp(5px,14vh - 96px,20px) 0; border-top: 1px solid #e9eaf3 }
+footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #e9eaf3 }
 aside { padding: 12px min(2vw,18px); background: #f0efff; border-radius: 0 0 17px 17px; color: #373168 }
 aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 10px 1px; border-color: #c4befa }
-button { position: relative; touch-action: manipulation; user-select: none }
-:is(#pins, #steps) button:enabled:active::after { content: ""; position: absolute; inset: -6px }
-#panel { display: flex; flex-direction: column; padding: min(2vw,18px); flex: 1 1 365px; align-self: stretch }
-.bar { justify-content: space-between; min-height: 40px }
+
+#panel { display: flex; flex-direction: column; padding: min(2vw,18px); flex: 1 1 365px; align-self: stretch; gap: 4px }
 #rows { display: grid; align-content: start; gap: 10px; contain: size; overflow: auto; flex: 1 0 272px; padding: 4px }
 #rows button { padding: 14px; text-align: left; display: block; overflow-wrap: anywhere; white-space: pre-line }
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
 small { display: block; margin: 6px 0 0 clamp(0px,50vw - 160px,30px); font: 13px Consolas,monospace }
 #test { padding: 8px; background: #ebf5ff; border-radius: 9px; color: #204468; white-space: pre-line; font-size: 13px }
-#status { margin: 12px 0; min-height: 20px; text-align: center }
-#status.error { color: #b62d43 }
+#status { margin: 8px 0; min-height: 20px; text-align: center }
+#status.error, label:has(:checked) { color: #a13a16; font-weight: 600 }
 #save { border: none; padding: 15px; color: white; background: #5947e8; font-size: 16px }
