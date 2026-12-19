@@ -9,6 +9,7 @@ The examples use the same 20-second recording. Start with the [five demo steps](
 | Why can’t a different speed fix all three lines? | [Derive the 200 ms minimum](#why-200-ms-is-unavoidable) |
 | What if I tapped early? | [Move all three marks by 50 ms](#could-the-difference-be-my-timing) |
 | Is the shifted copy always optimal? | [Check the conditions](#what-the-copy-guarantees) |
+| Could a single bad mark explain it? | [Try all four omissions](#one-bad-mark) |
 | Which sound is worth revisiting? | [Four bells and two different answers](#four-bells) |
 | Will the last check hide an earlier miss? | [Try the six-bell listening test](#six-bells-one-late-caption) |
 
@@ -50,7 +51,7 @@ The film compares the two SRT downloads against the original chime. The error ba
 
 Human taps are rarely exact. In the alternate cut demo, hold Shift to nudge and update both pins 50 ms earlier and the middle check 50 ms later. Watch the 200 ms floor drop to 150 ms, showing what still remains under 50 ms tap error.
 
-The second line of **Compare** is a what-if calculation. It assumes **every** mark, including A and B, is within 50 ms of the real sound. TwinCue cannot measure how accurately you tapped. The first line shows a minimum worst error against your marks. Subtracting 50 ms gives a safe minimum against the actual sounds, since moving a reference by 50 ms can reduce a miss by at most 50 ms. A nonpositive result adds no second line.
+On the three-mark demo, the second line of **Compare** is a what-if calculation. It assumes **every** mark, including A and B, is within 50 ms of the real sound. TwinCue cannot measure how accurately you tapped. The first line shows a minimum worst error against your marks. Subtracting 50 ms gives a safe minimum against the actual sounds, since moving a reference by 50 ms can reduce a miss by at most 50 ms. A nonpositive result adds no second line.
 
 <details>
 <summary>Move all three marks and try to erase the mismatch</summary>
@@ -76,6 +77,34 @@ The copy minimizes the largest absolute error on the marked starts **among whole
 - Take the earliest and latest signed errors, including zero for both pins. Center those two extremes around zero. If two integer shifts work equally well, choose the smaller move.
 - Show how many marks would move farther from their sounds. A copy is offered only for a strict improvement with valid start and end times throughout the file.
 - **Export SRT** saves `.synced.srt`. **Export copy** saves `.balanced.srt`. Both preserve dialogue and formatting. Every cue moves by the displayed amount in the second file, including both pinned cues.
+
+## One bad mark
+
+A single bad tap can make a good subtitle file look wrong. This experiment asks whether **any** one mistake could explain the whole discrepancy.
+
+Open [one-bad-mark.srt](one-bad-mark.srt) and [beacon.webm](../beacon.webm) from the extracted project. Set A and B on the first and last rows. Mark #3, then #2. Hold Shift while nudging to move by 10 ms at a time.
+
+| Mark | SRT time | Sound | Adjusted time | Lower bound if this mark is removed |
+| --- | ---: | ---: | ---: | ---: |
+| A · Low bell | 2.000 s | 2.000 s | 2.000 s | 399 ms |
+| Check #2 · First note | 8.000 s | 8.000 s | 7.538 s | **215 ms** |
+| Check #3 · Second note | 9.420 s | 8.420 s | 8.849 s | 231 ms |
+| B · Final bells | 15.000 s | 14.000 s | 14.000 s | 404 ms |
+
+The first check is 462 ms early and the second is 429 ms late. A single speed and offset must miss at least one mark by **231 ms** using the triples tested with A and B. Omit any one mark and at least **215 ms** still remains among the other three. This conclusion assumes the remaining marks are accurate. It cannot identify the cause or detect which mark is wrong.
+
+Select #2 and tick **Exclude check**. The top bound changes to 215 ms on the remaining three marks. Untick the box, select #3 and repeat for 231 ms. The calculation also covers either pin being wrong. The checkbox only changes independent checks. **Export SRT** keeps the pins in all three cases.
+
+<details>
+<summary>Why only three kinds of omission need a new calculation</summary>
+
+Let W be the check that gives the strongest bound with A and B. Removing any other check leaves that triple intact. If A is lost, pair B and W with each other check and keep the strongest result. Repeat with A and W, then with A and B. The smallest of the three results is a safe guarantee. The A and B case cannot exceed the original bound. This uses three linear scans of the active checks.
+
+The calculation can be conservative with more than four marks. For subtitle starts of 10, 11, 12, 13 and 14 seconds and observations of 10, 10.6, 11.8, 13.2 and 14 seconds, pin the endpoints. TwinCue proves 100 ms after any one omission. An independent calculation using all remaining marks gives 167 ms as the best achievable maximum error in the most favorable case.
+
+[Check all four omissions and 5,850 randomized cases](../tests/one-out.test.js). The tests independently ask whether any positive speed has a valid offset by intersecting allowed speed intervals. They ignore file boundaries and subtitle ends. A valid export can have extra constraints.
+
+</details>
 
 ## Four bells
 

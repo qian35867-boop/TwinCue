@@ -8,7 +8,7 @@ TwinCue fixes SRT subtitle drift offline in your browser. Pin two sounds by ear,
 
 **Run offline** · Open `index.html` from a fresh clone or extracted ZIP in a recent desktop browser. No install or server is needed.
 
-**Sprint** · 298 counted lines · Built-in Web APIs · [Run the tests](#verify)
+**Sprint** · 300 counted lines · Built-in Web APIs · [Run the tests](#verify)
 
 [![TwinCue with the middle caption visible at 8.400 s, 400 ms after its sound. Open the demo.](docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)
 
@@ -40,6 +40,8 @@ Compare **Export SRT** with **Export copy**. The second file moves every cue 200
 **Why 200 ms?** Moving the middle line earlier by 400 ms would force at least one outer line to move that far too. Splitting the difference gives 200 ms. When a copy reaches the proven minimum, its button says **limit met**. [Watch the two exports](https://qian35867-boop.github.io/TwinCue/docs/limit.mp4) or [check the rounding proof](docs/experiments.md#why-200-ms-is-unavoidable).
 
 **What if I tapped early?** If every sound mark, including both pins, is accurate to within 50 ms, at least 150 ms of error remains here. This is a condition you can [test by moving all three marks](docs/experiments.md#could-the-difference-be-my-timing). TwinCue cannot measure your reaction time.
+
+**What if one mark is completely wrong?** With at least two independent checks, TwinCue can show a second bound that survives discarding any one mark, including a pin. [Try four marks where at least 215 ms survives](docs/experiments.md#one-bad-mark). When this test finds no positive bound, the player still shows the ±50 ms scenario if it applies.
 
 **Which sound should I check again?** The largest miss and the strongest evidence can come from different lines. [Try four bells](docs/experiments.md#four-bells) or [listen for a late caption among six](docs/experiments.md#six-bells-one-late-caption).
 
@@ -102,24 +104,24 @@ cd TwinCue
 node --test
 ```
 
-The 187 tests use built-in modules. The controller tests use an in-memory page and player.
+The 195 tests use built-in modules. The controller tests use an in-memory page and player.
 
 | Area | Tests |
 | --- | --- |
-| Calculation | [SRT and calibration](tests/sync.test.js) · [Rounding and lower bounds](tests/limits.test.js) · [Tap uncertainty](tests/uncertainty.test.js) |
+| Calculation | [SRT and calibration](tests/sync.test.js) · [Rounding and lower bounds](tests/limits.test.js) · [Tap uncertainty](tests/uncertainty.test.js) · [One bad mark](tests/one-out.test.js) |
 | Review | [Decisive check](tests/review.test.js) · [Measurement guards](tests/check.test.js) · [Several checks and gap search](tests/audit.test.js) |
 | Browser and files | [Rapid input and undo](tests/pins.test.js) · [Imports and exports](tests/files.test.js) · [Playback](tests/studio.test.js) · [Packaging](tests/package.test.js) |
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
-**Code Olympics Winter Championship 2026 · Sprint.** The [official counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **298 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .`. The counter asks for a manual check of `docs/after-bell.srt`, `docs/four-bells.srt` and `docs/six-bells.srt`. They contain three, four and six plain subtitle records respectively. The films are optional viewing. No code is loaded from `docs/`.
+**Code Olympics Winter Championship 2026 · Sprint.** The [official counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .`. The counter asks for a manual check of `docs/after-bell.srt`, `docs/four-bells.srt`, `docs/one-bad-mark.srt` and `docs/six-bells.srt`. They contain three, four, four and six plain subtitle records respectively. The films are optional viewing. No code is loaded from `docs/`.
 
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 27 |
 | `style.css` | 35 |
 | `studio.js` | 172 |
-| `sync.js` | 64 |
+| `sync.js` | 66 |
 
 ## Read the code
 
@@ -127,11 +129,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L226) → [update](studio.js#L146) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L82) → [analyzeTiming](sync.js#L89) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L81) → [Review action](studio.js#L89) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L210) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L253) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L227) → [update](studio.js#L147) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L81) → [analyzeTiming](sync.js#L89) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L81) → [Review action](studio.js#L90) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Compare the two searches | [Nearest and gap](studio.js#L211) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L254) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -161,7 +163,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
    The earlier pin maps subtitle time `sub0` to video time `t0`. In the matching edition, 14 seconds of subtitles span 12 seconds of video. The middle line becomes `2 + (10 − 3) × 12 / 14 = 8` seconds. The other edition gives `2 + (11 − 3) × 12 / 15 = 8.4`. Products use `BigInt` and each endpoint rounds once. The six-digit scale shown on screen is for display only.
 
 3. `analyzeTiming` compares each independent sound against the adjusted cue start. Positive errors mean late captions. `worstAt` indexes the checks in newest-first order. For the same absolute error, the newest check wins.
-4. `minimumMiss` supplies a bound for each triple. The strongest becomes `lowerBound`. For a positive result, `witness` holds the cue index and heard time of the newest check attaining it. A missing fit or missing pin gives `null`. Zero means the test found no positive lower bound. A useful copy might still exist.
+4. `minimumMiss` supplies a bound for each triple. The strongest becomes `lowerBound`. For a positive result, `witness` holds the cue index and heard time of the newest check attaining it. A missing fit or missing pin gives `null`. Zero means the test found no positive lower bound. A useful copy might still exist. With a witness and at least two checks, `oneOut` tests whether a positive bound would survive the loss of any one mark.
 5. `copy` is either `null` or a whole-file shift, its new maximum error and the number of marks it makes worse. Before offering it, the model checks every timestamp, including cues nobody marked.
 6. `serialize` rewrites the two timestamps in a copy. Dialogue, tags, numbering, spacing, line endings and a UTF-8 byte order mark survive.
 

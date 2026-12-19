@@ -57,8 +57,7 @@ function select(index, heard, reveal = false) {
   skip.onchange = () => { mark.excluded = skip.checked; select(index) }
 
   const kept = edit.marks.filter(m => !m.excluded), count = edit.marks.length - kept.length
-  const report = renderTiming(kept.filter(([i]) => !sharesPin(i)), kept[0])
-  $('reading').textContent = (count ? count + ' excluded · ' : '') + report
+  $('reading').textContent = (count ? count + ' excluded · ' : '') + renderTiming(kept)
   set($('next'), { disabled: scrub.disabled || !(a || b), textContent: 'Find gap' })
 
   // Suggest the next step, even if the user started with B.
@@ -79,12 +78,14 @@ function select(index, heard, reveal = false) {
 }
 
 // The primary export always keeps the pins. An optional copy can trade pin accuracy for a smaller peak.
-function renderTiming(samples, latest) {
-  const { errors, worstAt, lowerBound, witness, copy } = analyzeTiming(source?.cues, result?.cues, pins(), samples)
+function renderTiming(kept, checks = kept.filter(([i]) => !sharesPin(i))) {
+  const {errors, worstAt, lowerBound, witness, copy, oneOut} = analyzeTiming(source?.cues, result?.cues, pins(), checks)
   // Review is navigation, so select gets no measurement. Decide which frame to show at click time.
   // A prediction and an observation can share a timestamp, especially with Show original.
   // If every reported time, both pins included, is within 50 ms, at most 50 ms of the bound disappears.
-  const stress = lowerBound > 50 ? `\nIf all marks are within ±50 ms, ≥${lowerBound - 50} ms remains` : ''
+  // With enough evidence, check a different assumption. Any one time could be completely wrong, even a pin.
+  const stress = oneOut ? `\nIf any 1 mark is left out, one speed misses ≥${oneOut} ms` :
+    lowerBound > 50 ? `\nIf all marks are within ±50 ms, ≥${lowerBound - 50} ms remains` : ''
   const label = witness ? `Compare #${witness[0] + 1} sound ↔ cue · Any one speed misses by ≥${lowerBound} ms` : ''
   set($('limit'), { hidden: !witness, disabled: !witness || scrub.disabled, textContent: label + stress, onclick() {
     // A browser can round the seek. Stay inside half a 10 ms nudge and never change the stored mark.
@@ -97,13 +98,13 @@ function renderTiming(samples, latest) {
     `${copy.max === lowerBound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
   set($('balance'), { hidden: !copy, disabled: !copy, value: copy?.delta ?? '', textContent })
 
-  if (!samples.length) return latest ? `Cue #${latest[0] + 1} shares a pin.` : 'Check an unpinned cue by ear.'
+  if (!checks.length) return kept.length ? `Cue #${kept[0][0] + 1} shares a pin.` : 'Check an unpinned cue by ear.'
   const describe = ms => ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
 
   // Keep the newest reading visible even after a larger miss elsewhere.
-  const [cue, heard] = samples[0], worst = errors[worstAt], after = result ? ' → ' + describe(errors[0]) : ''
-  const peak = worst ? `Worst #${samples[worstAt][0] + 1} · ${describe(worst)}` : 'On time so far'
-  const head = samples.length < 2 ? '' : `${samples.length} ${result ? '' : 'raw '}checks · ${peak}\n`
+  const [cue, heard] = checks[0], worst = errors[worstAt], after = result ? ' → ' + describe(errors[0]) : ''
+  const peak = worst ? `Worst #${checks[worstAt][0] + 1} · ${describe(worst)}` : 'On time so far'
+  const head = checks.length < 2 ? '' : `${checks.length} ${result ? '' : 'raw '}checks · ${peak}\n`
   return head + `Cue #${cue + 1} check at ${clock(heard)}\n${describe(startOf(cue) - heard)}${after}`
 }
 

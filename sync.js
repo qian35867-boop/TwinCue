@@ -103,6 +103,12 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
   const lowerBound = bounds && Math.max(0, ...bounds), witness = lowerBound ? samples[bounds.indexOf(lowerBound)] : null
   const report = { errors, worstAt, lowerBound, witness, copy: null }
 
+  // What if one mark is completely wrong? Only removing A, B or the witness breaks the strongest triple.
+  // Keep two of those three and pair them with each other check. The weakest of the three cases is safe
+  // even when either pin is the bad mark. This lower bound need not be tight for more than four marks.
+  const floor = (p, q) => Math.max(0, ...samples.map(m => m === witness ? 0 : minimumMiss(cues, p, q, m)))
+  if (witness && samples.length > 1) report.oneOut = Math.min(floor(a, b), floor(a, witness), floor(b, witness))
+
   // At this speed, center the extremes. For a half-millisecond tie, choose the smaller move.
   const delta = -Math.trunc((low + high) / 2)
 
