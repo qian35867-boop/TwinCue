@@ -368,3 +368,67 @@ test('rechecking a saved sound at the current millisecond unlocks without changi
   assert.equal(ui.check.disabled, false)
   assert.equal(ui.reading.textContent, reading)
 })
+
+// The label is part of the timing display. It is never written into the user's subtitle text.
+function labels(ui) {
+  return ui.rows.children.map(row => row.lastChild.textContent.split(' · ')[1] || '')
+}
+
+test('the four visible row labels explain what is a pin, a check or an exclusion', async () => {
+  for (const mode of ['?four', '?pin']) {
+    const ui = studio(mode)
+    ui.ready()
+    const all = ['Pin A', 'Check', 'Check', 'Pin B']
+    assert.deepEqual(labels(ui), all)
+    ui.save.click()
+    const before = await ui.downloads.at(-1).blob.text()
+    ui.third.checked = true
+    ui.third.onchange()
+    assert.deepEqual(labels(ui), ['Pin A', 'Check', 'Excluded', 'Pin B'])
+    ui.save.click()
+    assert.equal(await ui.downloads.at(-1).blob.text(), before)
+    ui.skip.checked = false
+    ui.skip.onchange()
+    assert.deepEqual(labels(ui), all)
+    ui.reset.click()
+    assert.deepEqual(labels(ui), ['', 'Check', 'Check', ''])
+    ui.undo.click()
+    assert.deepEqual(labels(ui), all)
+  }
+})
+
+test('a pinned time covers all simultaneous starts, then undo reveals only the actual observation', async () => {
+  const ui = await open([1000, 1000, 3500])
+  act(ui, 1, 'check', 1250)
+  assert.deepEqual(labels(ui), ['Check', '', ''])
+  for (const excluded of [false, true]) {
+    ui.skip.checked = excluded
+    ui.skip.onchange()
+    act(ui, 2, 'b', 1200)
+    assert.deepEqual(labels(ui), ['Pin B', 'Pin B', ''])
+    assert.equal(ui.skip.disabled, true)
+    assert.doesNotMatch(ui.reading.textContent, /check at/)
+    ui.undo.click()
+    assert.deepEqual(labels(ui), [excluded ? 'Excluded' : 'Check', '', ''])
+    ui.rows.children[0].click()
+    assert.equal(ui.skip.checked, excluded)
+  }
+  act(ui, 2, 'check', 1300)
+  assert.deepEqual(labels(ui), ['', 'Check', ''])
+})
+
+test('page recycling never lends a check label to another cue', async () => {
+  const ui = await open(Array.from({ length: 101 }, (_, i) => i * 1000))
+  act(ui, 1, 'check', 200)
+  act(ui, 51, 'a', 50100)
+  assert.equal(labels(ui)[0], 'Pin A')
+  assert.equal(labels(ui).filter(Boolean).length, 1)
+  ui.page.value = '100'
+  ui.page.onchange()
+  assert.deepEqual(labels(ui), [''])
+  ui.page.value = '0'
+  ui.page.onchange()
+  assert.equal(labels(ui)[0], 'Check')
+  await ui.choose(ui.file, srt())
+  assert.deepEqual(labels(ui), ['', ''])
+})

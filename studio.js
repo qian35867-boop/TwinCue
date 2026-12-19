@@ -42,7 +42,8 @@ let source, fit, selected, edit, pendingSrt, ready = false
 // source retains the imported text and times. fit holds adjusted times. raw changes only the preview.
 const now = () => Math.round(video.currentTime * 1000), startOf = i => source.cues[i].start
 const pins = () => edit.history.at(-1), preview = () => raw.checked ? source : fit || source
-const sharesPin = i => pins().some(pin => pin && startOf(pin[0]) === startOf(i))
+// All captions starting at a pinned time share that pin, but only the checked row owns its observation.
+const pinAt = i => [' · Pin A', ' · Pin B'][pins().findIndex(pin => pin && startOf(pin[0]) === startOf(i))]
 
 // Playback
 // A pause without a seek leaves the prediction guard alone. Only an independent time unlocks Mark sound.
@@ -61,7 +62,7 @@ function pauseAt(ms, predicted, end = video.duration, prior = now()) {
 const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.onpause = () => {
   // A range can clamp its thumb. Display the actual time.
   $('clock').textContent = clock(scrub.value = now())
-  const pinned = source && sharesPin(selected), label = pinned ? 'Pinned' : 'Mark sound'
+  const pinned = source && !!pinAt(selected), label = pinned ? 'Pinned' : 'Mark sound'
   $('check').disabled = !source || !ready || pinned || edit.predicted
   $('check').textContent = edit.predicted ? 'Play or nudge first' : `${label} #${selected + 1}`
 }
@@ -76,17 +77,16 @@ const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.o
  * @param {boolean} [reveal] Scroll to a search result or a sound being reviewed.
  * @param {boolean} [guide] Show the known bell times only during the guided demo.
  */
-function select(index, heard, reveal = false, guide = edit.guided && ready) {
+function select(index, heard, reveal = false, guide = edit.guided && ready, [a, b] = pins()) {
   selected = index; showTime()
 
-  const [a, b] = pins(), hint = i => guide ? ` · Bell at ${bells[i] / 1000}s` : ''
   if (heard != null) edit.marks = [[index, heard], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
 
   // Both checkboxes edit the same observation when cue three is selected.
   // Rebind on selection so a replacement cannot leave a stale mark inside the click handler.
-  const bind = (box, cue, m = edit.marks.find(([i]) => i === cue)) => set(box, {
-    checked: !!m?.excluded, disabled: !m || sharesPin(cue), onchange() { m.excluded = box.checked; select(cue) } })
-  bind($('skip'), index); bind($('third'), 2)
+  const byRow = new Map(edit.marks.map(m => [m[0], m])), hint = i => guide ? ` · Bell at ${bells[i] / 1000}s` : ''
+  for (const [box, i, m = byRow.get(i)] of [[$('skip'), index], [$('third'), 2]])
+    set(box, { checked: !!m?.excluded, disabled: !m || !!pinAt(i), onchange() { m.excluded = box.checked; select(i) } })
 
   // A downloaded SRT has no pins or listening notes. Protect manual work even after requesting an export.
   // Only attach the handler while there is something to lose. The browser decides whether to show a dialog.
@@ -98,6 +98,9 @@ function select(index, heard, reveal = false, guide = edit.guided && ready) {
   // Suggest the next step, even if the user started with B.
   set($('steps'), { hidden: !guide, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
 
+  // A pin hides an earlier check without deleting it. Undo restores its exact state.
+  const tag = (i, m = byRow.get(i)) => pinAt(i) || (!m ? '' : m.excluded ? ' · Excluded' : ' · Check')
+
   // Reuse button nodes so focus survives changes to the displayed times.
   // j is the row within this page. Only the absolute index i goes into the history.
   const base = index - index % pageSize, list = source?.cues.slice(base, base + pageSize) || []
@@ -105,7 +108,7 @@ function select(index, heard, reveal = false, guide = edit.guided && ready) {
   if (rows.children.length !== list.length) rows.replaceChildren(...list.map(() => make('button')))
   for (const [j, cue] of list.entries()) {
     const i = base + j, time = make('small'), label = pad(i + 1) + '\u2003' + cue.text + hint(i)
-    time.textContent = clock(cue.start) + (fit ? ' → ' + clock(fit.cues[i].start) : ' – ' + clock(cue.end))
+    time.textContent = clock(cue.start) + (fit ? ' → ' + clock(fit.cues[i].start) : ' – ' + clock(cue.end)) + tag(i)
     set(rows.children[j], { ariaPressed: String(i === index), onclick: () => select(i) }).replaceChildren(label, time)
   }
   if (reveal) rows.children[index - base].scrollIntoView({ block: 'nearest' })
@@ -118,7 +121,7 @@ function select(index, heard, reveal = false, guide = edit.guided && ready) {
  * @param {Cue[]} [cues] Original cues, absent before a file is selected.
  * @returns {string} Latest reading for the live region. Also updates the review and export controls.
  */
-function renderTiming(kept, checks = kept.filter(([i]) => !sharesPin(i)), cues = source?.cues) {
+function renderTiming(kept, checks = kept.filter(([i]) => !pinAt(i)), cues = source?.cues) {
   const { errors, worstAt, witness, lowerBound, oneOut, recheck, copy } = analyzeTiming(cues, fit?.cues, pins(), checks)
   // Prefer the stronger claim if it survives losing any single mark, including a pin.
   // Otherwise show what survives if all observations are within 50 ms of the true sounds.
