@@ -12,11 +12,26 @@ TwinCue syncs drifting SRT files offline in your browser from sounds you mark by
 2. Press **Recheck #4 (Pin B)**. The player pauses at 14 s. Row 4 shows a subtitle that originally started at 15 s. No mark changes.
 3. Tick **Switch SRT**. Only the timing of the last input cue changes. Both checks now read **On time**. The original start of cue 3 was right all along.
 
-[![Cue 3 is early. TwinCue points to Pin B. Watch the 18-second walkthrough.](docs/recheck.png)](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4)
+[![Cue 2 is 462 ms early and cue 3 is 494 ms early. TwinCue suggests Pin B. Watch the 18-second walkthrough.](docs/recheck.png)](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4)
 
 **Why #4?** Keep that pair and drop any other single mark. Even after refitting speed and offset, at least **30 ms** of error remains. It is worth checking both the sound and the subtitle paired with it. The suggestion alone cannot tell you what went wrong. [Inspect the four calculations](docs/experiments.md#which-mark-should-i-recheck).
 
-**Offline** · Open `index.html` from a fresh clone or an extracted ZIP. Choose **Pin example** or **4-mark test** in the footer. Each opens in a separate tab so your work stays in place. No install or server required.
+**Offline** · Extract the ZIP and open `index.html` in a browser. No install or server is required. The footer links **Pin example** and **4-mark test** open separate local tabs so your current work stays in place.
+
+<details>
+<summary>Check all three views offline in under a minute</summary>
+
+Disconnect from the network, then open the local page. Each screenshot below uses the bundled clip and the regular controls.
+
+| View | Action | What to look for |
+| --- | --- | --- |
+| Main page | Press the four numbered controls in order, then **Compare** | At 8.400 s, the checked row reads **400 ms late**. |
+| Pin example | Read rows 2 and 3, then press **Recheck #4** | Both are early. The playhead moves to the final bells at 14 s. |
+| 4-mark test | Read rows 2 and 3, then press **Switch SRT** | The checks begin on opposite sides. Row 3 changes from **429 ms late** to **1000 ms late**. |
+
+Use **Export SRT** and open the downloaded file in a text editor. The time labels and errors belong to the editor. Only the two clock fields in each subtitle can change.
+
+</details>
 
 ## Two files, four sounds
 
@@ -26,7 +41,7 @@ Open the [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) with the 
 2. Tick **Exclude cue 3’s check**. All three remaining marks line up. The caption stays in the file.
 3. Clear **Switch SRT**. With that very same check excluded, cue 2 is **462 ms early** again.
 
-[![TwinCue showing two editions of the same four sounds. Watch the 20-second comparison.](docs/contrast.png)](https://qian35867-boop.github.io/TwinCue/docs/contrast.mp4)
+[![The two checks point in opposite directions, 462 ms early and 429 ms late. Watch the 20-second comparison.](docs/contrast.png)](https://qian35867-boop.github.io/TwinCue/docs/contrast.mp4)
 
 The larger miss **could** come from a single bad mark. In the first file, dropping any one mark, including either pin, still leaves at least **215 ms** of error under any single speed and offset. This assumes the other marks are accurate. Listening is still up to you.
 
