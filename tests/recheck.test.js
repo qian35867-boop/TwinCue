@@ -104,14 +104,14 @@ test('a full backward run matters even if no adjacent drop is large', () => {
   assert.equal(fits(cues, marks.filter(m => m !== marks[3]), 30), true)
 })
 
-test('permuting five far sounds agrees with a separate all-pairs reversal scan', () => {
+test('permuting five distant sounds keeps every reversal and detects conflicts even without one', () => {
   function* permutations(left) {
     if (left.length === 0) yield []
     for (const first of left) {
       for (const tail of permutations(left.filter(x => x !== first))) yield [first, ...tail]
     }
   }
-  let checked = 0
+  let checked = 0, strengthened = 0
   for (const far of permutations([10000, 10001, 10012, 10029, 10059])) {
     const starts = [0, 50, 100, 10000, 10001, 10002, 10003, 10004]
     const { report, marks, cues } = scenario(starts, [0, 110, 100, ...far], 0, 2)
@@ -119,8 +119,10 @@ test('permuting five far sounds agrees with a separate all-pairs reversal scan',
     for (let i = 0; i < far.length; i++) {
       for (let j = i + 1; j < far.length; j++) reversal = Math.max(reversal, far[i] - far[j])
     }
-    assert.equal(report.oneOut, Math.ceil(reversal / 2))
-    if (reversal) {
+    const reversalFloor = Math.ceil(reversal / 2)
+    assert.ok(report.oneOut >= reversalFloor)
+    if (report.oneOut > reversalFloor) strengthened++
+    if (report.oneOut > 0) {
       assert.equal(report.recheck, undefined)
       for (const mark of marks) {
         assert.equal(fits(cues, marks.filter(m => m !== mark), report.oneOut - 1), false)
@@ -129,17 +131,25 @@ test('permuting five far sounds agrees with a separate all-pairs reversal scan',
     checked++
   }
   assert.equal(checked, 120)
+  assert.ok(strengthened > 0)
 })
 
-test('increasing sounds can still hide a conflict after the suggested mark is dropped', () => {
+test('two baselines catch a distant speed change even with strictly increasing sounds', () => {
   const starts = [0, 50, 100, 10000, 10001, 10101]
   const sounds = [0, 90, 100, 10000, 10100, 10101]
   const { cues, marks, report } = scenario(starts, sounds, 0, 2)
-  assert.equal(report.oneOut, 0)
-  assert.deepEqual(report.recheck, { mark: marks[1], floor: 20 })
-  const rest = marks.filter(mark => mark !== report.recheck.mark)
-  assert.equal(fits(cues, rest, 49), false)
-  assert.equal(fits(cues, rest, 50), true)
+  // The local pair alone cannot see the last three checks disagree.
+  for (const check of marks.slice(3)) {
+    assert.equal(minimumMiss(cues, marks[0], marks[2], check), 0)
+  }
+  assert.equal(minimumMiss(cues, marks[0], marks[4], marks[5]), 50)
+  assert.equal(report.oneOut, 20)
+  assert.equal(report.recheck, undefined)
+  for (const [i, cost] of [50, 50, 50, 50, 20, 49].entries()) {
+    const rest = marks.filter(m => m !== marks[i])
+    assert.equal(fits(cues, rest, cost - 1), false)
+    assert.equal(fits(cues, rest, cost), true)
+  }
 })
 
 test('a five-mark reversal appears in the editor and disappears when a far check is excluded', async () => {
@@ -209,6 +219,7 @@ test('an independent speed search rejects every competing single omission below 
     assert.ok(marks.includes(mark))
     assert.equal(report.oneOut, 0)
     assert.ok(floor > 0 && floor <= report.lowerBound)
+    assert.equal(fits(cues, marks.filter(m => m !== mark), 1), true, 'suggested omission ' + trial)
 
     for (const omitted of marks) {
       if (omitted === mark) continue
@@ -346,4 +357,52 @@ test('recheck follows a pin across pages, including a last-row A recorded before
   assert.match(ui.a.textContent, /Replace A #102/)
   assert.equal(ui.b.textContent, 'Set B')
   assert.equal(ui.listen.hidden, true)
+})
+
+test('the replay guarantee is tight at one millisecond and independent of input order', () => {
+  const starts = [10000, 10010, 10020, 10030, 10040]
+  const sounds = [10008, 10009, 10018, 10025, 10034]
+  const prices = [1, 2, 3, 3, 2]
+  for (const order of [[0, 1, 2, 3, 4], [3, 2, 1, 4, 0], [2, 4, 3, 0, 1]]) {
+    const mapped = series => order.map(i => series[i])
+    const { marks, cues, report } = scenario(mapped(starts), mapped(sounds), order.indexOf(4), order.indexOf(0))
+    assert.deepEqual(report.recheck, { mark: marks[order.indexOf(0)], floor: 2 })
+    for (const [i, cost] of mapped(prices).entries()) {
+      const rest = marks.filter(m => m !== marks[i])
+      assert.equal(fits(cues, rest, cost - 1), false)
+      assert.equal(fits(cues, rest, cost), true)
+    }
+  }
+})
+
+test('all small rounded fits obey both numbers on the replay button', t => {
+  const starts = [100, 101, 103, 104, 110]
+  let issued = 0, inexact = 0, reversals = 0, equal = 0, checked = 0
+
+  // Short intervals stress rounding, backward jumps and flat runs. Keep the pin order valid.
+  for (let sample = 0; sample < 7 ** starts.length; sample++) {
+    const heard = starts.map((_, i) => 100 + Math.floor(sample / 7 ** i) % 7)
+    if (heard[0] >= heard[4]) continue
+    const { marks, cues, report } = scenario(starts, heard)
+    checked++
+    if (report.oneOut) {
+      for (const omitted of marks) {
+        assert.equal(fits(cues, marks.filter(m => m !== omitted), report.oneOut - 1), false)
+      }
+    }
+    if (!report.recheck) continue
+    const { mark, floor } = report.recheck
+    const survivors = marks.filter(m => m !== mark)
+    assert.ok(fits(cues, survivors, 1))
+    if (!fits(cues, survivors, 0)) inexact++
+    if (heard.some((v, i) => i && v < heard[i - 1])) reversals++
+    if (survivors.every(m => m[1] === survivors[0][1])) equal++
+    for (const other of survivors) {
+      assert.equal(fits(cues, marks.filter(m => m !== other), floor - 1), false)
+    }
+    issued++
+  }
+  assert.equal(checked, 7203)
+  assert.ok(issued > 0 && inexact > 0 && equal > 0 && reversals > 0)
+  t.diagnostic(JSON.stringify({ checked, issued, inexact, equal, reversals }))
 })

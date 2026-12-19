@@ -188,9 +188,9 @@ Call the strongest positive bound **L** and its supporting check **W**. The trip
 | W | A and B | Largest original bound among the other checks |
 | Any other mark | A, B and W | L |
 
-The third row reuses the bounds already computed for A and B. Each of the first two rows needs one extra pass of three-point calculations. The last row needs none. The pin-based passes test every pair involving a surviving pin or W. They can miss a conflict between two other checks.
+Each of the first three rows tests every surviving mark against the two members of A, B and W that remain. The last row needs no new calculation. The first test can miss a change of speed far from both pins.
 
-**One more scan protects all three cases.** Leave W out of the check list and sort the other checks by subtitle start. Every one of these checks survives each of the first three omissions. At each sound, subtract its time from the latest sound seen so far. The largest positive difference is the largest backward jump in the list. If it is R ms, every one of the first three costs must be at least **ceil(R / 2)**. The final row can remove either end of the jump, so it still uses L. The overall bound is the smaller of L and the cheapest of the first three strengthened costs. For k checks this takes O(k log k) time and O(k) space, including the sort.
+**Test the full span too.** Sort once by subtitle start. After each of the three omissions, use the first and last surviving starts as a second baseline. Test every survivor against that line. In the same pass compare each sound with the latest sound seen so far. A backward jump of R ms forces at least **ceil(R / 2)** ms of error under any forward clock. Keep the largest of these bounds for each omission. Three passes after one sort take O(k log k) time and O(k) space for k checks.
 
 1. If all three tested omissions have positive bounds, dropping any one mark still leaves a miss. Keep the cap at L, even if all three exceed it.
 2. If exactly one bound is zero, offer **Recheck** for that pair. Keeping it leaves at least the smaller of L and the second-lowest bound after any other single omission.
@@ -200,9 +200,19 @@ The third row reuses the bounds already computed for A and B. Each of the first 
 
 **Try two distant checks that cross.** For starts `[0, 50, 100, 10000, 10001]` ms and sounds `[0, 110, 100, 10099, 10000]` ms, pin #1 and #3. The strongest check is #2. Even without it, the last two sounds run backwards by 99 ms. The five independent minima for omitting #1 through #5 are **50, 50, 50, 30 and 30 ms**. TwinCue reports at least **30 ms** after any single omission and offers no replay.
 
-**A zero cannot guarantee a repair.** Increasing sounds can still have a local speed conflict. For starts `[0, 50, 100, 10000, 10001, 10101]` ms and sounds `[0, 90, 100, 10000, 10100, 10101]` ms, pin #1 and #3. Competing omissions all cost at least 20 ms. TwinCue suggests checking #2. Even dropping #2 still leaves a 50 ms minimum in an independent speed search.
+**Try six increasing sounds.** Use starts `[0, 50, 100, 10000, 10001, 10101]` ms and sounds `[0, 90, 100, 10000, 10100, 10101]` ms. Pin #1 and #3. Drop #2 and the local test alone sees no obstacle, but the outer line misses #5 by 99 ms. It proves a 50 ms floor for that omission. Dropping #5 instead permits 20 ms. The overall result is at least **20 ms**, without a replay suggestion.
 
-Run `node --test tests/recheck.test.js` on Node.js 24. The [tests](../tests/recheck.test.js) cover both counterexamples, opposite pin orders, ties, long files and 4,800 generated cases. They check each proposed floor against a [separate speed-interval calculation](../tests/test_speed_window.js) that never calls the app's three-point formula.
+#### Why one millisecond is enough to choose a replay
+
+Suppose just one tested omission has zero cost. Write S for the gap between the first and last surviving starts. A zero bound on the outer line means that the absolute cross product in `minimumMiss` is strictly less than S for every remaining mark. Divide by S. Each predicted sound is less than 1 ms from the observation. Rounding to the nearest millisecond leaves an error of **at most 1 ms**.
+
+There is no backward jump. If the outer sounds differ, the line has positive speed. If they agree, all sounds agree. A positive speed small enough to span less than half a millisecond also rounds every start to that sound.
+
+Every other omission costs at least 1 ms. The proposed omission is therefore one of the best choices for rounded start times. A competing floor of 2 ms or more makes it the unique best choice. The calculation does not identify a cause or guarantee a valid whole SRT. Unmarked cues, duration and file boundaries need separate checks.
+
+**Can the 1 ms be necessary?** Pin the last and first cues of `[10000, 10010, 10020, 10030, 10040]` ms to the corresponding sounds in `[10008, 10009, 10018, 10025, 10034]` ms. The independent minima by omission are **1, 2, 3, 3, 2 ms**. Leaving out #1 really does cost one millisecond.
+
+Run `node --test tests/recheck.test.js` on Node.js 24. The [tests](../tests/recheck.test.js) cover opposite pin orders, ties, long files, 4,800 generated cases and all 7,203 valid assignments of seven sound times to five specified starts with the first and last pinned. They check each proposed floor against a [separate speed-interval calculation](../tests/test_speed_window.js) that never calls the app's three-point formula.
 
 ## Four bells
 

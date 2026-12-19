@@ -14,7 +14,7 @@ TwinCue syncs drifting SRT files offline in your browser from sounds you mark by
 
 [![Cue 2 is 462 ms early and cue 3 is 494 ms early. TwinCue suggests Pin B. Watch the 18-second walkthrough.](docs/recheck.png)](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4)
 
-**Why #4?** Keep that pair and drop any other single mark. Even after refitting speed and offset, at least **30 ms** of error remains. It is worth checking both the sound and the subtitle paired with it. The suggestion alone cannot tell you what went wrong. [Inspect the four calculations](docs/experiments.md#which-mark-should-i-recheck).
+**Why #4?** If you leave out #4, a single speed and offset can match every remaining start within **1 ms**. In this example the fit is exact. Omit any other mark instead and the best possible fit still misses by at least **30 ms**. Listen to the pair before changing it. [Inspect all four calculations](docs/experiments.md#which-mark-should-i-recheck).
 
 **Offline** · Extract the ZIP and open `index.html` in a browser. No install or server is required. The footer links **Pin example** and **4-mark test** open separate local tabs so your current work stays in place.
 
@@ -56,11 +56,12 @@ The list shows what happened at the current settings. In the pin example the fou
 | Pin example | Recheck #4 | 30, 247, 231, 0 | 0 ms |
 | Four-mark test | At least 215 ms | 399, 215, 231, 404 | 215 ms |
 | Five marks, crossed sounds | At least 30 ms | 50, 50, 50, 30, 30 | 30 ms |
-| Six marks, increasing sounds | Recheck #2 | 50, 50, 50, 50, 20, 49 | 20 ms |
+| Five marks, rounding matters | Recheck #1 | 1, 2, 3, 3, 2 | 1 ms |
+| Six marks, increasing sounds | At least 20 ms | 50, 50, 50, 50, 20, 49 | 20 ms |
 
-**Why the last row matters.** Keeping #2 and removing any other mark costs at least 20 ms. Removing #2 itself still leaves a 50 ms miss. TwinCue found a necessary condition for getting below 20 ms. It could not establish that such a fit exists. Listen before changing anything.
+**Why the last row matters.** Every sound is later than the previous one. A check near the pins can still distract from a change in speed further along the track. Leaving out #2 costs 50 ms. Even the best single omission costs 20 ms, so **Recheck** stays hidden.
 
-Run `node --test tests/evidence.test.js` for the four rows. The [test](tests/evidence.test.js) checks the labels and verifies each number independently using positive speeds and rounded start times. File limits can add further constraints. [See the five and six inputs and the proof](docs/experiments.md#why-the-suggestion-is-conditional).
+Run `node --test tests/evidence.test.js` for the five rows. The [test](tests/evidence.test.js) checks the labels and verifies each number independently using positive speeds and rounded start times. File limits can add further constraints. [See the five and six inputs and the proof](docs/experiments.md#why-the-suggestion-is-conditional).
 
 ## Check the result
 
@@ -111,7 +112,7 @@ Compare **Export SRT** with **Export copy**. The second file moves every cue 200
 
 **What if one mark is completely wrong?** With at least two independent checks, TwinCue can show a second bound that survives discarding any one mark, including a pin. [Try four marks where at least 215 ms survives](docs/experiments.md#one-bad-mark). When this test finds no positive bound, the player still shows the ±50 ms scenario if it applies.
 
-**Which sound should I check again?** With four or more active observations, **Recheck** can point to a pin or an independent check. It appears only when one tested omission has a zero bound and all alternatives have positive bounds. The largest miss and the strongest evidence can also come from different lines. [Try four bells](docs/experiments.md#four-bells) or [listen for a late caption among six](docs/experiments.md#six-bells-one-late-caption).
+**Which sound should I check again?** With four or more active observations, **Recheck** can point to a pin or an independent check. Leave out that mark and some forward clock can fit the remaining marked starts to within **1 ms**. The button also shows a lower bound for every other single omission. This test allows a new speed and offset. It excludes cue lengths and file limits, and changes nothing in the export. The largest miss and the strongest evidence can also come from different lines. [Try four bells](docs/experiments.md#four-bells) or [listen for a late caption among six](docs/experiments.md#six-bells-one-late-caption).
 
 <details>
 <summary>See what each pin does in the matching edition</summary>
@@ -228,16 +229,16 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 Open [the data types](sync.js#L5) and [the report fields](sync.js#L132) to see what each number means. A mark pairs a zero-based cue index with a time in milliseconds. The report names both the largest measured miss (`worstAt`) and the check behind the strongest bound (`witness`). They can point to different captions.
 
-**Which observations can matter?** Call the check behind the strongest bound W. Dropping any observation outside A, B and W leaves that triple intact. Dropping W reuses the original bounds for the remaining checks. Dropping A or B takes one more pass each. A separate scan catches any backward jump among the checks that survive all three omissions. Sorting them by subtitle time brings the total to O(k log k) time and O(k) space for k checks.
+**Which observations can matter?** Call the check behind the strongest bound W. Dropping anything outside A, B and W leaves that triple intact. For each of those three omissions, test all survivors against two baselines. The surviving pair from A, B and W keeps local evidence. The first and last surviving starts catch changes of speed far from the pins. A running maximum also detects reversed sounds. Sorting once keeps the cost at O(k log k) time and O(k) space for k checks.
 
-Each omission keeps its mark and its bound together. A unique zero suggests a replay. The guarantee for all other choices is the smaller of the second-lowest bound and the original bound. [See why both values matter](docs/experiments.md#why-the-suggestion-is-conditional).
+**Why can we recommend just one replay?** When only one omission has a zero bound, its outer baseline gives a line within one millisecond of every surviving sound. If the other omissions all have positive integer error, none can do better. A competing floor above 1 ms makes the choice unique. [Read the proof and the limit of this claim](docs/experiments.md#why-the-suggestion-is-conditional).
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
 | Pin A or B | [Pin buttons](studio.js#L290) → [update](studio.js#L212) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
 | Listen for a different sound | [select](studio.js#L92) → [renderTiming](studio.js#L137) → [analyzeTiming](sync.js#L149) | Selecting a row by itself cannot create a measurement. |
 | Review a sound | [Bound calculation](sync.js#L125) → [Review action](studio.js#L147) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Recheck a suggested mark | [Omission costs](sync.js#L183) → [Recheck action](studio.js#L154) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
+| Recheck a suggested mark | [Omission costs](sync.js#L180) → [Recheck action](studio.js#L154) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
 | Compare the two searches | [Nearest and gap](studio.js#L275) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
 | Export either file | [Download handler](studio.js#L316) → [serialize](sync.js#L66) | Only the clock fields change. The input, preview and undo stack survive. |
 

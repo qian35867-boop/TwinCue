@@ -31,6 +31,12 @@ const examples = [
     pins: [0, 2]
   },
   {
+    name: 'Five marks, rounding matters',
+    starts: [10000, 10010, 10020, 10030, 10040],
+    sounds: [10008, 10009, 10018, 10025, 10034],
+    pins: [4, 0]
+  },
+  {
     name: 'Six marks, increasing sounds',
     starts: [0, 50, 100, 10000, 10001, 10101],
     sounds: [0, 90, 100, 10000, 10100, 10101],
@@ -87,6 +93,9 @@ for (const example of examples) {
       assert.ok(replay)
       const suggested = Number(replay[1]) - 1
       assert.ok(suggested >= 0 && suggested < costs.length)
+      assert.match(ui.listen.textContent, /Omit it ≤1 ms/)
+      assert.ok(costs[suggested] <= 1)
+      assert.equal(costs[suggested], best)
       for (const [i, cost] of costs.entries()) {
         if (i !== suggested) assert.ok(cost >= Number(replay[2]))
       }

@@ -119,7 +119,7 @@ function calibrate(cues, pins) {
 // The experiments guide derives the integer bound below for nearest-millisecond rounding.
 /**
  * @param {{start: number}[]} cues
- * @param {...Mark} marks Three observations with distinct subtitle starts.
+ * @param {...Mark} marks Three observations spanning at least two distinct starts. Endpoints may repeat.
  * @returns {number} A lower bound on the largest error, in milliseconds.
  */
 function minimumMiss(cues, ...marks) {
@@ -164,33 +164,30 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
   /** @type {TimingReport} */
   const report = { errors, worstAt: misses.indexOf(Math.max(-low, high)), lowerBound: best, witness, copy: null }
 
-  // One potentially bad observation. The strongest triple contains pins A, B and the witness W.
-  // Removing a different mark leaves that triple intact, so its bound still applies.
-  // For each omission, keep the other two and measure them against every remaining check.
-  // Dropping the witness reuses the bounds above. The other two cases each need one new scan.
+  // One potentially bad observation. Every omission outside A, B and the witness W keeps their bound.
+  // Test each of the other three possibilities against the full list in subtitle order.
   if (a && b && best && witness && samples.length > 1) {
-    // Every check other than W survives all three omissions. Measure reversals among those checks once.
-    // In subtitle order, the largest backward jump ends at t and starts at the highest sound seen so far.
-    const rest = points(cues, samples.filter(m => m !== witness))
-    const [, drop] = rest.reduce(([peak, gap], [, t]) => [Math.max(peak, t), Math.max(gap, peak - t)], [-Infinity, 0])
+    const ordered = [a, b, ...samples].sort(([i], [j]) => cues[i].start - cues[j].start)
 
-    // Skip W in all three cases. It is either omitted or already in the surviving pair.
+    // Keep two independent baselines. The surviving pair p, q tests the original local disagreement.
+    // The two outermost survivors test even a distant change of speed. Both pairs have distinct starts.
+    // Testing their endpoints again contributes no chord error. The running peak catches any reversal.
     /**
-     * @param {Mark} mark The omitted observation.
-     * @param {Mark} [pin] The pin paired with W. Leave this out when dropping W itself.
-     * @returns {{mark: Mark, cost: number}} The omission and its remaining lower bound in ms.
+     * @param {Mark} mark Omitted observation.
+     * @param {Mark} p First survivor of A, B, W.
+     * @param {Mark} q Second survivor of A, B, W.
      */
-    const omit = (mark, pin) => ({ mark, cost: samples.reduce((worst, m, i) =>
-      m === witness ? worst : Math.max(worst, pin ? minimumMiss(cues, pin, witness, m) : costs[i]), 0) })
+    const omit = (mark, p, q) => ordered.filter(m => m !== mark).reduce(({ peak, cost }, m, i, kept) => ({
+      mark, peak: Math.max(peak, m[1]), cost: Math.max(cost, Math.ceil((peak - m[1]) / 2), minimumMiss(cues, p, q, m),
+        minimumMiss(cues, kept[0], kept[kept.length - 1], m)) }), { mark, peak: -Infinity, cost: 0 })
 
-    // Keep the omitted mark attached to its cost, even if the two pins were recorded in reverse order.
-    const [first, next] = [omit(a, b), omit(b, a), omit(witness)].sort((x, y) => x.cost - y.cost)
-    // An omission outside the triple may remove a reversed sound, but the original bound still holds.
-    report.oneOut = Math.min(best, Math.max(first.cost, Math.ceil(drop / 2)))
+    // Any single omission either leaves the witness triple intact or is one of these three.
+    const [pick, next] = [omit(a, b, witness), omit(b, a, witness), omit(witness, a, b)].sort((x, y) => x.cost - y.cost)
+    report.oneOut = Math.min(best, pick.cost)
 
-    // Suggest a replay only for a unique zero. Any other omission either costs at least next.cost
-    // or leaves the original triple intact. A zero alone does not promise a successful repair.
-    if (report.oneOut === 0 && next.cost > 0) report.recheck = { mark: first.mark, floor: Math.min(best, next.cost) }
+    // Zero for the outer pair puts each remaining sound strictly within 1 ms of the line through its ends.
+    // This concerns rounded starts, before testing durations and file boundaries. It does not prove a perfect fit.
+    if (report.oneOut === 0 && next.cost > 0) report.recheck = { mark: pick.mark, floor: Math.min(best, next.cost) }
   }
 
   // Center the extremes, breaking half-millisecond ties toward the smaller shift.

@@ -152,7 +152,7 @@ function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cue
 
   // Pass no measured time to select. Replaying a mark must never replace it.
   set($('listen'), { hidden: !recheck, disabled: !recheck || !ready,
-    textContent: recheck ? `Recheck #${recheck.mark[0] + 1}${pin} · Omit any other mark → ≥${recheck.floor} ms` : '',
+    textContent: recheck ? `Recheck #${recheck.mark[0] + 1}${pin} · Omit it ≤1 ms · Others ≥${recheck.floor} ms` : '',
     onclick() { pauseAt(recheck.mark[1], false); select(recheck.mark[0], null, true) } })
 
   const textContent = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +

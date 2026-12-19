@@ -83,7 +83,7 @@ async function run() {
     await page.reload()
     await ready()
     assert.equal(await control('variant').isChecked(), false)
-    assert.match(await text('listen'), /#4.*30 ms/)
+    assert.match(await text('listen'), /#4.*Omit it ≤1 ms.*≥30 ms/)
     assert.match(await text('peak'), /494 ms early/)
     console.log(engine, 'playback, native subtitles, seeking, comparison and reload passed')
 
@@ -93,7 +93,7 @@ async function run() {
     assert.match(await text('reading'), /Cue #2 check at 00:00:08\.000/)
     assert.match(await text('limit'), /left out.*≥215 ms/)
     await click('variant')
-    assert.match(await text('listen'), /#3.*404 ms/)
+    assert.match(await text('listen'), /#3.*Omit it ≤1 ms.*≥404 ms/)
     await page.reload()
     await ready()
     assert.equal(await control('variant').isChecked(), false)
