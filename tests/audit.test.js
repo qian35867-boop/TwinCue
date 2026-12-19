@@ -224,7 +224,7 @@ test('a player that rounds a seek to a frame cannot unlock the jump guard by its
   ui.jump.click()
   for (const ms of [5399, 5401, 5417, 5433]) {
     ui.player.currentTime = ms / 1000
-    ui.player.onseeked()
+    ui.player.onseeked({ type: 'seeked' })
     ui.player.ontimeupdate()
     ui.player.onpause()
     ui.player.onplaying() // a stale notification while still paused
@@ -514,4 +514,45 @@ test('a conflicting pin can be replaced, then undone, without losing an excluded
   assert.deepEqual(labels(ui), ['', 'Excluded', '', ''])
   ui.rows.children[1].click()
   assert.equal(ui.skip.checked, true)
+})
+
+test('native scrubbing releases a prediction only after a real move, including from time zero', async () => {
+  const ui = await open([0, 5000, 25000])
+  ui.ready(20)
+  for (const [index, origin, direction] of [[0, 0, 1], [1, 5000, -1], [1, 5000, 1], [2, 20000, -1]]) {
+    ui.rows.children[index].click()
+    ui.jump.click()
+    assert.equal(ui.player.currentTime * 1000, origin)
+    const before = ui.reading.textContent
+    for (const delta of [0, 3, 5, 33, 50, 51, 61]) {
+      ui.player.currentTime = (origin + direction * delta) / 1000
+      ui.player.ontimeupdate({ type: 'timeupdate' })
+      if (delta === 51) assert.ok(ui.check.disabled, 'wait for the seek to settle')
+      ui.player.onseeked({ type: 'seeked' })
+      assert.equal(ui.player.paused, true)
+      assert.equal(ui.check.disabled, delta <= 50)
+      assert.equal(ui.reading.textContent, before)
+    }
+    ui.check.click()
+    assert.match(ui.reading.textContent, /61 ms|5061 ms/)
+  }
+})
+
+test('the cue side of Compare can be left by native seeking without replacing the original check', async () => {
+  const ui = studio('?four')
+  ui.ready()
+  ui.limit.click()
+  const before = ui.reading.textContent
+  assert.equal(ui.player.currentTime, 7.538)
+  assert.equal(ui.check.disabled, true)
+  ui.player.currentTime = 7.540
+  ui.player.onseeked({ type: 'seeked' })
+  assert.equal(ui.check.disabled, true)
+  ui.player.currentTime = 9.5
+  ui.player.onseeked({ type: 'seeked' })
+  assert.equal(ui.check.disabled, false)
+  assert.equal(ui.reading.textContent, before)
+  ui.limit.click()
+  assert.equal(ui.player.currentTime, 8)
+  assert.equal(ui.reading.textContent, before)
 })

@@ -33,7 +33,7 @@ const demos = [sample('Beacon Bay', [3000, 10000, 17000]), sample('Beacon Cut', 
  * @property {Observation[]} marks  One observation per distinct start, newest first.
  * @property {boolean} builtIn  True only for one of the four bundled editions.
  * @property {boolean} guided  Whether the sample has numbered controls.
- * @property {boolean} predicted  True after jumping to a calculated time.
+ * @property {number | null} target  A predicted destination in ms, including zero. Null allows a new sound.
  */
 // The controller owns the browser state. Only update() can authorize a new export.
 // A file read must still match pendingSrt when its promise settles.
@@ -51,21 +51,25 @@ const slots = (i, pair = pins()) => ['A', 'B'].filter((_, k) => pair[k] && start
 /**
  * @param {number | string} [ms] An omitted time pauses in place without changing the prediction guard.
  * @param {boolean} [predicted] True for a computed cue, false for a stored sound.
- *   Leave this out for manual seeks. The player can clamp a nudge to the same millisecond at either end.
+ *   Leave this out for manual seeks. A nudge can stop at the same millisecond at either end.
+ * @param {number} [prior] Player time before pausing, used to tell a real nudge from a clamped one.
  */
-function pauseAt(ms, predicted, end = video.duration, prior = now()) {
+function pauseAt(ms, predicted, prior = now()) {
   video.pause()
-  if (ms != null && end > 0) video.currentTime = Math.max(0, Math.min(ms / 1000, end))
-  edit.predicted = predicted ?? (edit.predicted && (ms == null || now() === prior)); showTime()
+  if (ms != null && video.duration > 0) video.currentTime = Math.max(0, Math.min(ms / 1000, video.duration))
+  // Store where the player actually landed, including a seek clamped to either end.
+  edit.target = predicted ? now() : predicted === false || now() !== prior ? null : edit.target; showTime()
 }
 
-// On media events, just update the clock and the state of the measurement button.
-const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.onpause = () => {
+// Native video controls bypass pauseAt. Allow 50 ms of landing jitter around a programmatic seek.
+// Explicit manual nudges above are intentional even when they move by just 10 ms.
+const showTime = video.onplaying = video.ontimeupdate = video.onemptied = video.onseeked = video.onpause = e => {
+  if (!video.paused || (e?.type === 'seeked' && Math.abs(now() - edit.target) > 50)) edit.target = null
   // A range can clamp its thumb. Display the actual time.
   $('clock').textContent = clock(scrub.value = now())
   const pinned = source && slots(selected).length > 0, label = pinned ? 'Pinned' : 'Mark sound'
-  $('check').disabled = !source || !ready || pinned || edit.predicted
-  $('check').textContent = edit.predicted ? 'Play or nudge first' : `${label} #${selected + 1}`
+  $('check').disabled = !source || !ready || pinned || edit.target != null
+  $('check').textContent = edit.target != null ? 'Play or nudge first' : `${label} #${selected + 1}`
 }
 
 // Cue list and report
@@ -138,7 +142,7 @@ function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cue
   const [row, sound] = witness || [], pin = [' (Pin A)', ' (Pin B)'][pins().indexOf(recheck?.mark)] || ''
   set($('limit'), { hidden: !witness, disabled: !witness || !ready, onclick() {
     // A browser may round a seek. Stay within half a 10 ms nudge of the stored sound.
-    const toCue = selected === row && video.paused && !edit.predicted && Math.abs(now() - sound) < 5
+    const toCue = selected === row && video.paused && edit.target == null && Math.abs(now() - sound) < 5
     pauseAt(toCue ? preview().cues[row].start : sound, toCue); select(row, null, true)
   }, textContent: witness ? `Compare #${row + 1} sound ↔ cue · Any speed misses ≥${lowerBound} ms${stress}` : '' })
 
@@ -246,7 +250,7 @@ function load(srt, file, guided = demos.includes(srt), four = trials.includes(sr
   }
 
   // The four-mark exercise opens with two independent sounds and one undoable calibration.
-  edit = { builtIn, guided, predicted: false, history: [[null, null]], marks: builtIn ? [[1, bells[1]]] : [] }
+  edit = { builtIn, guided, target: null, history: [[null, null]], marks: builtIn ? [[1, bells[1]]] : [] }
   if (four) { edit.history.push([[0, 2000], [3, 14000]]); edit.marks.push([2, 8420]) }
   // Create one option per page and install them with one DOM update.
   const n = srt?.cues.length || 0, range = i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)
@@ -256,7 +260,6 @@ function load(srt, file, guided = demos.includes(srt), four = trials.includes(sr
 }
 
 // Navigation and pin commands
-video.onplaying = () => { if (!video.paused) edit.predicted = false; showTime() }
 scrub.oninput = () => pauseAt(scrub.value); raw.onchange = () => previewTrack()
 $('back').onclick = $('ahead').onclick = e => pauseAt(now() + e.currentTarget.value * (e.shiftKey ? 10 : 100))
 $('jump').onclick = () => pauseAt(preview()?.cues[selected].start, true)
