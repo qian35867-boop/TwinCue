@@ -1,4 +1,6 @@
 // Browser controller
+// index.html loads sync.js first. These are the only model bindings used by this script.
+/* global readSrt, pad, stamp, calibrate, analyzeTiming, serialize */
 //   Open files → load → update → calibrate → select → renderTiming
 //   Record a check → select → renderTiming. The calibration stays untouched.
 //   Seek or play → showTime. The stored observations stay untouched.
@@ -47,7 +49,7 @@ const pins = () => edit.history.at(-1), preview = () => raw.checked ? source : f
 const slots = (i, pair = pins()) => ['A', 'B'].filter((_, k) => pair[k] && startOf(pair[k][0]) === startOf(i))
 
 // Playback
-// A pause without a seek leaves the prediction guard alone. Only an independent time unlocks Mark sound.
+// A pause without a seek leaves the prediction guard alone. Only an independent time unlocks a manual pin or check.
 /**
  * @param {number | string} [ms] An omitted time pauses in place without changing the prediction guard.
  * @param {boolean} [predicted] True for a computed cue, false for a stored sound.
@@ -67,9 +69,11 @@ const showTime = video.onplaying = video.ontimeupdate = video.onemptied = video.
   if (!video.paused || (e?.type === 'seeked' && Math.abs(now() - edit.target) > 50)) edit.target = null
   // A range can clamp its thumb. Display the actual time.
   $('clock').textContent = clock(scrub.value = now())
-  const pinned = source && slots(selected).length > 0, cue = `${pinned ? 'Pinned' : 'Mark sound'} #${selected + 1}`
-  $('check').disabled = !source || !ready || pinned || edit.target != null
-  $('check').textContent = !source ? 'Open SRT' : edit.target != null ? 'Play or nudge first' : cue
+  // Guard all three manual measurements together. The numbered demo controls supply known bell times.
+  // Empty slots short-circuit inside slots(), even when there is no subtitle file yet.
+  const pinned = slots(selected).length > 0, lock = edit.target != null, verb = pinned ? 'Pinned' : 'Mark sound'
+  for (const id of ['a', 'b', 'check']) $(id).disabled = !source || !ready || lock || (id === 'check' && pinned)
+  $('check').textContent = !source ? 'Open SRT' : lock && !pinned ? 'Play or nudge first' : `${verb} #${selected + 1}`
 }
 
 // Cue list and report
@@ -186,11 +190,11 @@ function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas
 }
 
 // Use native cues for full screen. Leave room for the playback controls.
-function previewTrack(cues = preview()?.cues || []) {
+function previewTrack(cues = source?.crowded ? [] : preview()?.cues || []) {
   if (cues[1] && edit.guided) $('proof').textContent = cues[1].start / 1000 + 's'
   // Browsers expose a null cue list when the viewer has turned captions off.
-  // Keep the native track available, but avoid asking the player to lay out dozens of overlapping captions.
-  // Hidden tracks still expose their cue list. This affects only the video overlay.
+  // Hidden tracks still expose their cue list for cleanup. A crowded SRT needs no native cues at all.
+  // Its full list, preview times, timeline and downloads still come from the same model.
   track.mode = source?.crowded ? 'hidden' : 'showing'
   for (const cue of Array.from(track.cues).reverse()) track.removeCue(cue)
 
@@ -223,7 +227,7 @@ function update(index = selected, mediaChanged = false, [a, b] = pins(), wasRead
   } catch (error) { message(error.message, true) }
 
   // Controls depend on the video, the cue list, or the edit. A failed video still permits an SRT download.
-  const off = !ready || !source, locked = { near: off, jump: off, a: off, b: off, original: !fit || !ready,
+  const off = !ready || !source, locked = { near: off, jump: off, original: !fit || !ready,
     scrub: !ready, back: !ready, ahead: !ready, save: !fit, undo: edit.history.length === 1, reset: !(a || b) }
   for (const [id, disabled] of Object.entries(locked)) $(id).disabled = disabled
 
@@ -232,7 +236,7 @@ function update(index = selected, mediaChanged = false, [a, b] = pins(), wasRead
   $('count').textContent = source ? `${source.crowded ? 'CC off · overlap' : source.name} · ${source.cues.length}` : ''
 
   // Refresh the list, timeline and native track together, once per edit.
-  select(index); drawTimeline(); previewTrack(ready ? preview()?.cues : [])
+  select(index); drawTimeline(); previewTrack(ready ? undefined : [])
 }
 
 // File lifecycle

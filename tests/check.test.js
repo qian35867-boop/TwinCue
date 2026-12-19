@@ -476,3 +476,68 @@ test('a cue selection never changes the number on a previous sound check', () =>
   assert.match(ui.reading.textContent, /Cue #2/)
   assert.equal(ui.check.textContent, 'Mark sound #3')
 })
+
+test('a preview prediction cannot become either manual pin, even after selecting another row', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  withCut(ui, true)
+  const pins = () => [ui.a.textContent, ui.b.textContent]
+  const before = pins()
+  const bytes = await savedBytes(ui)
+
+  for (const original of [true, false]) {
+    ui.original.checked = original
+    ui.original.onchange()
+    ui.rows.children[1].click()
+    ui.jump.click()
+    for (const index of [1, 0, 2]) {
+      ui.rows.children[index].click()
+      for (const control of [ui.a, ui.b, ui.check]) {
+        assert.equal(control.disabled, true)
+        control.click()
+      }
+      assert.equal(ui.check.textContent, index === 1 ? 'Play or nudge first' : 'Pinned #' + (index + 1))
+      assert.deepEqual(pins(), before)
+      assert.deepEqual(await savedBytes(ui), bytes)
+    }
+    ui.rows.children[1].click()
+    ui.player.currentTime += 0.033
+    ui.player.onseeked({ type: 'seeked' })
+    assert.ok(ui.a.disabled && ui.b.disabled)
+    ui.back.click()
+    assert.ok(!ui.a.disabled && !ui.b.disabled)
+  }
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+})
+
+test('a deliberate measurement after Compare can replace a pin and be undone', async () => {
+  const ui = studio('?pin')
+  ui.ready()
+  const bytes = await savedBytes(ui)
+  ui.limit.click()
+  ui.limit.click()
+  assert.ok(ui.a.disabled && ui.b.disabled && ui.check.disabled)
+  ui.player.currentTime = 8.6
+  ui.player.onseeked({ type: 'seeked' })
+  assert.ok(!ui.a.disabled && !ui.b.disabled && !ui.check.disabled)
+  ui.b.click()
+  assert.match(ui.b.textContent, /Replace B #3 .*08\.600/)
+  assert.notDeepEqual(await savedBytes(ui), bytes)
+  ui.undo.click()
+  assert.deepEqual(await savedBytes(ui), bytes)
+})
+
+test('numbered demo buttons supply known sound times while manual pins are locked', () => {
+  const ui = studio()
+  ui.ready()
+  ui.jump.click()
+  assert.ok(ui.a.disabled && ui.b.disabled)
+  ui.first.click()
+  ui.last.click()
+  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.save.disabled, false)
+})

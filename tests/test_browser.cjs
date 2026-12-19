@@ -49,6 +49,12 @@ async function run() {
     await page.goto(home + '?pin')
     await ready()
     const video = control('player')
+    async function selectedRow(expected) {
+      const active = await page.locator('#rows button[aria-pressed="true"]').allTextContents()
+      assert.equal(active.length, 1)
+      assert.match(active[0], expected)
+    }
+    await selectedRow(/First note/)
     await page.waitForFunction(() => {
       const track = document.querySelector('video').textTracks[0]
       return Array.from(track.activeCues || []).some(cue => cue.text === '[Second note]')
@@ -59,16 +65,19 @@ async function run() {
     await click('limit')
     await ready()
     assert.equal(await timeMs(), 8420)
+    await selectedRow(/Second note/)
     await click('limit')
     await ready()
     assert.equal(await timeMs(), 7926)
-    assert.equal(await control('check').isDisabled(), true)
+    for (const id of ['check', 'a', 'b']) assert.equal(await control(id).isDisabled(), true)
     await video.evaluate(v => { v.currentTime = 9 })
     await ready()
     await page.waitForFunction(() => !document.querySelector('#check').disabled)
+    for (const id of ['check', 'a', 'b']) assert.equal(await control(id).isEnabled(), true)
     await click('listen')
     await ready()
     assert.equal(await timeMs(), 14000)
+    await selectedRow(/Final bells/)
     await click('variant')
     assert.equal(await text('peak'), 'On time so far')
     await page.reload()

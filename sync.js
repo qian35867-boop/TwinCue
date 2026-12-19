@@ -202,4 +202,5 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
   return { ...report, copy: { delta, max: Math.ceil((high - low) / 2), worsened: losses.length + 2 } }
 }
 
-if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, minimumMiss, analyzeTiming, stamp, serialize }
+// Classic scripts share these names in the browser. Node tests use the same functions via CommonJS.
+if (typeof module === 'object') module.exports = {pad, readSrt, calibrate, minimumMiss, analyzeTiming, stamp, serialize}

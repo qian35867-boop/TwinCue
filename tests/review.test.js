@@ -367,6 +367,8 @@ test('an excluded check survives navigation, a rejected file, a pin and undo but
   assert.equal(ui.skip.checked, true)
   await ui.choose(ui.file, srt('invalid'))
   assert.ok(ui.skip.checked && !ui.skip.disabled)
+  assert.equal(ui.a.disabled, true)
+  ui.ahead.click()
   ui.a.click()
   assert.ok(ui.skip.disabled)
   ui.undo.click()
