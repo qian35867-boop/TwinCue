@@ -6,7 +6,8 @@ const { join } = require('node:path')
 const { studio, clip, srt } = require('./test_fixture')
 const { readSrt } = require('../sync')
 
-const readExample = name => readFileSync(join(__dirname, '../docs', name + '.srt'), 'utf8').trimEnd()
+// Compare the files as shipped, including any trailing newline.
+const readExample = name => readFileSync(join(__dirname, '../docs', name + '.srt'), 'utf8')
 const first = readExample('one-bad-mark')
 const second = readExample('one-late-cue')
 
