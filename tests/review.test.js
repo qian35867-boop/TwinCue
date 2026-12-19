@@ -82,18 +82,18 @@ test('the largest error and strongest triple in the four-bell recording have dif
       const report = analyzeTiming(cues, cues, order, samples)
       assert.deepEqual(samples[report.worstAt], earlyBell)
       assert.deepEqual(report.witness, middleBell)
-      assert.equal(report.lowerBound, 100)
+      assert.equal(report.lowerBound, 105)
       assert.deepEqual(report.copy, { delta: -200, max: 200, worsened: 2 })
     }
   }
 })
 
-test('only triples with the current two pins are claimed, and a 1 ms change can cross a rounding boundary', () => {
+test('the best triple can omit a pin and a 1 ms change can cross a rounding boundary', () => {
   assert.equal(minimumMiss(cues, a, b, [0, 2001]), 13)
-  // The alternate triple omits B. It is stronger than either tested triple.
+  // The alternate triple omits B. It is stronger than either triple through both pins.
   assert.equal(minimumMiss(cues, earlyBell, a, middleBell), 105)
   const report = analyzeTiming(cues, cues, [a, b], [earlyBell, middleBell])
-  assert.equal(report.lowerBound, 100)
+  assert.equal(report.lowerBound, 105)
   assert.notEqual(report.copy.max, report.lowerBound)
 })
 
@@ -101,7 +101,7 @@ test('review pauses on the measured sound while the latest check, both SRTs and 
   const ui = await measured()
   assert.match(ui.reading.textContent, /Worst #1 · 400 ms late\nCue #1 check/)
   assert.match(ui.limit.textContent, /#3/)
-  assert.match(ui.limit.textContent, /≥100 ms/)
+  assert.match(ui.limit.textContent, /≥105 ms/)
   assert.doesNotMatch(ui.balance.textContent, /limit met/)
   const before = await exportsAsBytes(ui)
   const same = () => [
@@ -149,14 +149,15 @@ test('updating one measurement replaces the witness, then zero removes it comple
   hidden(ui)
 })
 
-test('ties choose the newest independent check and zero never points at a stale cue', () => {
+test('a tied proof follows subtitle order, the worst miss follows entry order and zero clears Compare', () => {
   const source = [1000, 2000, 3000, 4000].map(start => ({ start, end: start + 100 }))
   const pins = [[0, 1000], [3, 4000]]
   const left = [1, 1800], right = [2, 3200]
   for (const samples of [[left, right], [right, left]]) {
     const report = analyzeTiming(source, source, pins, samples)
-    assert.equal(report.lowerBound, 100)
-    assert.deepEqual(report.witness, samples[0])
+    assert.equal(report.lowerBound, 150)
+    assert.equal(report.worstAt, 0)
+    assert.deepEqual(report.witness, right)
     assert.equal(report.copy, null)
   }
   for (const samples of [[], [[1, 2000]], [[1, 2000], [2, 3000]]]) {

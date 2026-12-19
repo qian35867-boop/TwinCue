@@ -83,7 +83,7 @@ async function run() {
     await page.reload()
     await ready()
     assert.equal(await control('variant').isChecked(), false)
-    assert.match(await text('listen'), /#4.*Omit it ≤1 ms.*≥30 ms/)
+    assert.match(await text('listen'), /#4.*Without it 0 ms.*≥30 ms/)
     assert.match(await text('peak'), /494 ms early/)
     console.log(engine, 'playback, native subtitles, seeking, comparison and reload passed')
 
@@ -91,9 +91,9 @@ async function run() {
     await page.goto(home + '?four')
     await ready()
     assert.match(await text('reading'), /Cue #2 check at 00:00:08\.000/)
-    assert.match(await text('limit'), /left out.*≥215 ms/)
+    assert.match(await text('limit'), /≥404 ms.*\n.*left out.*≥215 ms/)
     await click('variant')
-    assert.match(await text('listen'), /#3.*Omit it ≤1 ms.*≥404 ms/)
+    assert.match(await text('listen'), /#3.*Without it 0 ms.*≥404 ms/)
     await page.reload()
     await ready()
     assert.equal(await control('variant').isChecked(), false)
@@ -136,6 +136,19 @@ async function run() {
       .replace('07,000', '06,800').replace('08,000', '07,800')
     await download('save', 'edit.en.synced.srt', raw)
     await download('balance', 'edit.en.balanced.srt', balanced)
+
+    // Forgetting one observation after a rejected import cannot change the user's pinned result.
+    await click('skip')
+    assert.match(await text('reading'), /1 excluded/)
+    await control('check').click({ modifiers: ['Shift'] })
+    assert.equal(await control('skip').isDisabled(), true)
+    assert.equal(await control('balance').isVisible(), false)
+    assert.doesNotMatch(await text('reading'), /excluded/)
+    await download('save', 'edit.en.synced.srt', raw)
+    await click('check')
+    assert.equal(await control('balance').isVisible(), true)
+    await download('balance', 'edit.en.balanced.srt', balanced)
+    console.log(engine, 'clear, restore and re-export a single observation passed')
     // Two languages often share the full interval. They must remain separate native and exported cues.
     const timing = '00:00:01,000 --> 00:00:02,000'
     const simultaneous = '1\n' + timing + '\nHello\n\n2\n' + timing + '\nBonjour'
@@ -157,6 +170,18 @@ async function run() {
     assert.equal(await video.evaluate(v => v.textTracks[0].cues.length), 2)
     assert.equal(await control('save').isDisabled(), true)
     console.log(engine, 'two simultaneous native captions and their exported bytes passed')
+
+    // The fresh video reset both pins. The only remaining manual work is a check we can erase.
+    const armed = () => page.evaluate(() => typeof window.onbeforeunload === 'function')
+    assert.equal(await armed(), false)
+    await click('check')
+    await click('skip')
+    assert.equal(await armed(), true)
+    await control('check').click({ modifiers: ['Shift'] })
+    assert.equal(await armed(), false)
+    assert.equal(await control('skip').isDisabled(), true)
+    assert.doesNotMatch(await text('reading'), /excluded/)
+    console.log(engine, 'deleting the last personal check cleared the exit warning')
     assert.deepEqual(failures, [])
     console.log(engine, 'local import, failed replacement, two byte-exact downloads and offline use passed')
   } finally {

@@ -94,14 +94,12 @@ function calibrate(cues, pins) {
   const subtitleSpan = BigInt(s1 - s0), videoSpan = BigInt(t1 - t0)
   /** @param {number} time */
   const numerator = time => BigInt(t0) * subtitleSpan + BigInt(time - s0) * videoSpan
-  /** @param {bigint} value */
-  const rounded = value => Number((value + subtitleSpan / 2n) / subtitleSpan)
 
   const adjusted = cues.map((cue, index) => {
     const label = 'Subtitle ' + (index + 1), exactStart = numerator(cue.start)
     // Reject even a fractional negative start before rounding. A positive scale keeps the end later.
     if (exactStart < 0n) throw Error(label + ' would start before zero.')
-    const start = rounded(exactStart), end = rounded(numerator(cue.end))
+    const [start, end] = [exactStart, numerator(cue.end)].map(n => Number((n + subtitleSpan / 2n) / subtitleSpan))
     if (end >= MAX_SRT_MS) throw Error(label + ' would reach 100 hours.')
     if (start === end) throw Error(label + ' would be shorter than 1 ms after rounding.')
     return { ...cue, start, end }
@@ -112,21 +110,49 @@ function calibrate(cues, pins) {
 }
 
 // 3. Independent checks
-// Sort the two pins and an independent check by subtitle time. The check can lie outside the pins.
-// An affine clock maps the middle start to the same fraction of the outer sounds' time span.
-// Its miss from that chord is at most twice the worst error before rounding.
-// A forward clock also preserves order after rounding. A backward jump of R ms costs at least ceil(R / 2).
-// The experiments guide derives the integer bound below for nearest-millisecond rounding.
+// Measure how close a single forward clock can come to all the given starts.
 /**
- * @param {{start: number}[]} cues
- * @param {...Mark} marks Three observations spanning at least two distinct starts. Endpoints may repeat.
- * @returns {number} A lower bound on the largest error, in milliseconds.
+ * @param {{start:number}[]} src
+ * @param {Mark[]} marks Distinct starts only.
+ * @returns {{cost: number, via: Mark[]}}
  */
-function minimumMiss(cues, ...marks) {
-  const [[a, x], [b, y], [c, z]] = points(cues, marks), reversal = Math.max(x - y, y - z, x - z)
-  const span = BigInt(c - a), gap = BigInt(b - a) * BigInt(z - x) - span * BigInt(y - x)
-  return Math.max(Math.ceil(reversal / 2), Number(((gap < 0n ? -gap : gap) + span) / (2n * span)))
+function bestClock(src, marks) {
+  const list = marks.toSorted(([i], [j]) => src[i].start - src[j].start)
+  const x = list.map(([i]) => BigInt(src[i].start)), y = list.map(([, t]) => BigInt(t))
+  /** @param {number} a @param {number} b @param {number} c */
+  const turn = (a, b, c) => (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a])
+  /** @type {Mark[]} */
+  let via = [], cost = 0, peak = list[0]
+
+  // A forward clock never reverses two starts. A drop of D ms needs a correction of at least ceil(D / 2).
+  // Keep both observations. If they win, only removing one of these two can reduce the bound.
+  for (const m of list) if (m[1] >= peak[1]) peak = m
+  else if (peak[1] - m[1] > 2 * cost) { cost = Math.ceil((peak[1] - m[1]) / 2); via = [peak, m] }
+
+  // Build the lower and upper convex hulls in turn. Each stack holds indices in subtitle order.
+  // Pop until we turn counterclockwise on the lower chain or clockwise on the upper, then push the new index.
+  // When a middle point is collinear it can be dropped from the stack. We still check it against that edge.
+  for (const side of [1n, -1n]) {
+    /** @type {number[]} */
+    const hull = []
+    for (let i = 0; i < list.length; hull.push(i++))
+      while (hull.length > 1 && side * turn(hull[hull.length - 2], hull[hull.length - 1], i) <= 0n) hull.pop()
+
+    // Between adjacent hull vertices a and c, test each interior mark b exactly once on this side.
+    // -side * turn is its nonnegative vertical distance from the edge times dx, the edge's horizontal span.
+    // A rounded error of at most E is possible when the distance is strictly less than 2E + 1.
+    // Integer division gives the smallest such E. See the experiments guide for the proof over all marks.
+    for (let j = 1; j < hull.length; j++) for (let b = hull[j - 1] + 1; b < hull[j]; b++) {
+      const a = hull[j - 1], c = hull[j], dx = x[c] - x[a], error = Number((dx - side * turn(a, b, c)) / (2n * dx))
+      if (error > cost) { cost = error; via = [list[b], list[c], list[a]] }
+    }
+  }
+  return { cost, via }
 }
+
+// Scalar convenience for comparing a handful of independent observations, including the README examples.
+/** @param {{start:number}[]} cues @param {...Mark} marks */
+function minimumMiss(cues, ...marks) { return bestClock(cues, marks).cost }
 
 /**
  * @typedef {object} TimingReport
@@ -153,51 +179,20 @@ function analyzeTiming(src, fit, [a, b], checks) {
   // Pins contribute zero. Fold long tracks instead of passing thousands of arguments to Math.min and Math.max.
   const [low, high] = errors.reduce(([lo, hi], e) => [Math.min(lo, e), Math.max(hi, e)], [0, 0])
 
-  // A short distance between pins can hide a cut several minutes later.
-  // Test the pinned line and the line through the two outermost marks. Keep the input order for ties.
-  // Each candidate places its third mark first, followed by the pair that defined the line.
-  // Ignore a baseline's own endpoints. This also leaves a valid pair without checks at zero.
-  const all = fit && a && b ? [...checks, a, b] : [], list = all.toSorted(([i], [j]) => src[i].start - src[j].start)
-  /** @param {Mark} p @param {Mark} q @param {Mark[]} xs Observations to test against this baseline. */
-  const test = (p, q, xs) => xs.map(m => ({ via: [m, p, q], cost: m === p || m === q ? 0 : minimumMiss(src, p, q, m) }))
-  let top = list[0], cases = a && b ? test(a, b, all).concat(test(list[0], list[all.length - 1], all)) : []
-
-  // A forward clock cannot play a later cue first. Compare every sound with the highest one seen so far.
-  // Test each backward pair with both pins. A distant pin can strengthen the bound by constraining the speed.
-  // The pins themselves are ordered, so at least one is always available.
-  for (const m of list) if (m[1] >= top[1]) top = m
-  else if (a && b) cases.push(...test(m, top, [a, b]))
-  // Stable order prefers the pins on a tie. Pins have zero error. A positive bound guarantees a check that actually misses.
-  // No valid fit gives null. Zero means that none of the tests proved a positive bound.
-  const { cost: best = null, via: triple = [] } = cases.sort((x, y) => y.cost - x.cost)[0] || {}
-  const witness = best ? triple.find(([i, t]) => track[i].start !== t) || null : null, [u, v, w] = triple
-
+  // Compare needs a genuine miss. Skip either pin and any check that is already on time.
+  const all = fit && a && b ? [...checks, a, b] : [], { cost, via } = bestClock(src, all)
+  const witness = via.find(([i, t]) => track[i].start !== t) || null, worstAt = misses.indexOf(Math.max(-low, high))
   /** @type {TimingReport} */
-  const report = { errors, worstAt: misses.indexOf(Math.max(-low, high)), lowerBound: best, witness, copy: null }
-  if (best && checks.length > 1) {
+  const report = { errors, worstAt, lowerBound: all.length ? cost : null, witness, copy: null }
 
-    // Removing a mark outside u, v, w leaves the winning triple intact.
-    // For each other omission, p and q are the surviving members of that triple.
-    // The two outermost survivors test even a distant change of speed. Both pairs have distinct starts.
-    // Testing their endpoints again contributes no chord error. The running peak catches any reversal.
-    /**
-     * @param {Mark} mark Omitted observation.
-     * @param {Mark} p First survivor of the winning triple.
-     * @param {Mark} q Second survivor of the winning triple.
-     */
-    const omit = (mark, p, q) => list.filter(m => m !== mark).reduce(({ peak, cost }, m, _, kept) => ({
-      mark, peak: Math.max(peak, m[1]), cost: Math.max(cost, Math.ceil((peak - m[1]) / 2), minimumMiss(src, p, q, m),
-        minimumMiss(src, kept[0], kept[kept.length - 1], m)) }), { mark, peak: -Infinity, cost: 0 })
-
-    // Any single omission either leaves the witness triple intact or is one of these three.
-    const [pick, next] = [omit(u, v, w), omit(v, u, w), omit(w, u, v)].sort((x, y) => x.cost - y.cost)
-    report.oneOut = Math.min(best, pick.cost)
-
-    // Zero for the outer pair puts each remaining sound strictly within 1 ms of the line through its ends.
-    // This concerns rounded starts, before testing durations and file boundaries. It does not prove a perfect fit.
-    // Only single out a replay if every alternative is provably worse. One millisecond could tie.
-    if (!pick.cost && best > 1 && next.cost > 1) report.recheck = { mark: pick.mark, floor: Math.min(best, next.cost) }
-  }
+  // A winning pair or triple proves cost on its own. Removing a mark outside it leaves the optimum unchanged.
+  // Removing a member cannot raise the optimum. Thus these two or three trials also give the two best costs.
+  // Recheck needs a unique choice within 1 ms. Deliberately leave a 1 ms tie undecided.
+  /** @param {Mark} mark */
+  const omit = mark => ({ mark, cost: bestClock(src, all.filter(m => m !== mark)).cost })
+  const [pick, next] = checks.length > 1 ? via.map(omit).sort((x, y) => x.cost - y.cost) : []
+  if (pick) report.oneOut = pick.cost
+  if (pick && pick.cost <= 1 && next.cost > 1) report.recheck = { mark: pick.mark, floor: next.cost }
 
   // Center the extremes, breaking half-millisecond ties toward the smaller shift.
   const delta = -Math.trunc((high + low) / 2), losses = errors.filter((e, i) => Math.abs(e + delta) > misses[i])

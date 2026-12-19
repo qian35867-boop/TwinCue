@@ -53,7 +53,7 @@ test('two zero alternatives stay ambiguous, even when the pins trade places', ()
   }
 })
 
-test('the stronger outer line changes the full bound without overstating the replay margin', () => {
+test('the optimal error with all four marks can exceed what the pins alone prove', () => {
   const { cues, marks, report } = scenario([100, 110, 120, 130], [100, 110, 128, 130], 0, 1)
   const floors = marks.map(m => minimumMiss(cues, ...marks.filter(other => other !== m)))
   assert.deepEqual(floors, [4, 4, 0, 2])
@@ -64,7 +64,7 @@ test('the stronger outer line changes the full bound without overstating the rep
   assert.equal(fits(cues, marks.slice(0, 3), 2), true)
 })
 
-test('two distant checks run backwards and the outer baseline proves a larger miss than the pins', () => {
+test('the distant checks run backwards and prove a larger miss than the pins', () => {
   const starts = [0, 50, 100, 10000, 10001]
   const sounds = [0, 110, 100, 10099, 10000]
   const { cues, marks, checks, fit, pins } = scenario(starts, sounds, 0, 2)
@@ -135,7 +135,7 @@ test('permuting five distant sounds keeps every reversal and detects conflicts e
   assert.ok(strengthened > 0)
 })
 
-test('two baselines catch a distant speed change even with strictly increasing sounds', () => {
+test('a hull edge catches a distant speed change even with strictly increasing sounds', () => {
   const starts = [0, 50, 100, 10000, 10001, 10101]
   const sounds = [0, 90, 100, 10000, 10100, 10101]
   const { cues, marks, report } = scenario(starts, sounds, 0, 2)
@@ -218,7 +218,8 @@ test('an independent speed search rejects every competing single omission below 
     const { mark, floor } = report.recheck
     if (pins.includes(mark)) pinCount++
     assert.ok(marks.includes(mark))
-    assert.equal(report.oneOut, 0)
+    const kept = marks.filter(m => m !== mark)
+    assert.equal(report.oneOut, fits(cues, kept, 0) ? 0 : 1)
     assert.ok(floor >= 2 && floor <= report.lowerBound)
     assert.equal(fits(cues, marks.filter(m => m !== mark), 1), true, 'suggested omission ' + trial)
 
@@ -389,6 +390,9 @@ test('all small rounded fits obey both numbers on the replay button', t => {
     const drops = heard.flatMap((t, i) => heard.slice(i + 1).map(later => t - later))
     const reversed = Math.ceil(Math.max(0, ...drops) / 2)
     assert.ok(report.lowerBound >= reversed)
+    assert.ok(fits(cues, marks, report.lowerBound))
+    const best = report.oneOut ?? 0
+    assert.ok(marks.some(drop => fits(cues, marks.filter(m => m !== drop), best)))
     if (report.lowerBound) {
       assert.equal(fits(cues, marks, report.lowerBound - 1), false)
       const [i, heardTime] = report.witness
@@ -405,7 +409,9 @@ test('all small rounded fits obey both numbers on the replay button', t => {
     assert.ok(floor >= 2)
     const survivors = marks.filter(m => m !== mark)
     assert.ok(fits(cues, survivors, 1))
-    if (!fits(cues, survivors, 0)) inexact++
+    assert.equal(report.oneOut, fits(cues, survivors, 0) ? 0 : 1)
+    assert.ok(survivors.some(other => fits(cues, marks.filter(m => m !== other), floor)))
+    if (report.oneOut === 1) inexact++
     if (heard.some((v, i) => i && v < heard[i - 1])) reversals++
     if (survivors.every(m => m[1] === survivors[0][1])) equal++
     for (const other of survivors) {
@@ -466,7 +472,8 @@ test('the strongest backward jump between internal checks is visible before any 
         const report = analyzeTiming(cues, fit, pair, sample)
         assert.equal(report.lowerBound, floor)
         // In the 1 ms example the second internal sound is on time. Replay the other one.
-        assert.equal(report.witness, floor === 1 ? checks[0] : checks.at(-1))
+        assert.equal(report.witness, checks[0])
+        assert.notEqual(fit[report.witness[0]].start, report.witness[1])
         assert.equal(fits(cues, marks, floor - 1), false)
         assert.equal(fits(cues, marks, floor), true)
       }

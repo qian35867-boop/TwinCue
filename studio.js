@@ -81,16 +81,17 @@ const describe = (ms, off) => off ? 'Excluded' : ms ? Math.abs(ms) + (ms < 0 ? '
 
 // Selecting a row is safe. Only Mark sound or a demo check supplies an observation.
 // A new sound replaces any previous measurement at the same subtitle start, even on a different page.
-// A checkbox is narrower. It only affects the exact caption on which that sound was measured.
+// Deleting is narrower. Remove only a measurement made on this exact row, never a sibling with the same start.
+// Exclude check toggles that same observation without losing it.
 /**
  * @param {number} index Zero-based cue index across all pages.
- * @param {number | null} [heard] An independent observation in ms. Selection alone never supplies one.
+ * @param {Mark[] | null} [add] One check records a sound. An empty list removes it. Omit for plain navigation.
  * @param {'edit' | 'reveal'} [action] Invalidate a gap search on edits. Scroll only on navigation requests.
  */
-function select(index, heard, action) {
+function select(index, add, action) {
   selected = index; showTime()
 
-  if (heard != null) edit.marks = [[index, heard], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
+  if (add) edit.marks = add.concat(edit.marks.filter(([i]) => add.length ? startOf(i) !== startOf(index) : i !== index))
 
   const base = index - (index % pageSize), list = source?.cues.slice(base, base + pageSize) || [], [a, b] = pins()
   const kept = edit.marks.filter(m => !m.skip), count = edit.marks.length - kept.length, demo = edit.guided && ready
@@ -105,7 +106,7 @@ function select(index, heard, action) {
   globalThis.onbeforeunload = !edit.builtIn && (a || b || edit.marks.length) ? e => e.preventDefault() : null
   $('reading').textContent = (count ? count + ' excluded · ' : '') + renderTiming(kept)
   // Keep All marked visible when moving between rows or listening to a stored check.
-  if (action === 'edit' || heard != null) set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
+  if (action === 'edit' || add) set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
 
   // Suggest the next step, even if the user started with B.
   set($('steps'), { hidden: !demo, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
@@ -142,7 +143,7 @@ function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cue
   // Compare visits the strongest piece of evidence. Recheck may point at a different row, including a pin.
   // Compare alternates between the sound and the caption. Never record the predicted time as a mark.
   // The report keeps the original mark objects. Two matching audio times can identify different captions.
-  const [row, sound] = witness || [], pin = [' (Pin A)', ' (Pin B)'][pins().indexOf(recheck?.mark)] || ''
+  const [row, sound] = witness || [], mark = recheck?.mark, pin = [' (Pin A)', ' (Pin B)'][pins().indexOf(mark)] || ''
   set($('limit'), { hidden: !witness, disabled: !witness || !ready, onclick() {
     // A browser may round a seek. Stay within half a 10 ms nudge of the stored sound.
     const toCue = selected === row && video.paused && edit.target == null && Math.abs(now() - sound) < 5
@@ -151,8 +152,8 @@ function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cue
 
   // Pass no measured time to select. Replaying a mark must never replace it.
   set($('listen'), { hidden: !recheck, disabled: !recheck || !ready,
-    textContent: recheck ? `Recheck #${recheck.mark[0] + 1}${pin} · Omit it ≤1 ms · Others ≥${recheck.floor} ms` : '',
-    onclick() { pauseAt(recheck.mark[1], false); select(recheck.mark[0], null, 'reveal') } })
+    textContent: mark ? `Recheck #${mark[0] + 1}${pin} · Without it ${oneOut} ms · Others ≥${recheck.floor} ms` : '',
+    onclick() { pauseAt(mark[1], false); select(mark[0], null, 'reveal') } })
 
   const textContent = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +
     `${copy.max === lowerBound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
@@ -179,6 +180,7 @@ function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas
   scrub.max = ms > 0 && isFinite(ms) ? ms : files.flatMap(f => f?.cues || []).reduce((t, c) => Math.max(t, c.end), 1)
 
   const scale = width / scrub.max, bar = (fillStyle, ...r) => set(ctx, { fillStyle }).fillRect(...r)
+  // Draw fractional widths. A one-pixel minimum could falsely merge short, separate captions in a long movie.
   for (const [file, y, ink] of [[source, 6, '#ffb189'], [fit, 30, '#67e3cf']])
     for (const c of file?.cues || []) bar(ink, c.start * scale, y, (c.end - c.start) * scale, 12)
 
@@ -217,8 +219,7 @@ function update(index = selected, mediaChanged = false) {
 
   // Invalidate the previous export. Video failures leave a valid subtitle download available.
   ready = playable; fit = null; raw.checked = false
-  try {
-    if (a || b) fit = calibrate(source.cues, [a, b])
+  try { if (a || b) fit = calibrate(source.cues, [a, b])
     if (video.error) throw Error('Cannot play this video. Try another format.')
     if (!fit) show(!source ? 'Open an SRT.' : ready ? 'Export with one pin. Two fix drift.' : 'Open a video.')
     else show(a && b ? `Time scale ${fit.scale.toPrecision(6)}× · Export SRT keeps both pins.` :
@@ -249,8 +250,7 @@ function load(srt, file, guided = demos.includes(srt), four = trials.includes(sr
   if (file || builtIn || edit?.builtIn) {
     previewTrack([]); URL.revokeObjectURL(video.src); video.removeAttribute('src')
     $('film').textContent = file?.name || (builtIn ? 'Beacon Bay.webm' : 'Open a video to start')
-    if (file || builtIn) video.src = file ? URL.createObjectURL(file) : 'beacon.webm'
-    video.load()
+    set(video, file || builtIn ? { src: file ? URL.createObjectURL(file) : 'beacon.webm' } : {}).load()
   }
 
   // Preset checks have no entry history. Show cue 2 first because the player opens on its sound.
@@ -288,11 +288,12 @@ $('reset').onclick = () => { edit.history.push([null, null]); update() }
 // Each action names a control, a pin slot (null for an independent check) and an optional sample cue.
 // Demo time comes from the bell even if the previous seek is still in flight.
 const actions = [['a', 0], ['b', 1], ['check', null], ['first', 0, 0], ['last', 1, 2], ['middle', null, 1]]
-for (const [id, slot, cue] of actions) $(id).onclick = () => {
-  pauseAt(bells[cue], cue == null ? undefined : false)
+// Shift applies only to the manual Mark sound button. It never deletes a pin or a numbered demo cue.
+for (const [id, slot, cue] of actions) $(id).onclick = e => {
+  const erase = id === 'check' && e.shiftKey; pauseAt(bells[cue], cue == null ? undefined : false)
   const i = cue ?? selected, ms = bells[cue] ?? now(), prior = pins()[slot], isCheck = slot === null
-  // Neither a check nor an unchanged pin needs an undo step. Only a check records a new sound.
-  if (isCheck || (prior?.[0] === i && prior[1] === ms)) return select(i, isCheck ? ms : null)
+  // Neither a check nor an unchanged pin needs an undo step. Only pin edits enter the history.
+  if (isCheck || (prior?.[0] === i && prior[1] === ms)) return select(i, erase ? [] : isCheck ? [[i, ms]] : null)
   edit.history.push(pins().with(slot, [i, ms])); update(i)
 }
 
@@ -300,11 +301,9 @@ for (const [id, slot, cue] of actions) $(id).onclick = () => {
 // A late file read must never overwrite a newer choice.
 $('file').onchange = $('media').onchange = async ({ target }, file = target.files[0]) => {
   // Clearing the input lets the same file be chosen again after a failed import.
-  target.value = ''; if (!file) return
-  last = file
+  if (file) { last = file; target.value = '' } else return
   if (target === $('media')) return load(edit.builtIn ? null : source, file)
-  try {
-    if (file.size > 4 * 1024 * 1024) throw Error('Choose an SRT up to 4 MiB.')
+  try { if (file.size > 4 * 1024 * 1024) throw Error('Choose an SRT up to 4 MiB.')
     // Keep the initial byte order mark as text so the serializer writes it back.
     const bytes = await file.arrayBuffer(), utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
     if (last === file) load(readSrt(utf8.decode(bytes), file.name))

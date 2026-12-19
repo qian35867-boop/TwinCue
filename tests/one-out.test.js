@@ -34,7 +34,7 @@ test('any of the four marks can be removed, including either pin', () => {
   }
   const report = reportFor(cues, observed, 0, 3)
   assert.deepEqual(report.errors, [-462, 429])
-  assert.equal(report.lowerBound, 231)
+  assert.equal(report.lowerBound, 404)
   assert.equal(report.oneOut, 215)
   assert.deepEqual(report.copy, { delta: 16, max: 446, worsened: 3 })
 })
@@ -71,15 +71,15 @@ test('the second four-bell example keeps a 14 ms lower bound when any one mark i
   const example = readSrt(readFileSync(join(__dirname, '../docs/four-bells.srt'), 'utf8'))
   const marks = [2000, 14000, 14420, 14840].map((t, i) => [i, t])
   const report = reportFor(example.cues, marks, 1, 3)
-  assert.equal(report.lowerBound, 100)
+  assert.equal(report.lowerBound, 105)
   assert.equal(report.oneOut, 14)
 })
 
-test('the one-out result may be weaker than the best possible claim for more than four marks', () => {
+test('the one-out result stays exact beyond four marks, even when no single pin pair can prove it', () => {
   const starts = [0, 1, 2, 3, 4].map(i => ({ start: 10000 + i * 1000, end: 10300 + i * 1000 }))
   const times = [10000, 10600, 11800, 13200, 14000].map((ms, i) => [i, ms])
   const bound = reportFor(starts, times, 0, 4).oneOut
-  assert.equal(bound, 100)
+  assert.equal(bound, 167)
   const exact = [167, 167, 233, 200, 233]
   for (const [i, minimum] of exact.entries()) {
     assert.ok(!fits(starts, except(times, i), minimum - 1))
@@ -113,8 +113,8 @@ test('independent speed intervals verify randomized deletions and nearly 100-hou
         if (fits(starts, others, floor)) attainable = true
         checked++
       }
-      // With four strictly ordered marks, the four remaining triples cover every possibility.
-      if (n === 4) assert.ok(attainable)
+      // The best omission must be achievable for every size in this test.
+      assert.ok(attainable)
     }
   }
   assert.equal(checked, 5850)
@@ -131,7 +131,7 @@ test('the UI switches back to the tap allowance after a real exclusion, then res
     ui[action].click()
   }
   const read = ui.limit.textContent
-  assert.match(read, /≥231 ms.*\n.*1 mark.*≥215 ms/)
+  assert.match(read, /≥404 ms.*\n.*1 mark.*≥215 ms/)
   ui.skip.checked = true
   ui.skip.onchange()
   assert.match(ui.limit.textContent, /≥215 ms.*\n.*±50 ms.*≥165 ms/)
@@ -157,7 +157,7 @@ test('four-mark startup separates measured times from the native track until met
   assert.equal(ui.steps.hidden, true)
   assert.equal(ui.rows.children[1].attributes['aria-pressed'], 'true')
   assert.equal(ui.limit.disabled, false)
-  assert.match(ui.limit.textContent, /≥231 ms.*\n.*≥215 ms/)
+  assert.match(ui.limit.textContent, /≥404 ms.*\n.*≥215 ms/)
   assert.match(ui.reading.textContent, /Worst #2 · 462 ms early/)
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 7.538, 8.849, 14])
   ui.original.checked = true
@@ -207,7 +207,7 @@ test('reset and undo preserve an excluded observation and restore the other one'
   assert.match(after, /≥215 ms.*\n.*≥165 ms/)
   ui.skip.checked = false
   ui.skip.onchange()
-  assert.match(ui.limit.textContent, /≥231 ms.*\n.*≥215 ms/)
+  assert.match(ui.limit.textContent, /≥404 ms.*\n.*≥215 ms/)
 })
 
 test('importing even the identical SRT starts clean and detaches the exercise video', async () => {

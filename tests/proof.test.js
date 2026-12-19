@@ -1,5 +1,5 @@
 // Run just this demonstration with node --test tests/proof.test.js.
-// Compare the app with a separate calculation that never calls its three-point formula.
+// Compare the app with a separate calculation that never calls its convex hull solver.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
@@ -80,6 +80,11 @@ test('both files, every omission, one independent clock for each attainable resu
     const adjusted = calibrate(cues, pins).cues
     const result = analyzeTiming(cues, adjusted, pins, checks)
     assert.deepEqual(result.errors, example.errors)
+    const full = smallestMiss(cues, marks)
+    assert.equal(result.lowerBound, full)
+    assert.equal(full, example.last === 14000 ? 500 : 404)
+    assert.ok(!fits(cues, marks, full - 1))
+    verifyClock(cues, marks, full)
     assert.equal(result.oneOut, Math.min(...minima))
     const expected = example.last === 14000 ? { mark: marks[2], floor: 404 } : undefined
     assert.deepEqual(result.recheck, expected)

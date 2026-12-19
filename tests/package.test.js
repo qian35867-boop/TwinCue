@@ -104,7 +104,7 @@ test('keyboard reading order matches the four labeled demo steps and exposes a n
   const order = ['first', 'last', 'middle', 'cut'].map(id => html.indexOf('id="' + id + '"'))
   assert.ok(order.every((pos, i) => pos > 0 && (!i || pos > order[i - 1])))
   assert.doesNotMatch(html, /tabindex/i)
-  assert.match(html, /<details id="manual"><summary>Manual timing<\/summary>/)
+  assert.match(html, /<details id="manual">\s*<summary>Manual timing<\/summary>/)
   const details = html.split('<details id="manual">')[1].split('</details>')[0]
   for (const id of ['a', 'b', 'next', 'check']) assert(details.includes('id="' + id + '"'))
   for (const id of ['undo', 'reset', 'reading', 'save', 'balance']) assert(!details.includes('id="' + id + '"'))

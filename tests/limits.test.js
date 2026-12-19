@@ -139,7 +139,7 @@ test('extrapolating across nine pin spans never turns an outside miss of 400 ms 
   assert.equal(ui.limit.textContent, '')
 })
 
-test('the outer baseline reveals a distant miss even after an interior check is repaired', async () => {
+test('an interior check raises the exact minimum from 200 to 209 ms until repaired', async () => {
   const ui = await open([2000, 2500, 3000, 12000, 14000])
   mark(ui, 0, 'a', 2000)
   mark(ui, 2, 'b', 3000)
@@ -147,7 +147,7 @@ test('the outer baseline reveals a distant miss even after an interior check is 
   mark(ui, 3, 'check', 11600)
   mark(ui, 4, 'check', 14000)
   assert.match(ui.reading.textContent, /Worst #4 · 400 ms late/)
-  assert.match(ui.limit.textContent, /Compare #4.*≥200 ms/)
+  assert.match(ui.limit.textContent, /Compare #4.*≥209 ms/)
   mark(ui, 1, 'check', 2500)
   assert.match(ui.limit.textContent, /Compare #4.*≥200 ms/)
   mark(ui, 3, 'check', 12000)
@@ -279,7 +279,7 @@ test('an integer shift after rounding and a fractional shift before rounding can
   assert.deepEqual([10, 22.5, 35].map(t => Math.round(t - 1.25)), [9, 21, 34])
 })
 
-test('an inconclusive zero bound does not mask a useful adjustment or imply a proof', async () => {
+test('a zero optimum at a different speed does not mask a useful shift of the pinned export', async () => {
   const ui = await open([1000, 1100, 11000])
   mark(ui, 0, 'a', 1000)
   mark(ui, 1, 'b', 1100)

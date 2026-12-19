@@ -541,3 +541,77 @@ test('numbered demo buttons supply known sound times while manual pins are locke
   assert.equal(ui.proof.textContent, '8s')
   assert.equal(ui.save.disabled, false)
 })
+
+// Shift activates a separate command on the manual button. A disabled button must still ignore it.
+function clearCheck(ui) {
+  assert.equal(ui.check.disabled, false)
+  ui.check.onclick({ currentTarget: ui.check, shiftKey: true })
+}
+
+test('clearing a personal sound removes its evidence and releases the last unload warning', async () => {
+  for (const excluded of [false, true]) {
+    const ui = studio()
+    await ui.choose(ui.file, srt())
+    await ui.choose(ui.media, clip)
+    ui.ready()
+    ui.player.currentTime = 3.4
+    ui.check.click()
+    if (excluded) {
+      ui.skip.checked = true
+      ui.skip.onchange()
+    }
+    assert.ok(ui.wouldWarn())
+    clearCheck(ui)
+    assert.equal(ui.wouldWarn(), false)
+    assert.equal(ui.skip.disabled, true)
+    assert.equal(ui.skip.checked, false)
+    assert.doesNotMatch(ui.rows.children[0].lastChild.textContent, /Excluded|early|late/)
+    assert.equal(ui.reading.textContent, 'Check an unpinned cue by ear.')
+    assert.equal(ui.undo.disabled, true)
+    assert.equal(ui.player.currentTime, 3.4)
+    clearCheck(ui)
+    assert.equal(ui.wouldWarn(), false)
+    ui.check.click()
+    assert.equal(ui.wouldWarn(), true)
+  }
+})
+
+test('forgetting a check keeps both pins and their exact download but retires a stale copy', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  withCut(ui, true)
+  assert.equal(ui.balance.hidden, false)
+  const regular = await savedBytes(ui)
+  clearCheck(ui)
+  assert.equal(ui.balance.hidden, true)
+  assert.equal(ui.balance.disabled, true)
+  assert.equal(ui.listen.hidden, true)
+  assert.equal(ui.limit.hidden, true)
+  assert.deepEqual(await savedBytes(ui), regular)
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+  assert.equal(ui.skip.disabled, true)
+  ui.middle.onclick({ shiftKey: true })
+  assert.match(ui.reading.textContent, /Cue #2 check/)
+})
+
+test('a shared start allows replacement by sound, but only the owner row can delete the check', async () => {
+  const ui = studio()
+  const text = ['One', 'Two'].map(line => '00:00:01,000 --> 00:00:02,000\n' + line).join('\n\n')
+  await ui.choose(ui.file, srt(text))
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.player.currentTime = 1.2
+  ui.check.click()
+  ui.rows.children[1].click()
+  clearCheck(ui)
+  assert.match(ui.reading.textContent, /Cue #1 check/)
+  assert.ok(ui.wouldWarn())
+  ui.check.click()
+  assert.match(ui.reading.textContent, /Cue #2 check/)
+  clearCheck(ui)
+  assert.equal(ui.wouldWarn(), false)
+})

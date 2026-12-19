@@ -92,14 +92,15 @@ for (const example of examples) {
     if (ui.listen.hidden) {
       const floor = ui.limit.textContent.match(/If any 1 mark is left out, one speed misses ≥(\d+) ms/)
       assert.ok(floor)
-      assert.ok(Number(floor[1]) <= best)
+      assert.equal(Number(floor[1]), best)
       claim = 'At least ' + floor[1] + ' ms'
     } else {
       const replay = ui.listen.textContent.match(/^Recheck #(\d+).*≥(\d+) ms/)
       assert.ok(replay)
       const suggested = Number(replay[1]) - 1
       assert.ok(suggested >= 0 && suggested < costs.length)
-      assert.match(ui.listen.textContent, /Omit it ≤1 ms/)
+      assert.ok(ui.listen.textContent.includes('Without it ' + best + ' ms'))
+      assert.equal(Number(replay[2]), costs.toSorted((a, b) => a - b)[1])
       assert.ok(Number(replay[2]) >= 2)
       assert.ok(costs[suggested] <= 1)
       assert.equal(costs[suggested], best)

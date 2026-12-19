@@ -27,9 +27,8 @@
 
 <main><div class="bar"><h2>Captions</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
   <output id="reading"></output><div id="rows" role="group" aria-label="Cue list"></div><div><div class="bar tools">
-    <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
-
-    <details id="manual"><summary>Manual timing</summary><div class="bar"><button id="check" disabled>Mark</button>
+    <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div><details id="manual">
+    <summary>Manual timing</summary><div class="bar"><button id="check" disabled title="Shift+click to delete"></button>
       <label><input type="checkbox" id="skip" disabled>Exclude check</label><button id="next" disabled></button></div>
       <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div></details></div>
 

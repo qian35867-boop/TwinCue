@@ -6,9 +6,9 @@ Start with [the four saved sounds](experiments.md#which-mark-should-i-recheck). 
 
 ## 1. Record the sound once
 
-Every command names its button, pin slot and optional demo cue. A demo uses its known time even if the previous seek has not finished. A second click at an unchanged time leaves undo history alone. A check changes the evidence without moving a pin.
+Every command names its button, pin slot and optional demo cue. A demo uses its known time even if the previous seek has not finished. A second click at an unchanged time leaves undo history alone. A check changes the evidence without moving a pin. Shift on the manual button passes an empty list to remove a check.
 
-[studio.js · lines 290–297](../studio.js#L290-L297)
+[studio.js · lines 290–298](../studio.js#L290-L298)
 
 ~~~js
 const actions = [
@@ -20,14 +20,15 @@ const actions = [
   ['middle', null, 1]
 ]
 for (const [id, slot, cue] of actions)
-  $(id).onclick = () => {
+  $(id).onclick = e => {
+    const erase = id === 'check' && e.shiftKey
     pauseAt(bells[cue], cue == null ? undefined : false)
     const i = cue ?? selected,
       ms = bells[cue] ?? now(),
       prior = pins()[slot],
       isCheck = slot === null
     if (isCheck || (prior?.[0] === i && prior[1] === ms))
-      return select(i, isCheck ? ms : null)
+      return select(i, erase ? [] : isCheck ? [[i, ms]] : null)
     edit.history.push(pins().with(slot, [i, ms]))
     update(i)
   }
@@ -35,16 +36,17 @@ for (const [id, slot, cue] of actions)
 
 ## 2. Decide which checks count
 
-The index identifies the caption. Its original start identifies the sound being checked. A new mark at the same start replaces the old one, while only the exact recorded row can exclude it. Both checkboxes look up that same observation.
+The index identifies the caption. Its original start identifies the sound being checked. A new mark at the same start replaces the old one, while only the exact recorded row can exclude or remove it. Both checkboxes look up that same observation.
 
-[studio.js · lines 93–101](../studio.js#L93-L101)
+[studio.js · lines 94–102](../studio.js#L94-L102)
 
 ~~~js
-if (heard != null)
-  edit.marks = [
-    [index, heard],
-    ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))
-  ]
+if (add)
+  edit.marks = add.concat(
+    edit.marks.filter(([i]) =>
+      add.length ? startOf(i) !== startOf(index) : i !== index
+    )
+  )
 
 const base = index - (index % pageSize),
   list = source?.cues.slice(base, base + pageSize) || [],
@@ -68,89 +70,87 @@ for (const [box, m] of [
   })
 ~~~
 
-## 3. Put a floor under the error
+## 3. Find the best possible error
 
-Order three marks by subtitle time. Measure how far the middle observation sits from the straight line through its neighbors. The integer arithmetic keeps the fraction exact. A backward jump also costs at least half its size. [Derive the bound](experiments.md#why-200-ms-is-unavoidable).
+Plot each subtitle start against its heard time. The two chains of the convex hull enclose every mark. At a given start the most distant possible straight line through two other observations lies on one of the chains. Check each edge and each point under it or above it. Separately measure the largest backward jump, since playback must move forward. Each pass uses integer arithmetic. [See the derivation](experiments.md#the-best-error-over-all-marked-starts).
 
-[sync.js · lines 125–129](../sync.js#L125-L129)
+[sync.js · lines 119–151](../sync.js#L119-L151)
 
 ~~~js
-function minimumMiss(cues, ...marks) {
-  const [[a, x], [b, y], [c, z]] = points(cues, marks),
-    reversal = Math.max(x - y, y - z, x - z)
-  const span = BigInt(c - a),
-    gap = BigInt(b - a) * BigInt(z - x) - span * BigInt(y - x)
-  return Math.max(
-    Math.ceil(reversal / 2),
-    Number(((gap < 0n ? -gap : gap) + span) / (2n * span))
-  )
+function bestClock(src, marks) {
+  const list = marks.toSorted(([i], [j]) => src[i].start - src[j].start)
+  const x = list.map(([i]) => BigInt(src[i].start)),
+    y = list.map(([, t]) => BigInt(t))
+  const turn = (a, b, c) =>
+    (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a])
+  let via = [],
+    cost = 0,
+    peak = list[0]
+
+  for (const m of list)
+    if (m[1] >= peak[1]) peak = m
+    else if (peak[1] - m[1] > 2 * cost) {
+      cost = Math.ceil((peak[1] - m[1]) / 2)
+      via = [peak, m]
+    }
+
+  for (const side of [1n, -1n]) {
+    const hull = []
+    for (let i = 0; i < list.length; hull.push(i++))
+      while (
+        hull.length > 1 &&
+        side * turn(hull[hull.length - 2], hull[hull.length - 1], i) <= 0n
+      )
+        hull.pop()
+
+    for (let j = 1; j < hull.length; j++)
+      for (let b = hull[j - 1] + 1; b < hull[j]; b++) {
+        const a = hull[j - 1],
+          c = hull[j],
+          dx = x[c] - x[a],
+          error = Number((dx - side * turn(a, b, c)) / (2n * dx))
+        if (error > cost) {
+          cost = error
+          via = [list[b], list[c], list[a]]
+        }
+      }
+  }
+  return { cost, via }
 }
 ~~~
 
-## 4. Find evidence beyond the pins
+## 4. Choose an audible comparison
 
-A long extrapolation can magnify a small change of speed. Test both the pin pair and the outermost marked starts. For each backward jump, try the pair with both pins. Sorting by cost gives a winning triple. Compare chooses a member of that triple with nonzero error. It skips both pins and any check that already matches.
+A pair or triple called via proves the best possible error. Any clock through the two pins already hits both of them. At least one other member of a positive proof therefore misses. Compare chooses such an observation and skips any on-time member. The largest miss in the current export can be elsewhere.
 
-[sync.js · lines 160–173](../sync.js#L160-L173)
+[sync.js · lines 183–184](../sync.js#L183-L184)
 
 ~~~js
 const all = fit && a && b ? [...checks, a, b] : [],
-  list = all.toSorted(([i], [j]) => src[i].start - src[j].start)
-const test = (p, q, xs) =>
-  xs.map(m => ({
-    via: [m, p, q],
-    cost: m === p || m === q ? 0 : minimumMiss(src, p, q, m)
-  }))
-let top = list[0],
-  cases =
-    a && b
-      ? test(a, b, all).concat(test(list[0], list[all.length - 1], all))
-      : []
-
-for (const m of list)
-  if (m[1] >= top[1]) top = m
-  else if (a && b) cases.push(...test(m, top, [a, b]))
-const { cost: best = null, via: triple = [] } =
-  cases.sort((x, y) => y.cost - x.cost)[0] || {}
-const witness = best
-    ? triple.find(([i, t]) => track[i].start !== t) || null
-    : null,
-  [u, v, w] = triple
+  { cost, via } = bestClock(src, all)
+const witness = via.find(([i, t]) => track[i].start !== t) || null,
+  worstAt = misses.indexOf(Math.max(-low, high))
 ~~~
 
 ## 5. Decide what to replay
 
-Omitting anything outside the winning triple leaves its bound intact. For the other three choices, test the two surviving members and the outermost marks. Check for reversals as well. A replay needs a strict separation. The chosen omission can reach 1 ms or better, and every other choice costs at least 2 ms. [See why this works](experiments.md#why-the-suggestion-is-conditional).
+Omitting a mark outside the proof leaves the same optimum. Rerun the solver for each of the two or three marks inside it. These are enough to recover the best and second-best omission costs. Suggest a replay only if one omission gets within 1 ms and every alternative costs at least 2 ms. [See why this works](experiments.md#why-the-suggestion-is-conditional).
 
-[sync.js · lines 177–200](../sync.js#L177-L200)
+[sync.js · lines 192–195](../sync.js#L192-L195)
 
 ~~~js
-if (best && checks.length > 1) {
-  const omit = (mark, p, q) =>
-    list
-      .filter(m => m !== mark)
-      .reduce(
-        ({ peak, cost }, m, _, kept) => ({
-          mark,
-          peak: Math.max(peak, m[1]),
-          cost: Math.max(
-            cost,
-            Math.ceil((peak - m[1]) / 2),
-            minimumMiss(src, p, q, m),
-            minimumMiss(src, kept[0], kept[kept.length - 1], m)
-          )
-        }),
-        { mark, peak: -Infinity, cost: 0 }
-      )
-
-  const [pick, next] = [omit(u, v, w), omit(v, u, w), omit(w, u, v)].sort(
-    (x, y) => x.cost - y.cost
-  )
-  report.oneOut = Math.min(best, pick.cost)
-
-  if (!pick.cost && best > 1 && next.cost > 1)
-    report.recheck = { mark: pick.mark, floor: Math.min(best, next.cost) }
-}
+const omit = mark => ({
+  mark,
+  cost: bestClock(
+    src,
+    all.filter(m => m !== mark)
+  ).cost
+})
+const [pick, next] =
+  checks.length > 1 ? via.map(omit).sort((x, y) => x.cost - y.cost) : []
+if (pick) report.oneOut = pick.cost
+if (pick && pick.cost <= 1 && next.cost > 1)
+  report.recheck = { mark: pick.mark, floor: next.cost }
 ~~~
 
 In this example, ignoring cue 4 permits an exact fit to the other three starts. Each alternative leaves at least 30 ms. The button only takes you to the sound. It never drops evidence or rewrites a subtitle.
