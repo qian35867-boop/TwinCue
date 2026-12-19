@@ -10,22 +10,21 @@ button, header label { justify-content: center; font: 600 13px "Segoe UI",sans-s
 [type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
 button:enabled:hover, header label:is(:hover,:focus-within) { outline: 2px solid #8371fa; outline-offset: 1px }
 button:disabled { cursor: default; opacity: .61 }
-summary, #demo, .bar button { background: none; border: 0; color: #5441c7; padding: 10px 2px; cursor: pointer }
+summary, #demo, .bar button, #limit { background: none; border: 0; color: #5441c7; padding: 10px 2px; cursor: pointer }
 button { position: relative; touch-action: manipulation; user-select: none; align-self: stretch }
 :is(#pins, #steps) button:enabled:active::after { content: ""; position: absolute; inset: -6px }
 
 section, main { background: #fff; border-radius: 18px; border: 1px solid #dedfeb; flex: 1.5 1 395px; overflow: hidden }
 video { background: #191a34; display: block; width: 100%; aspect-ratio: 16/9; max-height: max(112px,100svh - 214px) }
 video::cue { font: 600 clamp(16px,1.4vw,24px) system-ui; background: #10112be6 }
-#timeline { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 8px 12px; background: #191a34 }
-#timeline div { font: 600 13px/24px system-ui; color: #67e3cf }
+#timeline { display: grid; grid: 48px / 66px 1fr; padding: 8px; color: #67e3cf; background: #191a34; line-height: 24px }
 #timeline div::first-line { color: #ffb189 }
 canvas, #scrub { grid-area: 1/2; width: 100%; min-width: 0; height: 48px; appearance: none; background: none }
 #scrub::-webkit-slider-thumb { appearance: none; background: white; width: 4px; height: 48px; border-radius: 4px }
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
 
 nav, section footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw,18px); flex-wrap: wrap }
-#clock { min-width: 12ch; font: bold 15px Consolas,monospace }
+small, #clock { min-width: 12ch; font: 14px Consolas,monospace; color: #495173 }
 #count, #go, #demo, #undo, #next, footer label, aside label { margin-left: auto; white-space: nowrap; gap: 5px }
 footer, i, #count, header span { color: #60627c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #e9eaf3 }
@@ -34,12 +33,10 @@ aside { padding: 13px min(2vw,18px); background: #f0efff; color: #373168; font-w
 aside button, #pins button { flex: 1; margin-bottom: 8px; color: #5140ce; padding: 12px 1px; border-color: #c4befa }
 
 main { display: flex; flex-direction: column; padding: min(2vw,18px); flex: 1 1 295px; align-self: stretch; gap: 4px }
-#rows { display: grid; align-content: start; gap: 10px; contain: size; overflow: auto; flex: 1 0 222px; padding: 4px }
-#rows button { padding: 12px; text-align: left; display: block; overflow-wrap: anywhere; white-space: pre-line }
+#rows { display: grid; align-content: start; contain: size; overflow: auto; flex: 1 0 222px; padding: 4px }
+#rows button { text-align: left; display: grid; grid: auto / 100%; overflow-wrap: anywhere; white-space: pre-line }
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
-small { display: block; color: #60627c; margin: 6px 0 0 clamp(0px,50% - 116px,30px); font: 13px Consolas,monospace }
 
-output { padding: 12px; background: #eaf4ff; border-radius: 9px; color: #235; white-space: pre-line; font-weight: 600 }
-main p { color: #424566; margin: 8px 0; min-height: 20px; text-align: center; white-space: pre-line }
+#reading { padding: 9px; background: #eaf4ff; border-radius: 9px; color: #235; white-space: pre-line; font-weight: 600 }
 #status.error, label:has(:checked), .cut label { color: #783506; background: #ffe5a7; outline: 4px solid #ffe5a7 }
 #save, .A #first, .B #last, .check #middle { color: white; background: #5543da; border: 0; padding: 13px 2px }

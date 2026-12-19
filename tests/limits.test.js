@@ -398,10 +398,10 @@ test('analysis distinguishes raw, shifted and invalid tracks without changing it
   for (const pins of [[], [null, null], [endpoints[0], null], [null, endpoints[1]]]) {
     const adjusted = calibrate(starts, pins).cues
     const report = analyzeTiming(starts, adjusted, pins, samples)
-    assert.deepEqual(report, { errors: [101], worstAt: 0, lowerBound: null, copy: null })
+    assert.deepEqual(report, { errors: [101], worstAt: 0, lowerBound: null, witness: null, copy: null })
   }
   const invalid = analyzeTiming(starts, null, endpoints, samples)
-  assert.deepEqual(invalid, { errors: [101], worstAt: 0, lowerBound: null, copy: null })
+  assert.deepEqual(invalid, { errors: [101], worstAt: 0, lowerBound: null, witness: null, copy: null })
   const shifted = calibrate(starts, [[0, 800]]).cues
   assert.deepEqual(analyzeTiming(starts, shifted, [[0, 800]], samples).errors, [-99])
   assert.deepEqual([starts, endpoints, samples], before)
@@ -419,7 +419,7 @@ test('equal magnitudes keep the newest sample and preserve the direction of both
 test('an odd span chooses the smaller move, counts both pins and matches the bound', () => {
   const report = analyzeTiming(starts, starts, endpoints, [[1, 1899]])
   assert.deepEqual(report, {
-    errors: [101], worstAt: 0, lowerBound: 51, copy: { delta: -50, max: 51, worsened: 2 }
+    errors: [101], worstAt: 0, lowerBound: 51, witness: [1, 1899], copy: { delta: -50, max: 51, worsened: 2 }
   })
   const early = analyzeTiming(starts, starts, endpoints, [[2, 3101]])
   assert.deepEqual(early.copy, { delta: 50, max: 51, worsened: 2 })
@@ -427,7 +427,7 @@ test('an odd span chooses the smaller move, counts both pins and matches the bou
 
 test('the empty set, exact checks and ties with the original file never propose a zero shift', () => {
   const empty = analyzeTiming(starts, starts, endpoints, [])
-  assert.deepEqual(empty, { errors: [], worstAt: -1, lowerBound: 0, copy: null })
+  assert.deepEqual(empty, { errors: [], worstAt: -1, lowerBound: 0, witness: null, copy: null })
   for (const sample of [[[1, 2000]], [[2, 2999]], [[1, 2002], [2, 2997]]]) {
     assert.equal(analyzeTiming(starts, starts, endpoints, sample).copy, null)
   }

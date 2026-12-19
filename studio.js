@@ -45,7 +45,7 @@ const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.o
 // Cue list and report
 // Select the corresponding page, without changing playback or history.
 // Only Mark sound and the demo check supply an observation, newest first, one per start.
-function select(index, heard) {
+function select(index, heard, reveal = false) {
   selected = index
   showTime()
 
@@ -66,12 +66,17 @@ function select(index, heard) {
     set(button, { ariaPressed: String(i === index), onclick: () => select(i) })
     button.replaceChildren(pad(i + 1) + '\u2003' + cue.text, guiding ? ` · Bell at ${bells[i] / 1000}s` : '', time)
   }
+  if (reveal) rows.children[index % pageSize].scrollIntoView({ block: 'nearest' })
 }
 
 // The primary export always keeps the pins. An optional copy can trade pin accuracy for a smaller peak.
 function renderTiming(samples, latest = edit.marks[0]) {
-  const { errors, worstAt, lowerBound, copy } = analyzeTiming(source?.cues, result?.cues, pins(), samples)
-  $('limit').textContent = lowerBound ? `\nOne speed + offset · worst error ≥${lowerBound} ms here` : ''
+  const { errors, worstAt, lowerBound, witness, copy } = analyzeTiming(source?.cues, result?.cues, pins(), samples)
+  // Reviewing a sound is navigation. Never pass its timestamp to select as a new measurement.
+  const label = witness ? `Review #${witness[0] + 1} · Any single speed misses a mark by ≥${lowerBound} ms` : ''
+  set($('limit'), { hidden: !witness, disabled: !witness || scrub.disabled, textContent: label })
+  $('limit').onclick = () => { pauseAt(witness[1]); select(witness[0], null, true) }
+
   const textContent = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +
     `${copy.max === lowerBound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
   set($('balance'), { hidden: !copy, disabled: !copy, value: copy?.delta ?? '', textContent })
@@ -192,8 +197,7 @@ $('near').onclick = $('next').onclick = ({ currentTarget: button }) => {
   const known = near ? [now()] : [...pins().filter(Boolean), ...edit.marks].map(([i]) => startOf(i))
   const gaps = cues.map(c => known.reduce((d, t) => Math.min(d, Math.abs(c.start - t)), Infinity))
   if (!near && !gaps.some(Boolean)) return set(button, { disabled: true, textContent: 'All marked' })
-  select(gaps.indexOf(near ? Math.min(...gaps) : Math.max(...gaps)))
-  rows.children[selected % pageSize].scrollIntoView({ block: 'nearest' })
+  select(gaps.indexOf(near ? Math.min(...gaps) : Math.max(...gaps)), null, true)
 }
 page.onchange = () => { rows.scrollTop = 0; select(Number(page.value)) }
 raw.onchange = () => previewTrack()

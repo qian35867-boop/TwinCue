@@ -95,18 +95,22 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
 
   // Null means there is no valid pair. Zero means we could not prove a positive lower bound.
   // In the latter case, a different shift may still reduce the largest error.
-  const lowerBound = adjusted && a && b ? Math.max(0, ...samples.map(m => minimumMiss(cues, a, b, m))) : null
+  const bounds = adjusted && a && b ? samples.map(mark => minimumMiss(cues, a, b, mark)) : null
+
+  // A distant check can miss badly while proving little. Return the strongest triple's actual observation.
+  // Equal bounds choose the newest check, just like worstAt. A zero bound has no witness to review.
+  const lowerBound = bounds && Math.max(0, ...bounds), witness = lowerBound ? samples[bounds.indexOf(lowerBound)] : null
 
   // At this speed, center the extremes. For a half-millisecond tie, choose the smaller move.
   const delta = -Math.trunc((low + high) / 2), shiftedMax = Math.ceil((high - low) / 2)
 
   // A shift preserves duration. Check both ends of every cue, even ones with no mark.
   const inRange = cue => cue.start + delta >= 0 && cue.end + delta < MAX_SRT_MS
-  if (lowerBound === null || !delta || !adjusted.every(inRange)) return { errors, worstAt, lowerBound, copy: null }
+  if (!bounds || !delta || !adjusted.every(inRange)) return { errors, worstAt, lowerBound, witness, copy: null }
 
   // A nonzero shift always makes both pins worse. Count any other losses too.
   const worsened = 2 + errors.filter(error => Math.abs(error + delta) > Math.abs(error)).length
-  return { errors, worstAt, lowerBound, copy: { delta, max: shiftedMax, worsened } }
+  return { errors, worstAt, lowerBound, witness, copy: { delta, max: shiftedMax, worsened } }
 }
 
 if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, minimumMiss, analyzeTiming, stamp, serialize }
