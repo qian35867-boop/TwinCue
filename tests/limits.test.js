@@ -489,3 +489,37 @@ test('a hidden copy has neither a stale label nor a shift value', () => {
   ui.undo.click()
   empty()
 })
+
+// Simulate a runtime with a small argument limit without relying on a particular engine's stack.
+test('12,000 cues with unknown duration never expand a full track into a function call', async () => {
+  const math = Object.create(Math)
+  for (const key of ['min', 'max']) {
+    math[key] = (...values) => {
+      if (values.length > 4096) throw RangeError('too many arguments')
+      return Math[key](...values)
+    }
+  }
+  const ui = studio('', math)
+  const data = Array.from({ length: 12000 }, (_, i) => {
+    const start = i * 1000
+    return [i + 1, stamp(start) + ' --> ' + stamp(start + 800), 'Line ' + (i + 1)].join('\n')
+  })
+  await ui.choose(ui.file, srt(data.join('\n\n')))
+  await ui.choose(ui.media, clip)
+  ui.ready(Infinity)
+  assert.equal(Number(ui.scrub.max), 11999800)
+  ui.player.currentTime = 0.25
+  ui.a.click()
+  assert.equal(Number(ui.scrub.max), 12000050)
+  assert.equal(ui.save.disabled, false)
+  ui.next.click()
+  assert.equal(Number(ui.page.value), 11950)
+  assert.equal(ui.rows.children[49].attributes['aria-pressed'], 'true')
+  ui.player.currentTime = 100.75 // Equidistant from adjusted starts 100.25 and 101.25.
+  ui.near.click()
+  assert.equal(Number(ui.page.value), 100)
+  assert.equal(ui.rows.children[0].attributes['aria-pressed'], 'true')
+  ui.player.duration = 42
+  ui.player.ondurationchange()
+  assert.equal(Number(ui.scrub.max), 42000)
+})

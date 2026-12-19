@@ -153,11 +153,12 @@ function renderTiming(kept, checks = kept.filter(([i]) => !sharesPin(i)), cues =
 
 // Timeline and native subtitles
 // Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
-function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas.width) {
+function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas.width, files = [source, fit]) {
   ctx.clearRect(0, 0, width, ctx.canvas.height)
 
   // Some recordings have no duration metadata. In that case use the subtitle span.
-  scrub.max = ms > 0 && isFinite(ms) ? ms : Math.max(1, ...[source, fit].flatMap(f => f?.cues.map(c => c.end) || []))
+  // A full track and its correction can have 24,000 ends. Never pass that many arguments to Math.max.
+  scrub.max = ms > 0 && isFinite(ms) ? ms : files.flatMap(f => f?.cues || []).reduce((t, c) => Math.max(t, c.end), 1)
   showTime() // A range may have clamped its value to the previous maximum.
 
   const scale = width / scrub.max, bar = (fillStyle, ...r) => set(ctx, { fillStyle }).fillRect(...r)
@@ -259,7 +260,7 @@ $('near').onclick = $('next').onclick = ({ currentTarget: button }) => {
   const known = near ? [now()] : [...pins(), ...edit.marks].filter(m => m && !m.excluded).map(([i]) => startOf(i))
   const gaps = cues.map(c => known.reduce((d, t) => Math.min(d, Math.abs(c.start - t)), Infinity))
   if (!near && !gaps.some(Boolean)) return set(button, { disabled: true, textContent: 'All marked' })
-  select(gaps.indexOf(near ? Math.min(...gaps) : Math.max(...gaps)), null, true)
+  select(gaps.indexOf(gaps.reduce((a, b) => near ? Math.min(a, b) : Math.max(a, b))), null, true)
 }
 page.onchange = () => { rows.scrollTop = 0; select(Number(page.value)) }
 
