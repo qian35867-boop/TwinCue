@@ -30,7 +30,7 @@ const demos = [sample('Beacon Bay', [3000, 10000, 17000]), sample('Beacon Cut', 
  * @typedef {Mark & {excluded?: boolean}} Observation
  * @typedef {object} Edit
  * @property {Pins[]} history  The final pair is active. The empty first pair makes reset undoable.
- * @property {Observation[]} marks  One observation per distinct start, newest first.
+ * @property {Observation[]} marks  One observation per distinct start. New checks go first.
  * @property {boolean} builtIn  True only for one of the four bundled editions.
  * @property {boolean} guided  Whether the sample has numbered controls.
  * @property {number | null} target  A predicted destination in ms, including zero. Null allows a new sound.
@@ -67,9 +67,9 @@ const showTime = video.onplaying = video.ontimeupdate = video.onemptied = video.
   if (!video.paused || (e?.type === 'seeked' && Math.abs(now() - edit.target) > 50)) edit.target = null
   // A range can clamp its thumb. Display the actual time.
   $('clock').textContent = clock(scrub.value = now())
-  const pinned = source && slots(selected).length > 0, label = pinned ? 'Pinned' : 'Mark sound'
+  const pinned = source && slots(selected).length > 0, cue = `${pinned ? 'Pinned' : 'Mark sound'} #${selected + 1}`
   $('check').disabled = !source || !ready || pinned || edit.target != null
-  $('check').textContent = edit.target != null ? 'Play or nudge first' : `${label} #${selected + 1}`
+  $('check').textContent = !source ? 'Open SRT' : edit.target != null ? 'Play or nudge first' : cue
 }
 
 // Cue list and report
@@ -249,9 +249,10 @@ function load(srt, file, guided = demos.includes(srt), four = trials.includes(sr
     video.load()
   }
 
-  // The four-mark exercise opens with two independent sounds and one undoable calibration.
-  edit = { builtIn, guided, target: null, history: [[null, null]], marks: builtIn ? [[1, bells[1]]] : [] }
-  if (four) { edit.history.push([[0, 2000], [3, 14000]]); edit.marks.push([2, 8420]) }
+  // Preset checks have no entry history. Show cue 2 first because the player opens on its sound.
+  // Every later measurement goes to the front, including a replacement at a preset start.
+  edit = { builtIn, guided, target: null, history: [[null, null]], marks: guided ? [[1, bells[1]]] : [] }
+  if (four) { edit.marks = [[1, 8000], [2, 8420]]; edit.history.push([[0, 2000], [3, 14000]]) }
   // Create one option per page and install them with one DOM update.
   const n = srt?.cues.length || 0, range = i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)
   page.replaceChildren(...Array.from({ length: Math.ceil(n / pageSize) }, (_, i) => range(i * pageSize)))
@@ -319,7 +320,7 @@ $('save').onclick = $('balance').onclick = ({ currentTarget: { value } }) => {
 // Demo commands
 // Each switch replaces just the SRT. The marks, pins, undo history and player stay put.
 for (const [box, pair] of [[$('cut'), demos], [$('variant'), trials]])
-  box.onchange = () => { source = pair[Number(box.checked)]; update() }
+  set(box, { checked: false, onchange() { source = pair[Number(box.checked)]; update() } })
 $('demo').onclick = () => { pendingSrt = null; $('cut').checked = $('variant').checked = false; load(demos[0]) }
 
 // Only ?pin and ?four select an alternate example. User files and times never enter a URL.

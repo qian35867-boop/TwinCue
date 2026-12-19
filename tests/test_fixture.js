@@ -12,7 +12,7 @@ const clip = new File(['dummy'], 'clip.webm')
 const srt = (text = captions) => new File([text], 'trial.SRT')
 const spans = cues => cues.map(c => [c.start, c.end])
 
-function studio(search = '', math = Math) {
+function studio(search = '', math = Math, restored = []) {
   const nodes = {}, blobs = new Map(), downloads = [], cleanup = []
   let serial = 0
   const url = {
@@ -93,6 +93,7 @@ function studio(search = '', math = Math) {
   const sandbox = {
     document, history, Math: math, location: { search }, VTTCue: Cue, Option, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
   }
+  for (const id of restored) nodes[id].checked = true
   runInNewContext(source('sync.js') + '\n' + source('studio.js'), sandbox)
 
   function wouldWarn() {

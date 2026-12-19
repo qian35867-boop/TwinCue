@@ -70,7 +70,7 @@ From the project folder, run `node --test tests/proof.test.js` with Node.js 24. 
 | --- | --- | --- |
 | Press **Recheck #4 (Pin B)** in the [pin example](https://qian35867-boop.github.io/TwinCue/?pin) | The player selects cue 4 and pauses at 14 s. Both downloads remain byte-for-byte identical. | [Pin example](tests/proof.test.js#L173) |
 | Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L143) |
-| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L321) · [analyzeTiming](sync.js#L149) |
+| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L322) · [analyzeTiming](sync.js#L149) |
 | Use **Export SRT** before and after excluding that check | Within each edition, the two files are identical, all four captions included. **Export copy** can change. | [Export check](tests/proof.test.js#L98) |
 | Allow any one observation to be wrong, then refit | The independent test finds **215 ms** and **0 ms** as the two best possible worst errors. | [All omissions](tests/proof.test.js#L61) · [Interval test](tests/test_speed_window.js#L18) |
 
@@ -181,7 +181,23 @@ cd TwinCue
 node --test
 ```
 
-The tests use built-in modules. The controller tests use an in-memory page, player and download sink. [Check both editions and their exports](tests/editions.test.js). For a browser check, try **Switch SRT**, reload, and confirm that the selected edition matches the displayed file.
+The default suite uses only Node built-ins. Its controller tests supply an in-memory page, player and download sink. [Check both editions and their exports](tests/editions.test.js).
+
+<details>
+<summary>Run the same workflow in Chromium and Firefox, offline</summary>
+
+[This optional browser test](tests/test_browser.cjs) opens the local HTML file with networking disabled. It checks rapid pinning and undo, actual playback and active native captions, Compare, a paused seek, a page reload and a failed import. It reads both downloads from disk and checks every byte, including the BOM and mixed line endings.
+
+In a disposable copy, install Playwright for this test only. The app and the default suite never load it. Installation needs a connection. The two test runs work offline.
+
+```sh
+npm install --no-save --no-package-lock playwright@1.62.1
+npx playwright install chromium firefox
+node tests/test_browser.cjs chromium
+node tests/test_browser.cjs firefox
+```
+
+</details>
 
 | Area | Tests |
 | --- | --- |
@@ -218,12 +234,12 @@ Each omission keeps its mark and its bound together. A unique zero suggests a re
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L285) → [update](studio.js#L208) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Pin A or B | [Pin buttons](studio.js#L286) → [update](studio.js#L208) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
 | Listen for a different sound | [select](studio.js#L88) → [renderTiming](studio.js#L133) → [analyzeTiming](sync.js#L149) | Selecting a row by itself cannot create a measurement. |
 | Review a sound | [Bound calculation](sync.js#L125) → [Review action](studio.js#L143) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
 | Recheck a suggested mark | [Omission costs](sync.js#L183) → [Recheck action](studio.js#L150) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
-| Compare the two searches | [Nearest and gap](studio.js#L270) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L311) → [serialize](sync.js#L66) | Only the clock fields change. The input, preview and undo stack survive. |
+| Compare the two searches | [Nearest and gap](studio.js#L271) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L312) → [serialize](sync.js#L66) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -273,7 +289,7 @@ Expect `[ 399, 215, 231, 404 ] 215`. With more checks the editor also looks for 
 
    The earlier pin maps subtitle time `s0` to video time `t0`. In the matching edition, 14 seconds of subtitles span 12 seconds of video. The middle line becomes `2 + (10 − 3) × 12 / 14 = 8` seconds. The other edition gives `2 + (11 − 3) × 12 / 15 = 8.4`. Products use `BigInt` and each endpoint rounds once. The six-digit scale shown on screen is for display only.
 
-3. `analyzeTiming` compares each independent sound against the adjusted cue start. Positive errors mean late captions. `worstAt` indexes the checks in newest-first order. For the same absolute error, the newest check wins.
+3. `analyzeTiming` compares each independent sound against the adjusted cue start. Positive errors mean late captions. `worstAt` indexes the checks in newest-first order. For the same absolute error, the newest check wins. The two four-mark examples open at the sound for cue 2. Their preset checks have no recording order, so cue 2 has priority until you record a new check.
 4. `minimumMiss` supplies a bound for each triple. The strongest becomes `lowerBound`. For a positive result, `witness` holds the cue index and heard time of the newest check attaining it. A missing fit or missing pin gives `null`. Zero means the test found no positive lower bound. A useful copy might still exist. With a witness and at least two checks, `oneOut` tests whether a positive bound survives losing any one mark. When exactly one omission has a zero bound, `recheck` carries that mark and the guaranteed error floor for competing omissions.
 5. `copy` is either `null` or a whole-file shift, its new maximum error and the number of marks it makes worse. Before offering it, the model checks every timestamp, including cues nobody marked.
 6. `serialize` rewrites the two timestamps in a copy. Dialogue, tags, numbering, spacing, line endings and a UTF-8 byte order mark survive.

@@ -1,0 +1,140 @@
+// Optional offline browser tests. Run with an installed Playwright browser, as described in the README.
+// Only interact through the page, native media and files. This test never imports the app.
+const assert = require('node:assert/strict')
+const { readFileSync } = require('node:fs')
+const { join } = require('node:path')
+const { pathToFileURL } = require('node:url')
+const { chromium, firefox } = require('playwright')
+
+const engine = process.argv[2] || 'chromium'
+assert.ok(['chromium', 'firefox'].includes(engine), 'Choose chromium or firefox.')
+const root = join(__dirname, '..')
+const home = pathToFileURL(join(root, 'index.html')).href
+
+async function run() {
+  const browser = await (engine === 'firefox' ? firefox : chromium).launch()
+  try {
+    const page = await browser.newPage({ offline: true, acceptDownloads: true })
+    const failures = []
+    page.on('pageerror', error => failures.push(error.message))
+    page.on('request', request => {
+      if (/^https?:/.test(request.url())) failures.push(request.url())
+    })
+    page.setDefaultTimeout(10_000)
+    const timeMs = () => page.locator('#player').evaluate(video => Math.round(video.currentTime * 1000))
+    const ready = () => page.waitForFunction(() => {
+      const video = document.querySelector('video')
+      return video.readyState >= 2 && !video.seeking && !document.querySelector('#jump').disabled
+    })
+    const control = id => page.locator('#' + id)
+    const click = id => control(id).click()
+    const text = id => control(id).textContent()
+
+    // Two rapid presses on each pin still make exactly two edits, even while the player seeks.
+    await page.goto(home)
+    await ready()
+    await control('first').dblclick()
+    await control('last').dblclick()
+    await click('middle')
+    await ready()
+    assert.equal(await text('proof'), '8s')
+    assert.equal(await timeMs(), 8000)
+    await click('undo')
+    assert.equal(await text('proof'), '9s')
+    await click('undo')
+    assert.equal(await text('proof'), '10s')
+    console.log(engine, 'rapid pins and undo passed')
+
+    // Inspect the active native subtitle, then watch the media clock advance through playback.
+    await page.goto(home + '?pin')
+    await ready()
+    const video = control('player')
+    await page.waitForFunction(() => {
+      const track = document.querySelector('video').textTracks[0]
+      return Array.from(track.activeCues || []).some(cue => cue.text === '[Second note]')
+    })
+    await video.evaluate(v => v.play())
+    await page.waitForFunction(() => document.querySelector('video').currentTime > 8.1)
+    await video.evaluate(v => v.pause())
+    await click('limit')
+    await ready()
+    assert.equal(await timeMs(), 8420)
+    await click('limit')
+    await ready()
+    assert.equal(await timeMs(), 7926)
+    assert.equal(await control('check').isDisabled(), true)
+    await video.evaluate(v => { v.currentTime = 9 })
+    await ready()
+    await page.waitForFunction(() => !document.querySelector('#check').disabled)
+    await click('listen')
+    await ready()
+    assert.equal(await timeMs(), 14000)
+    await click('variant')
+    assert.equal(await text('peak'), 'On time so far')
+    await page.reload()
+    await ready()
+    assert.equal(await control('variant').isChecked(), false)
+    assert.match(await text('listen'), /#4.*30 ms/)
+    assert.match(await text('peak'), /494 ms early/)
+    console.log(engine, 'playback, native subtitles, seeking, comparison and reload passed')
+
+    // Switching only the fourth cue changes the omission test from a guaranteed miss to a replay.
+    await page.goto(home + '?four')
+    await ready()
+    assert.match(await text('reading'), /Cue #2 check at 00:00:08\.000/)
+    assert.match(await text('limit'), /left out.*≥215 ms/)
+    await click('variant')
+    assert.match(await text('listen'), /#3.*404 ms/)
+    await page.reload()
+    await ready()
+    assert.equal(await control('variant').isChecked(), false)
+    assert.match(await text('count'), /one-bad-mark/)
+    await page.setViewportSize({ width: 280, height: 700 })
+    const panel = await page.locator('main').boundingBox()
+    const gap = await control('next').boundingBox()
+    assert.ok(gap.x + gap.width <= panel.x + panel.width)
+    await page.setViewportSize({ width: 1280, height: 720 })
+    console.log(engine, 'four-mark edition, narrow layout and reset passed')
+
+    // Upload bytes with a BOM, mixed line endings and position fields. Keep the video local.
+    const raw = '\uFEFF03\r\n00:00:01,000 --> 00:00:02,000 X1:1.5\nFirst\r\n\r\n' +
+      '04\n00:00:04,000 --> 00:00:04,500 Y2:40.25 X1:3\r\nSecond\n\n' +
+      '05\n00:00:07,000 --> 00:00:08,000\nThird'
+    const upload = (name, data) => control('file').setInputFiles({
+      name, mimeType: 'application/x-subrip', buffer: Buffer.from(data)
+    })
+    await upload('edit.en.TXT', raw)
+    await page.waitForFunction(() => document.querySelector('#count').textContent.includes('edit.en.TXT'))
+    await control('media').setInputFiles(join(root, 'beacon.webm'))
+    await ready()
+    for (const [index, time, action] of [[0, 1, 'a'], [2, 7, 'b'], [1, 3.6, 'check']]) {
+      await page.locator('#rows button').nth(index).click()
+      await video.evaluate((v, t) => { v.currentTime = t }, time)
+      await ready()
+      await click(action)
+    }
+
+    // A broken import must leave BOTH downloads intact. Compare the exact bytes saved by the browser.
+    await upload('bad.srt', '2\n00:61:00,000 --> 00:62:00,000\nInvalid minutes')
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Track unchanged'))
+    async function download(id, name, expected) {
+      const [file] = await Promise.all([page.waitForEvent('download'), click(id)])
+      assert.equal(file.suggestedFilename(), name)
+      assert.deepEqual(readFileSync(await file.path()), Buffer.from(expected))
+    }
+    const balanced = raw.replace('01,000', '00,800').replace('02,000', '01,800')
+      .replace('04,000', '03,800').replace('04,500', '04,300')
+      .replace('07,000', '06,800').replace('08,000', '07,800')
+    await download('save', 'edit.en.synced.srt', raw)
+    await download('balance', 'edit.en.balanced.srt', balanced)
+    assert.deepEqual(failures, [])
+    console.log(engine, 'local import, failed replacement, two byte-exact downloads and offline use passed')
+  } finally {
+    await browser.close()
+  }
+}
+
+run().catch(error => {
+  console.error(error)
+  process.exitCode = 1
+})

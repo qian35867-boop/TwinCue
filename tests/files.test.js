@@ -13,6 +13,8 @@ test('loading the video first clears all demo captions and reports the missing S
   assert.equal(ui.steps.hidden, true)
   assert.equal(ui.track.cues.length, 0)
   assert.equal(ui.rows.children.length, 0)
+  assert.equal(ui.check.textContent, 'Open SRT')
+  assert.equal(ui.check.disabled, true)
   assert.equal(ui.a.disabled, true)
   assert.match(ui.status.textContent, /SRT/i)
   ui.player.currentTime = 2.345

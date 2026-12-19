@@ -186,3 +186,20 @@ test('a rejected upload leaves both switches and the saved SRT intact', async ()
   assert.match(ui.status.textContent, /Track unchanged/)
   assert.deepEqual(await exported(ui), before)
 })
+
+test('restored form values cannot select an edition or exclude preset evidence at startup', () => {
+  for (const search of ['', '?pin', '?four']) {
+    const ui = studio(search, Math, ['cut', 'variant', 'third', 'skip', 'original'])
+    ui.ready()
+    for (const id of ['cut', 'variant', 'third', 'skip', 'original']) {
+      assert.equal(ui[id].checked, false, search + ' ' + id)
+    }
+    assert.match(ui.reading.textContent, /Cue #2 check at 00:00:08\.000/)
+    if (!search) continue
+    assert.equal(ui.rows.children[1].attributes['aria-pressed'], 'true')
+    ui.rows.children[2].click()
+    ui.player.currentTime = 8.7
+    ui.check.click()
+    assert.match(ui.reading.textContent, /Cue #3 check at 00:00:08\.700/)
+  }
+})

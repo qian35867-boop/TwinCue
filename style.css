@@ -12,7 +12,7 @@ button, header label, select { background: #fff; border: 1px solid #d9dbea; bord
 button, header label { justify-content: center; font: 600 13px "Segoe UI",sans-serif; gap: 4px; padding: 9px 7px }
 [type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
 button:enabled:hover, header label:is(:hover,:focus-within) { outline: 2px solid #8371fa; outline-offset: 1px }
-button:disabled { cursor: default; opacity: .61 }
+button:disabled { cursor: default; opacity: .61 } #manual .bar { gap: min(1vw, 9px) }
 summary, #demo, .bar button { background: none; border: 0; color: #5441c7; padding: 10px 2px; cursor: pointer }
 button { position: relative; touch-action: manipulation; user-select: none; align-self: stretch }
 /* Only a held button gains release space. The idle gap between buttons stays inert. */
