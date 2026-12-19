@@ -576,3 +576,64 @@ test('nearest resolves a tie in the preview while gap still knows every demo sta
   assert.equal(ui.player.currentTime, 11.001)
   assert.equal(ui.downloads.length, 0)
 })
+
+// A file can be usable even without a playable clip. Exercise every control group in one session.
+test('media refreshes and pin edits unlock only the controls that have usable inputs', async () => {
+  const ui = studio()
+  const controls = ['scrub', 'back', 'ahead', 'near', 'jump', 'a', 'b', 'undo', 'reset', 'save']
+  const transport = controls.slice(0, 3)
+  const timing = controls.slice(0, 7)
+  const enabled = (...ids) => assert.deepEqual(controls.filter(id => !ui[id].disabled), ids)
+
+  enabled()
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  enabled(...transport)
+  await ui.choose(ui.file, srt())
+  enabled(...timing)
+  ui.a.click()
+  enabled(...controls)
+
+  ui.b.click() // An invalid second pin can still be undone.
+  enabled(...timing, 'undo', 'reset')
+  ui.undo.click()
+  enabled(...controls)
+  ui.player.error = new Error('decoder failed')
+  ui.player.onerror({ type: 'error' })
+  enabled('undo', 'reset', 'save')
+  ui.reset.click()
+  enabled('undo')
+  ui.undo.click()
+  enabled('undo', 'reset', 'save')
+
+  await ui.choose(ui.media, clip)
+  enabled()
+  ui.ready()
+  enabled(...timing)
+})
+
+test('the native player can disable cues between edits or just before loading another clip', async () => {
+  const ui = studio()
+  ui.ready()
+  const list = ui.track.cues
+  Object.defineProperty(ui.track, 'cues', {
+    get() { return this.mode === 'disabled' ? null : list }
+  })
+  ui.track.mode = 'disabled'
+  assert.equal(ui.track.cues, null)
+  ui.first.click()
+  assert.equal(ui.track.mode, 'showing')
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 9, 16])
+  ui.track.mode = 'disabled'
+  ui.last.click()
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 14])
+  ui.track.mode = 'disabled'
+  await ui.choose(ui.media, clip)
+  assert.equal(ui.player.leftOnLoad.at(-1), 0)
+  ui.ready()
+  assert.equal(ui.track.cues.length, 0)
+  ui.track.mode = 'disabled'
+  ui.demo.click()
+  ui.ready()
+  assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 10, 17])
+})

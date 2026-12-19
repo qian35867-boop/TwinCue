@@ -5,7 +5,7 @@
 // Keep the viewport still during a reload. Stable hit targets matter for fast clicks.
 history.scrollRestoration = 'manual'
 const $ = id => document.getElementById(id), make = tag => document.createElement(tag), set = Object.assign
-const video = $('player'), track = set(video.addTextTrack('subtitles', 'TwinCue'), { mode: 'showing' })
+const video = $('player'), track = video.addTextTrack('subtitles', 'TwinCue')
 const pageSize = 50, rows = $('rows'), page = $('page'), scrub = $('scrub'), raw = $('original')
 const clock = ms => stamp(ms).replace(',', '.'), signed = ms => ms > 0 ? '+' + ms : String(ms)
 
@@ -49,17 +49,18 @@ function select(index, heard, reveal = false) {
   selected = index
   showTime()
 
-  const [a, b] = pins(), guiding = edit.isDemo && !scrub.disabled
+  const [a, b] = pins(), guiding = edit.isDemo && !scrub.disabled, afterPins = index === 1 ? 'cut' : 'check'
   if (heard != null) edit.marks = [[index, heard], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
   $('reading').textContent = renderTiming(edit.marks.filter(([i]) => !sharesPin(i)))
 
   // Suggest the next step, even if the user started with B.
-  set($('steps'), { hidden: !guiding, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
+  set($('steps'), { hidden: !guiding, className: !a ? 'A' : !b ? 'B' : afterPins })
 
   // Reuse button nodes so focus survives changes to the displayed times.
   const base = index - index % pageSize, batch = source?.cues.slice(base, base + pageSize) || []
   set(page, { value: base, hidden: page.children.length < 2 })
   if (rows.children.length !== batch.length) rows.replaceChildren(...batch.map(() => make('button')))
+
   for (const [j, cue] of batch.entries()) {
     const i = base + j, button = rows.children[j], time = make('small')
     time.textContent = clock(cue.start) + (result ? ' → ' + clock(result.cues[i].start) : ' – ' + clock(cue.end))
@@ -113,6 +114,8 @@ function drawTimeline() {
 // Use native cues for full screen. Leave room for the playback controls.
 function previewTrack(cues = preview()?.cues || []) {
   if (edit.isDemo && cues[1]) $('proof').textContent = cues[1].start / 1000 + 's'
+  // Browsers expose a null cue list when the viewer has turned captions off.
+  track.mode = 'showing'
   for (const cue of Array.from(track.cues).reverse()) track.removeCue(cue)
 
   // VTTCue interprets markup. Preview dialogue literally while leaving the export untouched.
@@ -124,11 +127,12 @@ function previewTrack(cues = preview()?.cues || []) {
 const message = (textContent, error) => set($('status'), { textContent, className: error ? 'error' : '' })
 
 // Always calculate from the original file, including after replacing either pin.
-const update = video.onloadedmetadata = video.ondurationchange = video.onerror = (event, index = selected) => {
+video.onloadedmetadata = video.ondurationchange = video.onerror = () => update(selected, true)
+function update(index = selected, mediaChanged = false) {
   const [a, b] = pins(), ready = video.readyState > 0 && video.duration > 0 && !video.error
 
   // Duration and metadata can arrive in either order. Build the native track just once when playback becomes ready.
-  if (event && !video.error && ready === !scrub.disabled) return drawTimeline()
+  if (mediaChanged && !video.error && ready === !scrub.disabled) return drawTimeline()
   if (ready && scrub.disabled && edit.isDemo) pauseAt(bells[0])
 
   // Invalidate the old export first. A bad time blocks export, but a bad video cannot spoil a valid SRT.
@@ -142,15 +146,14 @@ const update = video.onloadedmetadata = video.ondurationchange = video.onerror =
     else message(`Shift ${signed(result.shift)} ms · ${next}`)
   } catch (error) { message(error.message, true) }
 
-  // Enable each control from the same calculation that feeds the preview and download.
-  scrub.disabled = $('back').disabled = $('ahead').disabled = !ready
-  for (const id of ['near', 'jump', 'a', 'b']) $(id).disabled = !source || !ready
+  // Controls depend on the video, the cue list, or the edit. A failed video still permits an SRT download.
+  const noCue = !ready || !source, locked = { scrub: !ready, back: !ready, ahead: !ready, save: !result,
+    near: noCue, jump: noCue, a: noCue, b: noCue, undo: edit.history.length === 1, reset: !(a || b) }
+  for (const [id, disabled] of Object.entries(locked)) $(id).disabled = disabled
+
+  set(raw, { checked: false, disabled: !ready || !result })
   set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
   $('count').textContent = source ? `${source.name} · ${source.cues.length}` : 'Open an SRT file'
-  $('undo').disabled = edit.history.length === 1
-  $('reset').disabled = !(a || b)
-  set(raw, { checked: false, disabled: !ready || !result })
-  $('save').disabled = !result
 
   const label = (key, pin) => pin ? `Replace ${key} #${pin[0] + 1} · ${clock(pin[1])}` : 'Set ' + key
   for (const [key, pin] of [['A', a], ['B', b]]) $(key.toLowerCase()).textContent = label(key, pin)
@@ -206,19 +209,19 @@ raw.onchange = () => previewTrack()
 $('undo').onclick = () => { edit.history.pop(); update() }
 $('reset').onclick = () => { edit.history.push([null, null]); update() }
 
-// Only demo shortcuts specify a cue and time. A fast second click never waits for a previous video seek.
-for (const [id, slot, cue] of [['a', 0], ['b', 1], ['first', 0, 0], ['last', 1, 2]])
-  $(id).onclick = () => {
-    pauseAt(bells[cue])
-    const index = cue ?? selected, prior = pins()[slot], ms = bells[cue] ?? now()
-    if (prior?.[0] === index && prior[1] === ms) return select(index)
-    edit.history.push(pins().with(slot, [index, ms]))
-    update(null, index)
-  }
+// Each action names a control, a pin slot (null means check) and an optional demo cue.
+// Demo time comes from the bell even if the previous seek is still in flight.
+const actions = [['a', 0], ['b', 1], ['check', null], ['first', 0, 0], ['last', 1, 2], ['middle', null, 1]]
+for (const [id, slot, cue] of actions) $(id).onclick = () => {
+  pauseAt(bells[cue])
+  const index = cue ?? selected, ms = bells[cue] ?? now()
+  if (slot === null) return select(index, ms)
 
-// Listening is independent of calibration. Only the demo knows the actual sound time in advance.
-$('middle').onclick = () => { pauseAt(bells[1]); select(1, bells[1]) }
-$('check').onclick = () => { pauseAt(); select(selected, now()) }
+  const prior = pins()[slot]
+  if (prior?.[0] === index && prior[1] === ms) return select(index)
+  edit.history.push(pins().with(slot, [index, ms]))
+  update(index)
+}
 
 // File commands
 // A late file read must never overwrite a newer choice.
