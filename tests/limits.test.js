@@ -491,7 +491,7 @@ test('a hidden copy has neither a stale label nor a shift value', () => {
 })
 
 // Simulate a runtime with a small argument limit without relying on a particular engine's stack.
-test('12,000 cues with unknown duration never expand a full track into a function call', async () => {
+function limitedMath() {
   const math = Object.create(Math)
   for (const key of ['min', 'max']) {
     math[key] = (...values) => {
@@ -499,7 +499,11 @@ test('12,000 cues with unknown duration never expand a full track into a functio
       return Math[key](...values)
     }
   }
-  const ui = studio('', math)
+  return math
+}
+
+test('12,000 cues with unknown duration never expand a full track into a function call', async () => {
+  const ui = studio('', limitedMath())
   const data = Array.from({ length: 12000 }, (_, i) => {
     const start = i * 1000
     return [i + 1, stamp(start) + ' --> ' + stamp(start + 800), 'Line ' + (i + 1)].join('\n')
@@ -522,4 +526,39 @@ test('12,000 cues with unknown duration never expand a full track into a functio
   ui.player.duration = 42
   ui.player.ondurationchange()
   assert.equal(Number(ui.scrub.max), 42000)
+})
+
+test('analyzeTiming needs only small function calls for 12,000 checks, empty data and reversals', () => {
+  const { readFileSync } = require('node:fs')
+  const { runInNewContext } = require('node:vm')
+  const js = readFileSync(require.resolve('../sync'), 'utf8')
+  const restricted = runInNewContext(js + '\nanalyzeTiming', { Math: limitedMath() })
+
+  function verify(cues, pins, checks) {
+    const fit = calibrate(cues, pins).cues
+    const actual = restricted(cues, fit, pins, checks)
+    // Cross-realm objects have different prototypes. Clone both into this test's realm.
+    assert.deepEqual(structuredClone(actual), structuredClone(analyzeTiming(cues, fit, pins, checks)))
+    return actual
+  }
+
+  // Deliberately go two past the UI file limit so all 12,000 entries are independent checks.
+  const cues = Array.from({ length: 12002 }, (_, i) => ({ start: i * 1000, end: i * 1000 + 900 }))
+  const pins = [[0, 0], [12001, 12001000]]
+  const checks = cues.slice(1, -1).map(({ start }, i) => [i + 1, start + (i % 3 ? 500 : -200)])
+  const large = verify(cues, pins, checks)
+  assert.equal(large.errors.length, 12000)
+  assert.equal(large.worstAt, 1)
+  assert.equal(large.copy.delta, 150)
+  assert.equal(large.copy.worsened, 4002)
+  assert.ok(large.oneOut > 0)
+  const empty = verify(cues, pins, [])
+  assert.equal(empty.worstAt, -1)
+  assert.equal(empty.lowerBound, 0)
+  assert.equal(empty.copy, null)
+
+  const five = [0, 50, 100, 10000, 10001].map(start => ({ start, end: start + 30 }))
+  const crossing = verify(five, [[0, 0], [2, 100]], [[1, 110], [3, 10099], [4, 10000]])
+  assert.equal(crossing.oneOut, 30)
+  assert.equal(crossing.recheck, undefined)
 })

@@ -149,19 +149,19 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
   // At the current settings, late cues have positive errors. Ignore the sign when ranking misses.
   const track = adjusted || cues, errors = samples.map(([i, t]) => track[i].start - t), misses = errors.map(Math.abs)
 
-  // Pins contribute zero. A tie goes to the most recent observation.
-  // Center the extremes at this speed. On a half-millisecond tie choose the smaller shift.
-  const low = Math.min(0, ...errors), high = Math.max(0, ...errors), delta = -Math.trunc((high + low) / 2)
+  // Pins contribute zero. Fold long tracks instead of passing thousands of arguments to Math.min and Math.max.
+  const [low, high] = errors.reduce(([lo, hi], e) => [Math.min(lo, e), Math.max(hi, e)], [0, 0])
 
   // Null means there is no valid pair. Zero means we could not prove a positive lower bound.
   // In the latter case, a different shift may still reduce the largest error.
-  const bounds = adjusted && a && b ? samples.map(m => minimumMiss(cues, a, b, m)) : null
+  const costs = adjusted && a && b ? samples.map(m => minimumMiss(cues, a, b, m)) : null
 
   // A distant check can miss badly while proving little. Return the strongest triple's actual observation.
   // Equal bounds choose the newest check, just like worstAt. A zero bound has no witness to review.
-  const best = bounds && Math.max(0, ...bounds), witness = best ? samples[bounds.indexOf(best)] : null
+  const best = costs && costs.reduce((x, y) => Math.max(x, y), 0), witness = best ? samples[costs.indexOf(best)] : null
+  // The peak is one of the two endpoints. indexOf keeps the newest tie and gives -1 for an empty list.
   /** @type {TimingReport} */
-  const report = { errors, worstAt: misses.indexOf(Math.max(...misses)), lowerBound: best, witness, copy: null }
+  const report = { errors, worstAt: misses.indexOf(Math.max(-low, high)), lowerBound: best, witness, copy: null }
 
   // One potentially bad observation. The strongest triple contains pins A, B and the witness W.
   // Removing a different mark leaves that triple intact, so its bound still applies.
@@ -171,7 +171,7 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
     // Every check other than W survives all three omissions. Measure reversals among those checks once.
     // In subtitle order, the largest backward jump ends at t and starts at the highest sound seen so far.
     const rest = points(cues, samples.filter(m => m !== witness))
-    const [, drop] = rest.reduce(([peak, worst], [, t]) => [Math.max(peak, t), Math.max(worst, peak - t)], [0, 0])
+    const [, drop] = rest.reduce(([peak, gap], [, t]) => [Math.max(peak, t), Math.max(gap, peak - t)], [-Infinity, 0])
 
     // Skip W in all three cases. It is either omitted or already in the surviving pair.
     /**
@@ -179,8 +179,8 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
      * @param {Mark} [pin] The pin paired with W. Leave this out when dropping W itself.
      * @returns {{mark: Mark, cost: number}} The omission and its remaining lower bound in ms.
      */
-    const omit = (mark, pin) => ({ mark, cost: Math.max(...samples.map((m, i) =>
-      m === witness ? 0 : pin ? minimumMiss(cues, pin, witness, m) : bounds[i])) })
+    const omit = (mark, pin) => ({ mark, cost: samples.reduce((worst, m, i) =>
+      m === witness ? worst : Math.max(worst, pin ? minimumMiss(cues, pin, witness, m) : costs[i]), 0) })
 
     // Keep the omitted mark attached to its cost, even if the two pins were recorded in reverse order.
     const [first, next] = [omit(a, b), omit(b, a), omit(witness)].sort((x, y) => x.cost - y.cost)
@@ -192,12 +192,13 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
     if (report.oneOut === 0 && next.cost > 0) report.recheck = { mark: first.mark, floor: Math.min(best, next.cost) }
   }
 
+  // Center the extremes, breaking half-millisecond ties toward the smaller shift.
+  const delta = -Math.trunc((high + low) / 2), losses = errors.filter((e, i) => Math.abs(e + delta) > misses[i])
   // A shift preserves duration. Check the file boundaries even for cues with no mark.
-  if (!delta || !bounds || track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta)) return report
+  if (!delta || !costs || track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta)) return report
 
-  // A nonzero shift always makes both pins worse. Count any other losses too.
-  const worsened = 2 + errors.filter(error => Math.abs(error + delta) > Math.abs(error)).length
-  return { ...report, copy: { delta, max: Math.ceil((high - low) / 2), worsened } }
+  // A nonzero shift always makes both pins worse, in addition to the checks above.
+  return { ...report, copy: { delta, max: Math.ceil((high - low) / 2), worsened: losses.length + 2 } }
 }
 
 if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, minimumMiss, analyzeTiming, stamp, serialize }
