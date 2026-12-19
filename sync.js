@@ -30,17 +30,15 @@ function align(cues, pins) {
   if (x === u) throw Error('Pick two subtitles with different start times.')
   if (v <= y) throw Error('The later subtitle must be pinned to a later moment.')
   const run = BigInt(u - x), rise = BigInt(v - y)
+  // Use a common denominator and round each endpoint only once.
+  const numerator = t => BigInt(y) * run + BigInt(t - x) * rise
+  const nearest = n => Number((n + run / 2n) / run)
   return cues.map((cue, i) => {
-    const label = 'Subtitle ' + (i + 1)
-    function project(t) {
-      // Exact rational arithmetic, even when hours of milliseconds are multiplied.
-      const numerator = BigInt(y) * run + BigInt(t - x) * rise
-      if (numerator < 0n) throw Error(label + ' would start before zero.')
-      const ms = Number((numerator + run / 2n) / run)
-      if (ms >= 360000000) throw Error(label + ' would reach 100 hours.')
-      return ms
-    }
-    const start = project(cue.start), end = project(cue.end)
+    const label = 'Subtitle ' + (i + 1), left = numerator(cue.start)
+    // A positive slope keeps the start below the end. Check the lower bound before rounding.
+    if (left < 0n) throw Error(label + ' would start before zero.')
+    const start = nearest(left), end = nearest(numerator(cue.end))
+    if (end >= 360000000) throw Error(label + ' would reach 100 hours.')
     if (start === end) throw Error(label + ' would be shorter than 1 ms after rounding.')
     return { ...cue, start, end }
   })

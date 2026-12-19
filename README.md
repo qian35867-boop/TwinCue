@@ -44,11 +44,12 @@ Open a local video and a UTF-8 SRT in either order. Pause at the start of a soun
 | Go to cue | Seek to the selected start in the current preview |
 | −100 ms / +100 ms | Pause and step through time. Hold Shift while clicking for 10 ms steps |
 | A or B | Replace that pin with the selected cue and playhead time |
-| Reset pins | Return to the imported timing |
+| Undo | Step back one pin edit, even after a reset. The selected cue and playhead stay where they are |
+| Reset pins | Return to the imported timing. Use **Undo** to recover the previous pins |
 
 Orange bars show the original ranges and green bars show the adjusted ranges. The thick white line follows playback. Thin lines mark the flashes in the demo. The timeline spans the clip, or both sets of subtitles if the clip has no finite duration.
 
-Before calibration each row shows start and end. After calibration it shows the original and adjusted starts. Numbers refer to list order. Opening another valid file resets the pins. Replacing a video keeps the selection in your own SRT. A rejected subtitle file leaves your current track intact.
+Before calibration each row shows start and end. After calibration it shows the original and adjusted starts. Numbers refer to list order. Each successful import starts a new edit history. Replacing a video keeps the selection in your own SRT. A rejected subtitle file keeps both the track and its history.
 
 ## How it works
 
@@ -57,6 +58,7 @@ Before calibration each row shows start and end. After calibration it shows the 
 - Every edit starts from the imported timestamps. `BigInt` keeps the products exact on long timelines. Each endpoint rounds once to the nearest millisecond, with ties rounded up.
 - **`studio.js`** connects the player and local files. A native text track previews the result, including in full screen. It shows markup as literal text. The video is never rewritten.
 - At most 50 subtitle buttons are in the page at once. The timeline, preview, nearest-cue search and export still use the full track. Only the playhead and its clock need to move during playback.
+- Undo stores just a pair of timing pins per edit. It recalculates from the original SRT and never needs a second copy of the video or subtitle file. If playback fails after a valid correction, that SRT remains available for export.
 
 ## Boundaries
 
@@ -68,21 +70,21 @@ Two pins assume a steady change in delay. A film with cuts or inserted scenes ma
 
 ## Verification
 
-Run `node --test` in this folder with Node.js 24. The 56 tests use only built-in modules. They cover exact timing, malformed inputs, byte preservation, file-selection races, missing durations, pagination, the 4 MiB and 12,000-cue limits, and the download payload. Controller tests use in-memory substitutes for the page and player.
+Run `node --test` in this folder with Node.js 24. The 63 tests use only built-in modules. They cover exact timing, malformed inputs, byte preservation, file-selection races, delayed duration changes, undo across pages, recovery from playback errors, the 4 MiB and 12,000-cue limits, and the download payload. Controller tests use in-memory substitutes for the page and player.
 
-For a manual error check, click **Load demo**, then **Set A** and **Set B** on the same line. Export should be disabled. Click **Pin last · 14s** to repair the second pin without reloading the video.
+For a manual error check, click **Load demo**, then **Set A** and **Set B** on the same line. Export should be disabled. Click **Undo** to recover A, then **Pin last · 14s** to complete the correction.
 
 The [official Sprint counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .` from here.
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 45 |
-| `style.css` | 52 |
-| `studio.js` | 151 |
-| `sync.js` | 52 |
+| `index.html` | 46 |
+| `style.css` | 49 |
+| `studio.js` | 156 |
+| `sync.js` | 49 |
 
 ## AI and asset credits
 
-OpenAI Codex designed and implemented TwinCue, wrote and ran the tests, prepared the documentation and produced the original Beacon Bay animation and chimes. Antigravity reviewed the timing logic, file handling, mobile layout and long-track performance across three rounds. DeepSeek reviewed the first-use flow and suggested a three-event demo. Codex evaluated the suggestions and made the changes.
+OpenAI Codex designed and implemented TwinCue, wrote and ran the tests, prepared the documentation and produced the original Beacon Bay animation and chimes. Antigravity reviewed the timing logic, file handling, mobile layout, long-track performance and playback edge cases. DeepSeek reviewed the first-use flow and suggested a three-event demo. Codex evaluated the suggestions and made the changes.
 
 Custom production scripts, Pillow, NumPy and FFmpeg produced the artwork, sound and comparison film offline. The app uses built-in browser APIs and local static media. The comparison film and still are documentation only.

@@ -8,7 +8,7 @@ button, header label { justify-content: center; font: 600 14px "Segoe UI",sans-s
 [type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
 button:enabled:hover, header label:is(:hover,:focus-within) { outline: 2px solid #8371fa; outline-offset: 1px }
 button:disabled { cursor: default; opacity: .52 }
-#demo, #reset { background: transparent; border-color: transparent; color: #5441c7; margin-left: auto }
+#demo, .bar button { background: transparent; border-color: transparent; color: #5441c7; padding-inline: 6px }
 main { display: flex; flex-wrap: wrap; gap: 20px; align-items: start }
 article { background: white; border-radius: 18px; border: 1px solid #dedfeb; flex: 1.5 1 500px; min-width: 0 }
 video { background: #171932; display: block; width: 100%; aspect-ratio: 16/9; border-radius: 17px 17px 0 0 }
@@ -24,7 +24,7 @@ canvas { background: repeating-linear-gradient(transparent 0 6px, #353857 6px 18
 nav, article footer { padding: clamp(4px, 10vh - 62px, 9px) 18px; flex-wrap: wrap }
 nav button { font-size: 13px; padding: 8px }
 output { font: bold 15px Consolas,monospace }
-#jump, footer label { margin-left: auto; flex-shrink: 0; gap: 5px }
+#jump, #demo, #undo, footer label { margin-left: auto; flex-shrink: 0; gap: 5px }
 footer, span, small, #status { color: #60627c; font-size: 14px }
 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { justify-content: center; padding: 20px; border-top: 1px solid #e9eaf3 }
@@ -34,13 +34,10 @@ aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 
 #panel { display: flex; flex-direction: column; padding: 20px; flex: 1 1 365px; align-self: stretch }
 .bar { justify-content: space-between; min-height: 40px }
 select { color: #5140ce; padding: 6px; border: 1px solid #d9dbea; border-radius: 7px; font: inherit }
-#rows { contain: size; overflow: auto; flex: 1 0 272px; margin: 10px -4px; padding: 4px }
-#rows button { padding: 16px; margin-bottom: 10px; width: 100%; text-align: left; display: block; font-size: 15px }
-#rows button { overflow-wrap: anywhere; white-space: pre-line }
-#rows button::before { content: attr(data-n); margin-right: 12px }
-#rows button::before, small { font: 14px Consolas,monospace; color: #585b79 }
+#rows { display: grid; align-content: start; gap: 10px; contain: size; overflow: auto; flex: 1 0 272px; padding: 4px }
+#rows button { padding: 16px; text-align: left; display: block; overflow-wrap: anywhere; white-space: pre-line }
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
-small { display: block; margin: 7px 0 0 clamp(0px, 50vw - 160px, 27px) }
+small { display: block; margin: 7px 0 0 clamp(0px, 50vw - 160px, 30px); font: 14px Consolas,monospace }
 #status { margin: 14px 0 20px; min-height: 20px; text-align: center }
 #status.error { color: #b62d43 }
 #save { border: none; padding: 15px; color: white; background: #5947e8; font-size: 16px }
