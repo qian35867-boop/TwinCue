@@ -75,8 +75,10 @@ function renderTiming(samples, latest = edit.marks[0]) {
   const { errors, worstAt, lowerBound, witness, copy } = analyzeTiming(source?.cues, result?.cues, pins(), samples)
   // Review is navigation, so select gets no measurement. Decide which frame to show at click time.
   // A prediction and an observation can share a timestamp, especially with Show original.
+  // If every reported time, both pins included, is within 50 ms, at most 50 ms of the bound disappears.
+  const stress = lowerBound > 50 ? `\nIf all marks are within ±50 ms, ≥${lowerBound - 50} ms remains` : ''
   const label = witness ? `Compare #${witness[0] + 1} sound ↔ cue · Any one speed misses by ≥${lowerBound} ms` : ''
-  set($('limit'), { hidden: !witness, disabled: !witness || scrub.disabled, textContent: label, onclick() {
+  set($('limit'), { hidden: !witness, disabled: !witness || scrub.disabled, textContent: label + stress, onclick() {
     const toCue = video.paused && selected === witness[0] && !edit.predicted && now() === witness[1]
     pauseAt(toCue ? preview().cues[selected].start : witness[1], toCue)
     select(witness[0], null, true)

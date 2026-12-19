@@ -59,6 +59,29 @@ This assumes one straight-line correction with nearest-millisecond rounding, tie
 
 </details>
 
+## Could the difference be my timing?
+
+Human taps are rarely exact. In the alternate cut demo, hold Shift to nudge and update both pins 50 ms earlier and the middle check 50 ms later. Watch the 200 ms floor drop to 150 ms, showing what still remains under 50 ms tap error.
+
+The second line of **Compare** is a what-if calculation. It assumes **every** mark, including A and B, is within 50 ms of the real sound. TwinCue cannot measure how accurately you tapped. The first line shows a minimum worst error against your marks. Subtracting 50 ms gives a safe minimum against the actual sounds, since moving a reference by 50 ms can reduce a miss by at most 50 ms. A nonpositive result adds no second line.
+
+<details>
+<summary>Move all three marks and try to erase the mismatch</summary>
+
+Start with the four demo steps and open **Manual timing**. Save **Export copy** once.
+
+1. Press **Pin A** again. Hold Shift and click **−100 ms** five times. Press **Replace A** at 1.950 s.
+2. Press **Pin B** and do the same. Press **Replace B** at 13.950 s.
+3. Press **Check**. Hold Shift and click **+100 ms** five times. Choose **Mark sound #2** at 8.050 s.
+
+The 400 ms miss is now 300 ms. The first line shows **≥150 ms**. The second line applies a fresh allowance around these new marks. Save **Export copy** again. The two copies are byte-for-byte identical. Moving both pins earlier by the same amount moved the whole file earlier, but the balancing shift went from −200 to −150 ms. Those changes cancel for these particular nudges.
+
+Switch off **Try a 1s cut** without moving a mark. The matching edition now appears to miss by 100 ms. Its **≥50 ms** bound is fully explainable by the allowed tap error in this example. Press **Load demo** to restore all three reference times.
+
+[Check all 1,030,301 combinations of integer tap errors](tests/uncertainty.test.js). They give bounds from 150 to 250 ms on the alternate cut. Independent tap errors can change the saved copy. One mark outside the allowance can break the guarantee.
+
+</details>
+
 ## What the copy guarantees
 
 The copy minimizes the largest absolute error on the marked starts **among whole-millisecond shifts of this export**. A different speed or a fractional shift before rounding can sometimes do better. **Limit met** appears only when the saved copy reaches the proven lower bound for any single speed and offset on these marks.
@@ -181,11 +204,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L218) → [update](studio.js#L135) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Pin A or B | [Pin buttons](studio.js#L220) → [update](studio.js#L137) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
 | Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L74) → [analyzeTiming](sync.js#L88) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L80) → [Review action](studio.js#L79) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L202) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L246) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
+| Review a sound | [Bound calculation](sync.js#L80) → [Review action](studio.js#L81) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Compare the two searches | [Nearest and gap](studio.js#L204) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L248) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -230,7 +253,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 170 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [reviewing the decisive check](tests/review.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 175 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [reviewing the decisive check](tests/review.test.js), [tap uncertainty](tests/uncertainty.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
@@ -239,13 +262,13 @@ For a quick browser check, double-click each demo pin in succession, then press 
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 27 |
-| `style.css` | 36 |
-| `studio.js` | 171 |
+| `style.css` | 35 |
+| `studio.js` | 172 |
 | `sync.js` | 66 |
 
 ## AI and asset credits
 
-OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction and four-bell overview, reviewed pin handling and cue search, and independently calculated the 14, 100 and 105 ms bounds. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering and identified boundary cases for the independent model tests.
+OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction, four-bell overview and opening of the tap experiment, reviewed pin handling and cue search, and independently calculated the 14, 100 and 105 ms bounds. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering and identified boundary cases for the independent model tests.
 
 In first-use reviews, Antigravity Neon Extra High proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
 
