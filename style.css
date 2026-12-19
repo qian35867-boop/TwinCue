@@ -4,7 +4,7 @@
 /* Wrap the two panels and the two exercise labels as whole items at their natural widths. */
 body { margin: auto; width: min(96%,1120px); font: 14px system-ui; color: #20233e; background: #f5f6fb }
 body, #pair { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: start; padding-top: 10px }
-header, h1, .bar, footer, nav, .row, nav div, #pins, button:not([hidden]), label { display: flex; align-items: center }
+header, h1, .bar, footer, nav, #steps div, nav div, #pins, label, button:has(img) { display: flex; align-items: center }
 header { width: 100%; flex-wrap: wrap; gap: 6px; font-size: clamp(11px,3.4vh,14px) }
 
 /* Keep the native file inputs focusable inside their visible labels. */

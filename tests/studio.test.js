@@ -637,3 +637,48 @@ test('the native player can disable cues between edits or just before loading an
   ui.ready()
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 10, 17])
 })
+
+test('media readiness belongs to the recording, even when form state is restored independently', () => {
+  for (const [search, sound] of [['', 2], ['?four', 8]]) {
+    const ui = studio(search)
+    // A browser can restore a form control before it delivers metadata. Never infer a seek from the slider.
+    ui.scrub.disabled = false
+    ui.ready()
+    assert.equal(ui.player.currentTime, sound)
+    assert.equal(ui.track.cues.length, search ? 4 : 3)
+
+    const originalCue = ui.track.cues[0]
+    ui.player.currentTime = 12.375
+    ui.scrub.disabled = true
+    ui.player.ondurationchange({ type: 'durationchange' })
+    assert.equal(ui.player.currentTime, 12.375)
+    assert.equal(ui.track.cues[0], originalCue)
+    assert.equal(ui.scrub.max, 20000)
+  }
+})
+
+test('each edit starts with a fresh output and a failed replacement never exports old times', async () => {
+  const ui = studio('?four')
+  ui.ready()
+  ui.original.checked = true
+  ui.original.onchange()
+  const before = ui.track.cues.map(cue => cue.startTime)
+  assert.deepEqual(before, [2, 8, 9.42, 15])
+
+  // Replacing B with the start of A makes the two-pin clock undefined.
+  ui.rows.children[0].click()
+  ui.b.click()
+  assert.equal(ui.original.checked, false)
+  assert.equal(ui.original.disabled, true)
+  assert.equal(ui.save.disabled, true)
+  assert.equal(ui.balance.disabled, true)
+  ui.save.click()
+  ui.balance.click()
+  assert.equal(ui.downloads.length, 0)
+
+  ui.undo.click()
+  assert.equal(ui.save.disabled, false)
+  ui.save.click()
+  const exported = readSrt(await ui.downloads[0].blob.text())
+  assert.deepEqual(exported.cues.map(cue => cue.start), [2000, 7538, 8849, 14000])
+})

@@ -10,10 +10,9 @@
   <div id="timeline"><div>Original<br>Adjusted</div><canvas id="bars" width="1600" height="48"></canvas>
     <input id="scrub" disabled type="range" aria-label="Seek in video" title="Drag to seek"></div>
 
-  <aside id="steps" hidden><div class="row"><button id="first" title="Pin cue 1">1. Pin A · 2s</button>
-    <button id="last" title="Pin cue 3">2. Pin B · 14s</button><button id="middle">3. Check · 8s</button></div>
-    <div class="row">Bell 8s · Cue 2 at <b id="proof" aria-live="polite"></b>
-      <label><input type="checkbox" id="cut" autocomplete="off">4. Try a 1s cut</label></div></aside>
+  <aside id="steps" hidden><div><button id="first">1. Pin A · 2s</button><button id="last">2. Pin B · 14s</button>
+    <button id="middle">3. Check · 8s</button></div><div>Bell 8s · Cue 2 at <output id="proof"></output>
+    <label><input type="checkbox" id="cut" autocomplete="off">4. Try a 1s cut</label></div></aside>
 
   <!-- A fresh load always starts with the first SRT. Ignore saved checkbox values from a different visit. -->
   <aside id="challenge" hidden>Could one bad tap explain the drift?<h2><output id="peak"></output></h2><div id="pair">
