@@ -4,7 +4,7 @@
 
 TwinCue syncs drifting SRT files offline in your browser from sounds you mark by ear. Two pins set the speed and offset. Extra sound marks test the fit and can point to one pair worth checking first.
 
-[**Try the pin example**](https://qian35867-boop.github.io/TwinCue/?pin) · [Watch 18 seconds](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4) · [Sync your own SRT](https://qian35867-boop.github.io/TwinCue/) · [Test the claim](#what-can-one-bad-mark-explain) · [Read the code](#read-the-code) · [Verify](#verify)
+[**Try the pin example**](https://qian35867-boop.github.io/TwinCue/?pin) · [Watch 18 seconds](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4) · [Sync your own SRT](https://qian35867-boop.github.io/TwinCue/) · [Test the claim](#what-can-one-bad-mark-explain) · [Trace one sound](docs/reading.md) · [Source map](#read-the-code) · [Verify](#verify)
 
 **Code Olympics Winter 2026 · Sprint** · 300 counted lines · Built-in Web APIs
 
@@ -71,7 +71,7 @@ From the project folder, run `node --test tests/proof.test.js` with Node.js 24. 
 | Try it | Expected result | Evidence |
 | --- | --- | --- |
 | Press **Recheck #4 (Pin B)** in the [pin example](https://qian35867-boop.github.io/TwinCue/?pin) | The player selects cue 4 and pauses at 14 s. Both downloads remain byte-for-byte identical. | [Pin example](tests/proof.test.js#L173) |
-| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L147) |
+| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L146) |
 | Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L324) · [analyzeTiming](sync.js#L149) |
 | Use **Export SRT** before and after excluding that check | Within each edition, the two files are identical, all four captions included. **Export copy** can change. | [Export check](tests/proof.test.js#L98) |
 | Allow any one observation to be wrong, then refit | The independent test finds **215 ms** and **0 ms** as the two best possible worst errors. | [All omissions](tests/proof.test.js#L61) · [Interval test](tests/test_speed_window.js#L18) |
@@ -165,7 +165,7 @@ Open a video and a UTF-8 SRT in either order. Wait for the subtitle filename or 
 
 The browser must be able to play your video. The sample uses WebM with VP9 and Opus. Playback and SRT downloads were tested in Chromium and Firefox on Windows. Seeking precision depends on the video and browser.
 
-Use a UTF-8 SRT up to 4 MiB and 12,000 cues. Each cue needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Separate cues with blank lines. Numbering is optional and overlaps are allowed. The preview displays markup as text. A line beginning with a second time range inside the dialogue is treated as a missing separator, including a mistyped range such as `0:00:03.000 -->` or `00:00:03 -> 00:00:04`. A rejected SRT leaves the previous edit and its downloads intact.
+Use a UTF-8 SRT up to 4 MiB and 12,000 cues. Each cue needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Separate cues with blank lines. Numbering is optional and overlaps are allowed. The preview displays markup as text. A line beginning with a second time range inside the dialogue is treated as a missing separator, including a mistyped range such as `0:00:03.000 -->` or `00:00:03 -> 00:00:04`. Dialogue such as `12:34:56 --> meet here` is allowed. A rejected SRT leaves the previous edit and its downloads intact.
 
 A `.txt` file with SRT content works too. For example, `edit.en.TXT` becomes `edit.en.synced.srt`. Timing lines may end in up to four position fields named `X1`, `X2`, `Y1` or `Y2`, in any order. Values may be nonnegative integers or decimals. TwinCue preserves fields such as `X1:1.5 Y2:40` without applying them to the preview.
 
@@ -220,6 +220,8 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 ## Read the code
 
+[Follow one sound through five expanded excerpts](docs/reading.md) from recording the tap to deciding which line to replay. The examples link to the running source and are checked against it by the default test suite.
+
 [sync.js](sync.js) works with integer milliseconds. [studio.js](studio.js) connects that model to the page. Follow three values through the editor.
 
 | Value | Who changes it | Who reads it |
@@ -236,10 +238,10 @@ Open [the data types](sync.js#L5) and [the report fields](sync.js#L132) to see w
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L290) → [update](studio.js#L212) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L92) → [renderTiming](studio.js#L137) → [analyzeTiming](sync.js#L149) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L125) → [Review action](studio.js#L147) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Recheck a suggested mark | [Omission costs](sync.js#L182) → [Recheck action](studio.js#L154) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
+| Pin A or B | [Pin buttons](studio.js#L290) → [update](studio.js#L211) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L91) → [renderTiming](studio.js#L136) → [analyzeTiming](sync.js#L149) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L125) → [Review action](studio.js#L146) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Recheck a suggested mark | [Omission costs](sync.js#L182) → [Recheck action](studio.js#L153) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
 | Compare the two searches | [Nearest and gap](studio.js#L275) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
 | Export either file | [Download handler](studio.js#L314) → [serialize](sync.js#L66) | Only the clock fields change. The input, preview and undo stack survive. |
 

@@ -75,6 +75,8 @@ test('reserve icon and clock space and keep a five-digit measurement button on o
     }
   }
   assert.match(html, /id="clock" role="timer"/)
+  assert.match(html, /id="rows" role="group" aria-label="Cue list"/)
+  assert.doesNotMatch(html, /\sstyle=/)
   // Mark sound #12000 becomes Pinned #12000 on click. A line break would move both pin targets.
   assert.match(css, /#check[^{]*\{[^}]*white-space:\s*nowrap\b/)
   assert.match(css, /#clock\s*\{[^}]*min-width:\s*12ch\b/)
@@ -114,10 +116,10 @@ test('the live preview in the README links directly to the studio and uses a loc
   assert.ok(text('README.md').includes('(docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)'))
 })
 
-test('both guides link to bundled files, working section headings and optional media', () => {
+test('all guides link to bundled files, working section headings and optional media', () => {
   const base = 'https://qian35867-boop.github.io/TwinCue/'
   const movies = new Set()
-  for (const guide of ['README.md', 'docs/experiments.md']) {
+  for (const guide of ['README.md', 'docs/experiments.md', 'docs/reading.md']) {
     for (const [, link] of text(guide).matchAll(/\]\(([^)]+)\)/g)) {
       if (link.startsWith(base + 'docs/')) {
         const movie = link.slice(base.length)

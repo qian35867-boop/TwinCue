@@ -613,7 +613,7 @@ test('a malformed merged cue cannot quietly turn into dialogue or damage the cur
   for (const arrow of ['->', '-->', '--->', '→']) {
     const data = '00:00:01,000 --> 00:00:02,000\nFirst\n00:00:03 ' + arrow + ' 00:00:04\nSecond'
     await ui.choose(ui.file, srt(data))
-    assert.match(ui.status.textContent, /Missing blank before line 3.*Track unchanged/)
+    assert.equal(ui.status.textContent, 'Missing blank before line 3 Track unchanged.')
     assert.equal(ui.save.disabled, false)
     ui.save.click()
     assert.equal(await ui.downloads.at(-1).blob.text(), baseline)
@@ -622,4 +622,41 @@ test('a malformed merged cue cannot quietly turn into dialogue or damage the cur
     const raw = '00:00:00,000 --> 00:00:01,000\n' + words
     assert.equal(readSrt(raw).cues[0].text, words)
   }
+})
+
+test('a new video invalidates a failed player’s export and undo before any metadata arrives', async () => {
+  const ui = studio()
+  await ui.choose(ui.file, srt())
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.player.currentTime = 2
+  ui.a.click()
+  ui.rows.children[1].click()
+  ui.player.currentTime = 8
+  ui.b.click()
+  ui.player.error = { code: 3 }
+  ui.player.onerror({ type: 'error' })
+  assert.equal(ui.save.disabled, false)
+  assert.equal(ui.undo.disabled, false)
+  ui.save.click()
+
+  await ui.choose(ui.media, new File(['replacement'], 'replacement.webm'))
+  assert.equal(ui.player.readyState, 0)
+  for (const id of ['save', 'balance', 'reset', 'undo', 'a', 'b', 'check']) {
+    assert.equal(ui[id].disabled, true, id)
+    ui[id].click()
+  }
+  assert.equal(ui.downloads.length, 1)
+  assert.equal(ui.rows.children.length, 2)
+  assert.equal(ui.wouldWarn(), false)
+  ui.player.ondurationchange({ type: 'durationchange' })
+  ui.ready()
+  assert.equal(ui.undo.disabled, true)
+  assert.equal(ui.save.disabled, true)
+  assert.equal(ui.track.cues[0].startTime, 3)
+  ui.player.currentTime = 11
+  ui.b.click()
+  assert.equal(ui.save.disabled, false)
+  ui.undo.click()
+  assert.equal(ui.save.disabled, true)
 })

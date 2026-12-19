@@ -19,14 +19,14 @@
     <label><input type="checkbox" id="variant" autocomplete="off">Switch SRT · cue 4 from 15s to 14s</label>
     <label><input type="checkbox" id="third" autocomplete="off">Exclude cue 3’s check</label></div></aside>
 
-  <button id="listen" hidden disabled style="width: 94%; margin: 7px 3% 0"></button>
+  <button id="listen" hidden disabled></button>
   <nav aria-label="Playhead"><button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button>
     <span id="clock" role="timer"></span><button id="ahead" value="1" title="Shift = 10 ms" disabled>+100 ms</button>
     <div><button id="jump" disabled>Go to cue</button><button id="near" disabled>Find nearest</button></div></nav>
   <footer><i id="film"></i><label><input type="checkbox" id="original" disabled>Show original</label></footer></section>
 
 <main><div class="bar"><h2>Captions</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
-  <output id="reading"></output><div id="rows" aria-label="Cue list"></div><div><div class="bar" style="float: right">
+  <output id="reading"></output><div id="rows" role="group" aria-label="Cue list"></div><div><div class="bar tools">
     <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
 
     <details id="manual"><summary>Manual timing</summary><div class="bar"><button id="check" disabled>Mark</button>

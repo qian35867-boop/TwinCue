@@ -29,7 +29,7 @@ const demos = [sample('Beacon Bay', [3000, 10000, 17000]), sample('Beacon Cut', 
 // Every pin or check is [cue index, heard time in milliseconds]. The history holds pairs of pins.
 // Resetting the pins keeps the independent checks. Loading another file resets the entire edit.
 /**
- * @typedef {Mark & {excluded?: boolean}} Observation
+ * @typedef {Mark & {skip?: boolean}} Observation
  * @typedef {object} Edit
  * @property {Pins[]} history  The final pair is active. The empty first pair makes reset undoable.
  * @property {Observation[]} marks  One observation per distinct start. New checks go first.
@@ -39,7 +39,7 @@ const demos = [sample('Beacon Bay', [3000, 10000, 17000]), sample('Beacon Cut', 
  */
 // The controller owns the browser state. Only update() can authorize a new export.
 // File identity guards asynchronous reads. A new video, SRT or demo retires any unfinished choice.
-let source, fit, selected, edit, latest, ready = false
+let source, fit, selected, edit, last, ready = false
 
 // source retains the imported text and times. fit holds adjusted times. raw changes only the preview.
 const now = () => Math.round(video.currentTime * 1000), startOf = i => source.cues[i].start
@@ -87,36 +87,35 @@ const describe = (ms, off) => off ? 'Excluded' : ms ? Math.abs(ms) + (ms < 0 ? '
  * @param {number} index Zero-based cue index across all pages.
  * @param {number | null} [heard] An independent observation in ms. Selection alone never supplies one.
  * @param {boolean} [reveal] Scroll to a search result or a sound being reviewed.
- * @param {boolean} [guide] Show the known bell times only during the guided demo.
  */
-function select(index, heard, reveal = false, guide = edit.guided && ready, [a, b] = pins()) {
+function select(index, heard, reveal = false) {
   selected = index; showTime()
 
   if (heard != null) edit.marks = [[index, heard], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
 
+  const base = index - (index % pageSize), list = source?.cues.slice(base, base + pageSize) || [], [a, b] = pins()
+  const kept = edit.marks.filter(m => !m.skip), count = edit.marks.length - kept.length, demo = edit.guided && ready
   // Both checkboxes edit the same observation when cue three is selected.
   // Rebind on selection. Check that a mark exists before querying the hidden third row on shorter files.
-  const byRow = new Map(edit.marks.map(m => [m[0], m])), hint = i => guide ? ` · Bell at ${bells[i] / 1000}s` : ''
-  for (const [box, i, m = byRow.get(i), active = m && !slots(i).length] of [[$('skip'), index], [$('third'), 2]])
-    set(box, { checked: !!m?.excluded, disabled: !active, onchange() { m.excluded = box.checked; select(i) } })
+  const byRow = new Map(edit.marks.map(m => [m[0], m])), hint = i => (demo ? ` · Bell at ${bells[i] / 1000}s` : '')
+  for (const [box, m] of [[$('skip'), byRow.get(index)], [$('third'), byRow.get(2)]]) set(box, {
+    checked: !!m?.skip, disabled: !m || slots(m[0]).length > 0, onchange() { m.skip = box.checked; select(m[0]) } })
 
   // A downloaded SRT has no pins or listening notes. Protect manual work even after requesting an export.
   // Only attach the handler while there is something to lose. The browser decides whether to show a dialog.
   globalThis.onbeforeunload = !edit.builtIn && (a || b || edit.marks.length) ? e => e.preventDefault() : null
-  const kept = edit.marks.filter(m => !m.excluded), count = edit.marks.length - kept.length
   $('reading').textContent = (count ? count + ' excluded · ' : '') + renderTiming(kept)
   set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
 
   // Suggest the next step, even if the user started with B.
-  set($('steps'), { hidden: !guide, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
+  set($('steps'), { hidden: !demo, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
 
   // A pin hides an earlier check without deleting it. Undo restores its exact state.
   // Without a fit, t is the original start. Show original changes the preview only.
-  const tag = (i, t, pin, m = byRow.get(i)) => pin ? ' · Pin ' + pin : m ? ' · ' + describe(t - m[1], m.excluded) : ''
+  const tag = (i, t, pin, m = byRow.get(i)) => pin ? ' · Pin ' + pin : m ? ' · ' + describe(t - m[1], m.skip) : ''
 
   // Reuse button nodes so focus survives changes to the displayed times.
   // j is the row within this page. Only the absolute index i goes into the history.
-  const base = index - index % pageSize, list = source?.cues.slice(base, base + pageSize) || []
   set(page, { value: base, hidden: page.children.length < 2 })
   if (rows.children.length !== list.length) rows.replaceChildren(...list.map(() => make('button')))
   for (const [j, { start, end, text }] of list.entries()) {
@@ -204,27 +203,28 @@ function previewTrack(cues = source?.crowded ? [] : preview()?.cues || []) {
 }
 
 // Recalculate after an edit or media change
-const message = (text, error) => set($('status'), { textContent: text, className: error ? 'error' : '' })
+const show = (text, error) => set($('status'), { textContent: text, className: error ? 'error' : '' })
 
 // Always calculate from the original file, including after replacing either pin.
 video.onloadedmetadata = video.ondurationchange = video.onerror = () => update(selected, true)
 // Capture the last readiness state before measuring it again. A restored form control cannot trigger a seek.
-function update(index = selected, mediaChanged = false, [a, b] = pins(), wasReady = ready) {
-  ready = video.readyState > 0 && video.duration > 0 && !video.error
+function update(index = selected, mediaChanged = false) {
+  // File and pin changes always invalidate the old export, even if a previous player already failed.
+  const [a, b] = pins(), playable = video.readyState > 0 && video.duration > 0 && !video.error
 
   // Metadata events may repeat. Only the transition to ready positions the demo and builds captions.
-  if (mediaChanged && !video.error && ready === wasReady) return drawTimeline()
-  if (ready && !wasReady && edit.builtIn) pauseAt(edit.guided ? bells[0] : bells[1], false)
+  if (mediaChanged && !video.error && playable === ready) return drawTimeline()
+  if (playable && !ready && edit.builtIn) pauseAt(edit.guided ? bells[0] : bells[1], false)
 
   // Invalidate the previous export. Video failures leave a valid subtitle download available.
-  fit = null; raw.checked = false
+  ready = playable; fit = null; raw.checked = false
   try {
     if (a || b) fit = calibrate(source.cues, [a, b])
     if (video.error) throw Error('Cannot play this video. Try another format.')
-    if (!fit) message(!source ? 'Open an SRT.' : ready ? 'Export with one pin. Two fix drift.' : 'Open a video.')
-    else message(a && b ? `Time scale ${fit.scale.toPrecision(6)}× · Export SRT keeps both pins.` :
+    if (!fit) show(!source ? 'Open an SRT.' : ready ? 'Export with one pin. Two fix drift.' : 'Open a video.')
+    else show(a && b ? `Time scale ${fit.scale.toPrecision(6)}× · Export SRT keeps both pins.` :
       `Shift ${signed(fit.shift)} ms · ${fit.cues[1] ? `Set ${a ? 'B' : 'A'} for drift.` : 'Ready to export.'}`)
-  } catch (error) { message(error.message, true) }
+  } catch (error) { show(error.message, true) }
 
   // Controls depend on the video, the cue list, or the edit. A failed video still permits an SRT download.
   const off = !ready || !source, locked = { near: off, jump: off, original: !fit || !ready,
@@ -274,7 +274,7 @@ $('jump').onclick = () => pauseAt(preview()?.cues[selected].start, true)
 // Reduce without allocating a list of distances per cue. Search runs only on request, for up to 12,000 cues.
 $('near').onclick = $('next').onclick = ({ currentTarget: button }) => {
   const near = button === $('near'), cues = (near ? preview() : source).cues
-  const known = near ? [now()] : [...pins(), ...edit.marks].filter(m => m && !m.excluded).map(([i]) => startOf(i))
+  const known = near ? [now()] : [...pins(), ...edit.marks].filter(m => m && !m.skip).map(([i]) => startOf(i))
   const gaps = cues.map(c => known.reduce((d, t) => Math.min(d, Math.abs(c.start - t)), Infinity))
   if (!near && !gaps.some(Boolean)) return set(button, { disabled: true, textContent: 'All marked' })
   select(gaps.indexOf(gaps.reduce((a, b) => near ? Math.min(a, b) : Math.max(a, b))), null, true)
@@ -301,14 +301,14 @@ for (const [id, slot, cue] of actions) $(id).onclick = () => {
 $('file').onchange = $('media').onchange = async ({ target }, file = target.files[0]) => {
   // Clearing the input lets the same file be chosen again after a failed import.
   target.value = ''; if (!file) return
-  latest = file
+  last = file
   if (target === $('media')) return load(edit.builtIn ? null : source, file)
   try {
     if (file.size > 4 * 1024 * 1024) throw Error('Choose an SRT up to 4 MiB.')
     // Keep the initial byte order mark as text so the serializer writes it back.
     const bytes = await file.arrayBuffer(), utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-    if (latest === file) load(readSrt(utf8.decode(bytes), file.name))
-  } catch (e) { if (file === latest) message((e.name === 'TypeError' ? 'Use UTF-8.' : e) + ' Track unchanged.', true) }
+    if (last === file) load(readSrt(utf8.decode(bytes), file.name))
+  } catch (e) { if (file === last) show(`${e.name === 'TypeError' ? 'Use UTF-8.' : e.message} Track unchanged.`, true) }
 }
 
 $('save').onclick = $('balance').onclick = ({ currentTarget: { value } }) => {
@@ -323,7 +323,7 @@ $('save').onclick = $('balance').onclick = ({ currentTarget: { value } }) => {
 // Each switch replaces just the SRT. The marks, pins, undo history and player stay put.
 for (const [box, pair] of [[$('cut'), demos], [$('variant'), trials]])
   set(box, { checked: false, onchange() { source = pair[Number(box.checked)]; update() } })
-$('demo').onclick = () => { latest = null; $('cut').checked = $('variant').checked = false; load(demos[0]) }
+$('demo').onclick = () => { last = null; $('cut').checked = $('variant').checked = false; load(demos[0]) }
 
 // Only ?pin and ?four select an alternate example. User files and times never enter a URL.
 // Keep the viewport still during a reload so an early second click hits the intended button.

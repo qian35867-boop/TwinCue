@@ -22,7 +22,7 @@ const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s
  */
 function readSrt(raw, name) {
   /** @type {Cue[]} */
-  const cues = [], lines = raw.split(/(\r\n?|\n)/), runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*(?:-->|(?:-+>|→)\s*\d+:\d+)/
+  const cues = [], lines = raw.split(/(\r\n?|\n)/), runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*(?:-+>|→)\s*(?:\d+:|$)/
   // Even indices are content lines. Each nonempty block starts with an optional number, then the time range.
   for (let i = 0; i < lines.length; i += 2) if (lines[i].trim()) {
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
@@ -35,7 +35,7 @@ function readSrt(raw, name) {
     if (end <= start) throw Error(where + ' must end after it starts.')
 
     // A second timing line usually means two blocks ran together. Catch near misses too.
-    // Recognize a mistyped arrow only when it leads into the next clock. A spoken arrow can stay in the dialogue.
+    // Look for a second clock or a dangling arrow. A clock and an arrow followed by words can be dialogue.
     // Advance over one preserved separator at a time. Leave i on the blank line or past the file.
     while (lines[i += 2]?.trim()) if (runOn.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)
@@ -135,7 +135,7 @@ function minimumMiss(cues, ...marks) {
  * @property {number | null} lowerBound Null if there is no valid pair of pins.
  * @property {Mark | null} witness Check supporting the strongest positive bound.
  * @property {number} [oneOut] Guaranteed error after any single omission, when tested.
- * @property {{mark: Mark, floor: number}} [recheck] Omitting this mark costs ≤1 ms. All alternatives cost at least floor (≥2 ms).
+ * @property {{mark: Mark, floor: number}} [recheck] Omit this mark for ≤1 ms. Every alternative costs ≥2 ms.
  * @property {{delta: number, max: number, worsened: number} | null} copy Optional shift at this speed.
  */
 

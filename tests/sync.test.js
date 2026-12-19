@@ -239,7 +239,8 @@ test('a malformed second timing line cannot be hidden in the previous dialogue b
 })
 
 test('ordinary dialogue with clock references, arrows or a score still round-trips unchanged', () => {
-  const dialogue = ['1:02 --> a time on the clock', 'At 12:34:56 --> meet here', '12:34:56 in the replay', '4:2']
+  const dialogue = ['1:02 --> a time on the clock', 'At 12:34:56 --> meet here', '12:34:56 --> meet here',
+    '12:34:56,500 --> turn right', '12:34:56 in the replay', '4:2']
   const raw = '1\n' + time + '\n' + dialogue.join('\n') + '\n'
   const parsed = readSrt(raw)
   assert.equal(parsed.cues[0].text, dialogue.join('\n'))
