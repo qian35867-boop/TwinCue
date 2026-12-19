@@ -253,3 +253,31 @@ test('a different selected cue, playback or a nudge always comes back to the sou
   review(ui, ...middleBell)
   assert.equal(ui.check.disabled, false)
 })
+
+test('Compare tolerates a rounded seek but treats a 10 ms nudge as intentional', async () => {
+  for (const offset of [-10, -5, -4, -2, 0, 2, 4, 5, 10]) {
+    const ui = await measured()
+    review(ui, ...middleBell)
+    const read = ui.reading.textContent
+    ui.player.currentTime = (14420 + offset) / 1000
+    ui.player.onseeked()
+    const prediction = Math.abs(offset) < 5
+    review(ui, 2, prediction ? 14620 : 14420)
+    assert.equal(ui.check.disabled, prediction)
+    if (prediction) review(ui, ...middleBell)
+    assert.equal(ui.reading.textContent, read)
+  }
+})
+
+test('a rejected merged track preserves the previous proof, selected sound and both download bytes', async () => {
+  const ui = await measured()
+  const before = await exportsAsBytes(ui)
+  const report = ui.limit.textContent
+  const invalid = '1\n00:00:01,000 --> 00:00:02,000\nOne\n2\n0:00:03.000 --> 00:00:04,000\nTwo\n'
+  await ui.choose(ui.file, srt(invalid))
+  assert.match(ui.status.textContent, /Missing blank before line 5.*unchanged/)
+  assert.equal(ui.limit.textContent, report)
+  assert.equal(ui.player.currentTime, 2)
+  review(ui, ...middleBell)
+  assert.deepEqual(await exportsAsBytes(ui), before)
+})

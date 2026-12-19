@@ -175,7 +175,7 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 
 **Replace A** or **Replace B** overwrites that pin with the selected line and current playhead time. Use **Undo** if you meant to navigate. **Show original** only switches the preview. **Export SRT** always saves the corrected times in a new file.
 
-**Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. **Compare** does the same on its cue side. Its sound side returns to the stored observation. Play the video, drag the app timeline or nudge to find the sound. A nudge by itself cannot confirm a match.
+**Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. **Compare** does the same on its cue side. Its sound side returns to the stored observation. A browser seek can land a few milliseconds away, so the button treats a paused position less than 5 ms from that sound as a match. It never rounds or replaces the saved observation. Play the video, drag the app timeline or nudge to find the sound. A nudge by itself cannot confirm a match.
 
 **Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Correct a bad mark by marking the same cue again. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
 
@@ -194,7 +194,7 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 
 The browser must be able to play your video. The sample uses WebM with VP9 and Opus. Playback and SRT downloads were tested in Chromium and Firefox on Windows. Seeking precision depends on the video and browser.
 
-Use a UTF-8 SRT up to 4 MiB and 12,000 cues. Each cue needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Separate cues with blank lines. Numbering is optional and overlaps are allowed. The preview displays markup as text.
+Use a UTF-8 SRT up to 4 MiB and 12,000 cues. Each cue needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Separate cues with blank lines. Numbering is optional and overlaps are allowed. The preview displays markup as text. A line beginning with a second time range inside the dialogue is treated as a missing separator, including a mistyped range such as `0:00:03.000 -->`. A rejected SRT leaves the previous edit and its downloads intact.
 
 Pins must have different subtitle starts and preserve time order. Negative starts, durations that round to zero and results reaching 100 hours block export. A short video can clip a preview while the SRT retains the full range. Inserted or missing scenes may require separate corrections for each segment.
 
@@ -204,11 +204,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L220) → [update](studio.js#L137) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L74) → [analyzeTiming](sync.js#L88) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L80) → [Review action](studio.js#L81) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L204) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L248) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L221) → [update](studio.js#L138) → [calibrate](sync.js#L52) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L74) → [analyzeTiming](sync.js#L89) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L81) → [Review action](studio.js#L81) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Compare the two searches | [Nearest and gap](studio.js#L205) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L249) → [serialize](sync.js#L40) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -253,7 +253,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 175 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [reviewing the decisive check](tests/review.test.js), [tap uncertainty](tests/uncertainty.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 179 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [reviewing the decisive check](tests/review.test.js), [tap uncertainty](tests/uncertainty.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 

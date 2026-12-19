@@ -13,9 +13,10 @@ function readSrt(raw, name) {
     const start = millis(times?.[1], where), end = millis(times?.[2], where)
     if (end <= start) throw Error(where + ' must end after it starts.')
 
-    // A second timing line in the dialogue usually means two blocks ran together.
+    // A second timing line usually means two blocks ran together. Catch near misses too.
+    // A stray decimal point in the next block should never turn an uncorrected timing line into dialogue.
     for (i = line + 2; lines[i]?.trim(); i += 2)
-      if (/^\s*\d\d:\d\d:\d\d,\d{3}\s*-->/.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
+      if (/^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*-->/.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
     if (i === line + 2) throw Error('Missing subtitle text after ' + where)
     if (cues.length >= 12000) throw Error('Use a track with at most 12,000 subtitles.')
     cues.push({ line, start, end, text: lines.slice(line + 2, i - 1).join('') })

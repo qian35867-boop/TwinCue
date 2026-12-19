@@ -230,3 +230,18 @@ test('all 100 hour prefixes round-trip without absorbing an hour digit into the 
     assert.equal(file.lines.join(''), input)
   }
 })
+
+test('a malformed second timing line cannot be hidden in the previous dialogue by a missing blank', () => {
+  for (const start of ['0:00:05.000', '00:00:05.000', '1:2:3,4', '00:00:05,00', '00:00:05']) {
+    const merged = '1\r\n' + time + '\r\nHello\r\n2\r\n  ' + start + ' --> 00:00:06,000\r\nWorld\r\n'
+    assert.throws(() => readSrt(merged), /Missing blank before line 5/)
+  }
+})
+
+test('ordinary dialogue with clock references, arrows or a score still round-trips unchanged', () => {
+  const dialogue = ['1:02 --> a time on the clock', 'At 12:34:56 --> meet here', '12:34:56 in the replay', '4:2']
+  const raw = '1\n' + time + '\n' + dialogue.join('\n') + '\n'
+  const parsed = readSrt(raw)
+  assert.equal(parsed.cues[0].text, dialogue.join('\n'))
+  assert.equal(serialize(parsed.lines, parsed.cues), raw)
+})

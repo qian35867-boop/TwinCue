@@ -79,7 +79,8 @@ function renderTiming(samples, latest = edit.marks[0]) {
   const stress = lowerBound > 50 ? `\nIf all marks are within ±50 ms, ≥${lowerBound - 50} ms remains` : ''
   const label = witness ? `Compare #${witness[0] + 1} sound ↔ cue · Any one speed misses by ≥${lowerBound} ms` : ''
   set($('limit'), { hidden: !witness, disabled: !witness || scrub.disabled, textContent: label + stress, onclick() {
-    const toCue = video.paused && selected === witness[0] && !edit.predicted && now() === witness[1]
+    // A browser can round the seek. Stay inside half a 10 ms nudge and never change the stored mark.
+    const toCue = video.paused && selected === witness[0] && !edit.predicted && Math.abs(now() - witness[1]) < 5
     pauseAt(toCue ? preview().cues[selected].start : witness[1], toCue)
     select(witness[0], null, true)
   } })
