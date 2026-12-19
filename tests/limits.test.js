@@ -5,7 +5,7 @@ const { studio, clip, srt, spans } = require('./test_fixture')
 
 // Independent feasibility test. For a slope to work, the three allowed intervals for the offset
 // must intersect. Eliminate the offset pairwise and intersect the resulting open intervals of slopes.
-// Use integer cross-products, even for times near the limits. Permit any slope and ignore unmarked
+// Use integer cross-products, even for times near the limits. Require forward motion and ignore unmarked
 // lines here. Extra constraints can raise the real minimum but must never make the bound unsafe.
 function attainable(starts, times, tolerance) {
   if (tolerance < 0) return false
@@ -14,7 +14,8 @@ function attainable(starts, times, tolerance) {
     const dx = BigInt(starts[j] - starts[i]), dy = BigInt(times[j] - times[i])
     return { min: dy - width, max: dy + width, dx }
   })
-  return intervals.every(a => intervals.every(b => a.min * b.dx < b.max * a.dx))
+  return intervals.every(a =>
+    a.max > 0n && intervals.every(b => a.min * b.dx < b.max * a.dx))
 }
 
 function compare(starts, times) {
@@ -26,11 +27,30 @@ function compare(starts, times) {
   return got
 }
 
-test('an independent offset-and-speed search agrees on 24,010 triples including half-millisecond ties', () => {
+test('an independent positive-speed search agrees on 24,010 triples including half-millisecond ties', () => {
   for (let a = 1; a <= 7; a++) for (let b = 1; b <= 7; b++) {
     for (let x = 0; x < 7; x++) for (let y = 0; y < 10; y++) for (let z = 0; z < 7; z++)
       compare([0, a, a + b], [x, y, z])
   }
+})
+
+test('a backward sequence can lie on a straight line and still require a large correction', () => {
+  assert.equal(compare([0, 1, 2], [10, 5, 0]), 5) // The entire span is reversed.
+  assert.equal(compare([0, 2, 3], [9, 3, 0]), 5) // 4.5 ms rounds up.
+  assert.equal(compare([0, 2, 3], [7, 7, 7]), 0) // Forward predictions can round to a tie.
+  assert.equal(compare([0, 1, 2], [7, 0, 1]), 4) // Largest drop comes first.
+  assert.equal(compare([0, 1, 2], [1, 2, 0]), 1) // Largest drop comes last.
+})
+
+test('a genuinely increasing pair of pins can have an out-of-order independent observation', () => {
+  const cues = [0, 1000, 2000].map(start => ({ start, end: start + 200 }))
+  const pins = [[1, 3000], [2, 3100]]
+  const check = [0, 4001]
+  const adjusted = calibrate(cues, pins).cues
+  const report = analyzeTiming(cues, adjusted, pins, [check])
+  assert.equal(report.lowerBound, 501)
+  assert.equal(report.witness, check)
+  assert.deepEqual(report.errors, [-1101])
 })
 
 test('half-up SRT rounding, very long tracks and near-cancellation stay exact', () => {

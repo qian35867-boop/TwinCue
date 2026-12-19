@@ -38,7 +38,7 @@ From the project folder, run `node --test tests/proof.test.js` with Node.js 24. 
 | --- | --- | --- |
 | Press **Recheck #4 (Pin B)** in the [pin example](https://qian35867-boop.github.io/TwinCue/?pin) | The player selects cue 4 and pauses at 14 s. Both downloads remain byte-for-byte identical. | [Pin example](tests/proof.test.js#L173) |
 | Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L127) |
-| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L308) · [analyzeTiming](sync.js#L147) |
+| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L308) · [analyzeTiming](sync.js#L148) |
 | Use **Export SRT** before and after excluding that check | Within each edition, the two files are identical, all four captions included. **Export copy** can change. | [Export check](tests/proof.test.js#L98) |
 | Allow any one observation to be wrong, then refit | The independent test finds **215 ms** and **0 ms** as the two best possible worst errors. | [All omissions](tests/proof.test.js#L61) · [Interval test](tests/test_speed_window.js#L18) |
 
@@ -172,7 +172,7 @@ For a quick browser check, double-click each demo pin in succession, then press 
 | `fit` | `update` clears the previous result before each calibration | The preview can switch back to `source`. Regular export always uses `fit`. |
 | `edit.marks` | Marking a sound replaces the observation at that start. Exclusion changes a flag. | The report uses active checks. Undo changes the pins and keeps the observations. |
 
-Open [the data types](sync.js#L5) and [the report fields](sync.js#L130) to see what each number means. A mark pairs a zero-based cue index with a time in milliseconds. The report names both the largest measured miss (`worstAt`) and the check behind the strongest bound (`witness`). They can point to different captions.
+Open [the data types](sync.js#L5) and [the report fields](sync.js#L131) to see what each number means. A mark pairs a zero-based cue index with a time in milliseconds. The report names both the largest measured miss (`worstAt`) and the check behind the strongest bound (`witness`). They can point to different captions.
 
 **Which observations can matter?** Call the check behind the strongest bound W. Dropping any observation outside A, B and W leaves that triple intact. Dropping W reuses the original bounds for the remaining checks. Dropping A or B takes one more pass each. The analysis grows linearly with the number of checks.
 
@@ -181,9 +181,9 @@ Each omission keeps its mark and its bound together. A unique zero suggests a re
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
 | Pin A or B | [Pin buttons](studio.js#L272) → [update](studio.js#L192) → [calibrate](sync.js#L86) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L78) → [renderTiming](studio.js#L117) → [analyzeTiming](sync.js#L147) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L123) → [Review action](studio.js#L127) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Recheck a suggested mark | [Omission costs](sync.js#L176) → [Recheck action](studio.js#L134) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
+| Listen for a different sound | [select](studio.js#L78) → [renderTiming](studio.js#L117) → [analyzeTiming](sync.js#L148) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L124) → [Review action](studio.js#L127) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Recheck a suggested mark | [Omission costs](sync.js#L177) → [Recheck action](studio.js#L134) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
 | Compare the two searches | [Nearest and gap](studio.js#L257) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
 | Export either file | [Download handler](studio.js#L298) → [serialize](sync.js#L64) | Only the clock fields change. The input, preview and undo stack survive. |
 

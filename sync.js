@@ -114,6 +114,7 @@ function calibrate(cues, pins) {
 // Sort the two pins and an independent check by subtitle time. The check can lie outside the pins.
 // An affine clock maps the middle start to the same fraction of the outer sounds' time span.
 // Its miss from that chord is at most twice the worst error before rounding.
+// A forward clock also preserves order after rounding. A backward jump of R ms costs at least ceil(R / 2).
 // The experiments guide derives the integer bound below for nearest-millisecond rounding.
 /**
  * @param {{start: number}[]} cues
@@ -121,9 +122,9 @@ function calibrate(cues, pins) {
  * @returns {number} A lower bound on the largest error, in milliseconds.
  */
 function minimumMiss(cues, ...marks) {
-  const [[a, x], [b, y], [c, z]] = points(cues, marks)
+  const [[a, x], [b, y], [c, z]] = points(cues, marks), reversal = Math.max(x - y, y - z, x - z)
   const span = BigInt(c - a), gap = BigInt(b - a) * BigInt(z - x) - span * BigInt(y - x)
-  return Number(((gap < 0n ? -gap : gap) + span) / (2n * span))
+  return Math.max(Math.ceil(reversal / 2), Number(((gap < 0n ? -gap : gap) + span) / (2n * span)))
 }
 
 /**

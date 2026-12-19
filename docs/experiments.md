@@ -39,6 +39,10 @@ If every rounded prediction is within an integer `M` ms of its mark, the unround
 
 This assumes one straight-line correction with nearest-millisecond rounding, ties up, and no clipping. Clamping negative times to zero would add a bend to the line. With ties to even, 1.5, 2.5 and 3.5 ms could all round to the marks 2, 2 and 4 ms. Those policies fall outside this proof.
 
+**A clock must run forward.** After rounding, a later subtitle cannot appear earlier. If two recorded sounds run backwards by `R` ms, the two corrections together must cover at least `R`. One must reach **ceil(R / 2)**. Take the larger of the straight-line bound and the largest such pair bound. For equally spaced starts with sounds at 4001, 3000 and 3100 ms, the straight line alone gives 275 ms. The first pair forces at least **501 ms**, even though the last two sounds make a valid pair of pins.
+
+[Check all 24,010 triples](../tests/limits.test.js) against an independent calculation that intersects the admissible speed intervals with positive speeds, including cases where recording order goes backwards.
+
 `minimumMiss` uses exact integers. TwinCue takes the strongest bound from A, B and each independent check in turn. With many marks or file constraints this bound can be lower than the best achievable result. Silence means no positive lower bound was found. Unchecked lines remain unknown.
 
 </details>
