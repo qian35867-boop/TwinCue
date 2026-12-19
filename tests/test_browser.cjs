@@ -136,6 +136,27 @@ async function run() {
       .replace('07,000', '06,800').replace('08,000', '07,800')
     await download('save', 'edit.en.synced.srt', raw)
     await download('balance', 'edit.en.balanced.srt', balanced)
+    // Two languages often share the full interval. They must remain separate native and exported cues.
+    const timing = '00:00:01,000 --> 00:00:02,000'
+    const simultaneous = '1\n' + timing + '\nHello\n\n2\n' + timing + '\nBonjour'
+    await upload('together.srt', simultaneous)
+    await page.waitForFunction(() => document.querySelector('#count').textContent.includes('together.srt'))
+    await ready()
+    assert.equal(await page.locator('#rows button').count(), 2)
+    await video.evaluate(v => { v.currentTime = 1.5 })
+    await ready()
+    await page.waitForFunction(() => document.querySelector('video').textTracks[0].activeCues.length === 2)
+    const both = await video.evaluate(v => Array.from(v.textTracks[0].activeCues, cue => cue.text).sort())
+    assert.deepEqual(both, ['Bonjour', 'Hello'])
+    await click('a')
+    assert.equal(await video.evaluate(v => v.textTracks[0].cues.length), 2)
+    const shifted = simultaneous.replaceAll(timing, '00:00:01,500 --> 00:00:02,500')
+    await download('save', 'together.synced.srt', shifted)
+    await control('media').setInputFiles(join(root, 'beacon.webm'))
+    await ready()
+    assert.equal(await video.evaluate(v => v.textTracks[0].cues.length), 2)
+    assert.equal(await control('save').isDisabled(), true)
+    console.log(engine, 'two simultaneous native captions and their exported bytes passed')
     assert.deepEqual(failures, [])
     console.log(engine, 'local import, failed replacement, two byte-exact downloads and offline use passed')
   } finally {

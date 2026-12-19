@@ -386,6 +386,15 @@ test('all small rounded fits obey both numbers on the replay button', t => {
     if (heard[0] >= heard[4]) continue
     const { marks, cues, report } = scenario(starts, heard)
     checked++
+    const drops = heard.flatMap((t, i) => heard.slice(i + 1).map(later => t - later))
+    const reversed = Math.ceil(Math.max(0, ...drops) / 2)
+    assert.ok(report.lowerBound >= reversed)
+    if (report.lowerBound) {
+      assert.equal(fits(cues, marks, report.lowerBound - 1), false)
+      const [i, heardTime] = report.witness
+      assert.ok(i !== 0 && i !== 4)
+      assert.notEqual(calibrate(cues, [marks[0], marks[4]]).cues[i].start, heardTime)
+    }
     if (report.oneOut) {
       for (const omitted of marks) {
         assert.equal(fits(cues, marks.filter(m => m !== omitted), report.oneOut - 1), false)
@@ -440,4 +449,49 @@ test('a one-millisecond tie never singles out a replay', () => {
     assert.equal(fits(cues, rest, 1), true)
   }
   assert.equal(report.recheck, undefined)
+})
+
+test('the strongest backward jump between internal checks is visible before any omission', () => {
+  const examples = [
+    { starts: [0, 5001, 5002, 10000], sounds: [0, 501, 500, 1000], floor: 1 },
+    { starts: [0, 5000, 5001, 10000], sounds: [0, 5100, 4900, 10000], floor: 100 },
+    { starts: [0, 5000, 5001, 5002, 10000], sounds: [0, 5100, 5000, 4900, 10000], floor: 101 }
+  ]
+  for (const { starts, sounds, floor } of examples) {
+    const { cues, marks, pins, checks, fit } = scenario(starts, sounds)
+    const local = Math.max(...checks.map(m => minimumMiss(cues, ...pins, m)))
+    assert.ok(local < floor)
+    for (const pair of [pins, pins.toReversed()]) {
+      for (const sample of [checks, checks.toReversed()]) {
+        const report = analyzeTiming(cues, fit, pair, sample)
+        assert.equal(report.lowerBound, floor)
+        // In the 1 ms example the second internal sound is on time. Replay the other one.
+        assert.equal(report.witness, floor === 1 ? checks[0] : checks.at(-1))
+        assert.equal(fits(cues, marks, floor - 1), false)
+        assert.equal(fits(cues, marks, floor), true)
+      }
+    }
+  }
+})
+
+test('a partial reversal always has an unpinned check for Compare', () => {
+  const starts = [100, 110, 120, 130, 140]
+  for (const sounds of [[20, 40, 25, 45, 50], [10, 15, 41, 30, 50]]) {
+    const { report, checks, cues, marks } = scenario(starts, sounds, 1, 3)
+    assert.ok(checks.includes(report.witness))
+    assert.equal(fits(cues, marks, report.lowerBound - 1), false)
+  }
+})
+
+test('Compare skips an on-time endpoint when the outer line exposes a late sound', () => {
+  const { cues, marks, pins, fit, checks } = scenario([0, 100, 200, 300], [0, 100, 200, 400], 1, 2)
+  for (const pair of [pins, pins.toReversed()]) {
+    for (const samples of [checks, checks.toReversed()]) {
+      const report = analyzeTiming(cues, fit, pair, samples)
+      assert.equal(report.lowerBound, 33)
+      assert.equal(report.witness, marks[3])
+      assert.equal(fit[report.witness[0]].start, 300)
+      assert.equal(report.witness[1], 400)
+    }
+  }
 })

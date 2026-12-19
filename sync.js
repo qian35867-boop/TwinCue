@@ -158,13 +158,19 @@ function analyzeTiming(src, fit, [a, b], checks) {
   // Each candidate places its third mark first, followed by the pair that defined the line.
   // Ignore a baseline's own endpoints. This also leaves a valid pair without checks at zero.
   const all = fit && a && b ? [...checks, a, b] : [], list = all.toSorted(([i], [j]) => src[i].start - src[j].start)
-  /** @param {Mark} p @param {Mark} q */
-  const test = (p, q) => all.map(m => ({ triple: [m, p, q], cost: m === p || m === q ? 0 : minimumMiss(src, p, q, m) }))
-  const cases = a && b ? test(a, b).concat(test(list[0], list[all.length - 1])) : []
-  // Stable order prefers the pins on a tie. Compare must visit an unpinned member of the winning triple.
-  // No valid fit gives null. Zero means that neither family proved a positive bound.
-  const { cost: best = null, triple = [] } = cases.sort((x, y) => y.cost - x.cost)[0] || {}
-  const witness = best ? triple.find(m => m !== a && m !== b) || null : null, [u, v, w] = triple
+  /** @param {Mark} p @param {Mark} q @param {Mark[]} xs Observations to test against this baseline. */
+  const test = (p, q, xs) => xs.map(m => ({ via: [m, p, q], cost: m === p || m === q ? 0 : minimumMiss(src, p, q, m) }))
+  let top = list[0], cases = a && b ? test(a, b, all).concat(test(list[0], list[all.length - 1], all)) : []
+
+  // A forward clock cannot play a later cue first. Compare every sound with the highest one seen so far.
+  // Test each backward pair with both pins. A distant pin can strengthen the bound by constraining the speed.
+  // The pins themselves are ordered, so at least one is always available.
+  for (const m of list) if (m[1] >= top[1]) top = m
+  else if (a && b) cases.push(...test(m, top, [a, b]))
+  // Stable order prefers the pins on a tie. Pins have zero error. A positive bound guarantees a check that actually misses.
+  // No valid fit gives null. Zero means that none of the tests proved a positive bound.
+  const { cost: best = null, via: triple = [] } = cases.sort((x, y) => y.cost - x.cost)[0] || {}
+  const witness = best ? triple.find(([i, t]) => track[i].start !== t) || null : null, [u, v, w] = triple
 
   /** @type {TimingReport} */
   const report = { errors, worstAt: misses.indexOf(Math.max(-low, high)), lowerBound: best, witness, copy: null }

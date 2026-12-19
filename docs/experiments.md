@@ -43,7 +43,7 @@ This assumes one straight-line correction with nearest-millisecond rounding, tie
 
 [Check all 24,010 triples](../tests/limits.test.js) against an independent calculation that intersects the admissible speed intervals with positive speeds, including cases where recording order goes backwards.
 
-`minimumMiss` uses integer arithmetic. For a fast lower bound, TwinCue tests every mark against two pairs, the pins and the earliest and latest marked starts. These tests can underestimate the true minimum. Silence means no positive bound was found. Unchecked lines remain unknown.
+`minimumMiss` uses integer arithmetic. For a fast lower bound, TwinCue tests every mark against two pairs, the pins and the earliest and latest marked starts. It also checks every sound against the latest earlier sound in subtitle order. These tests can underestimate the true minimum. Silence means no positive bound was found. Unchecked lines remain unknown.
 
 </details>
 
@@ -179,7 +179,7 @@ A mark pairs a subtitle start with the time of a sound. The calculation assumes 
 | Which tested triple gives the strongest limit at any speed and offset? | `witness`, `lowerBound` | A, B and #3 force at least 247 ms |
 | Which single pair could we reconsider to get below 30 ms? | `recheck` | #4, even though B has zero error at the current settings |
 
-Call the strongest positive bound **L**. Its three marks U, V and W can come from the pins and a check, or from the first and last marked starts and another mark. At least one is an independent check. **Compare** takes you to that check, preferring the third mark if it is unpinned.
+Call the strongest positive bound **L**. Its three marks U, V and W may come from the pins and a check, the outer marks and a third mark, or a backward jump and a pin. At least one is an independent check. **Compare** takes you to a check whose sound differs from the calibrated start. It skips an on-time endpoint even when that endpoint helps prove the bound.
 
 | Omission | What remains | Lower bound used |
 | --- | --- | --- |
@@ -197,6 +197,8 @@ For each of the first three rows, all survivors are tested against the indicated
 3. With two or more zeros, the evidence cannot single out one pair. No replay is suggested. The same applies if the pins are invalid, the original bound is zero, or there are fewer than two independent checks.
 
 **When do the two baselines disagree?** Try starts `[100, 110, 120, 130]` ms with sounds `[100, 110, 128, 130]` ms. Pin the first two. The pins alone prove 2 ms. The outer line proves 4 ms. The four omission costs are 4, 4, 0 and 2 ms, so the alternative to rechecking #3 costs at least **2 ms**.
+
+**Try two internal checks that cross.** Use starts `[0, 5000, 5001, 10000]` ms, sounds `[0, 5100, 4900, 10000]` ms and pins at both ends. Testing either internal observation alone proves at most 51 ms. Together they run backward by 200 ms. A forward clock must miss by at least **100 ms**. The [independent interval test](../tests/recheck.test.js) verifies the 100 ms result is attainable.
 
 **Try two distant checks that cross.** For starts `[0, 50, 100, 10000, 10001]` ms and sounds `[0, 110, 100, 10099, 10000]` ms, pin #1 and #3. The pin test points at #2 and proves 30 ms. The outer test points at #4 and proves 50 ms because the last two sounds run backwards by 99 ms. The five independent minima for omitting #1 through #5 are **50, 50, 50, 30 and 30 ms**. TwinCue reports at least **30 ms** after any single omission and offers no replay.
 

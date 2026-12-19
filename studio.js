@@ -57,8 +57,7 @@ const slots = (i, pair = pins()) => ['A', 'B'].filter((_, k) => pair[k] && start
  * @param {number} [prior] Player time before pausing, used to tell a real nudge from a clamped one.
  */
 function pauseAt(ms, predicted, prior = now()) {
-  video.pause()
-  if (ms != null && video.duration > 0) video.currentTime = Math.max(0, Math.min(ms / 1000, video.duration))
+  video.pause(); if (ms != null && video.duration) video.currentTime = Math.max(0, Math.min(ms / 1000, video.duration))
   // Store where the player actually landed, including a seek clamped to either end.
   edit.target = predicted ? now() : predicted === false || now() !== prior ? null : edit.target; showTime()
 }
@@ -86,9 +85,9 @@ const describe = (ms, off) => off ? 'Excluded' : ms ? Math.abs(ms) + (ms < 0 ? '
 /**
  * @param {number} index Zero-based cue index across all pages.
  * @param {number | null} [heard] An independent observation in ms. Selection alone never supplies one.
- * @param {boolean} [reveal] Scroll to a search result or a sound being reviewed.
+ * @param {'edit' | 'reveal'} [action] Invalidate a gap search on edits. Scroll only on navigation requests.
  */
-function select(index, heard, reveal = false) {
+function select(index, heard, action) {
   selected = index; showTime()
 
   if (heard != null) edit.marks = [[index, heard], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
@@ -98,14 +97,15 @@ function select(index, heard, reveal = false) {
   // Both checkboxes edit the same observation when cue three is selected.
   // Rebind on selection. Check that a mark exists before querying the hidden third row on shorter files.
   const byRow = new Map(edit.marks.map(m => [m[0], m])), hint = i => (demo ? ` · Bell at ${bells[i] / 1000}s` : '')
-  for (const [box, m] of [[$('skip'), byRow.get(index)], [$('third'), byRow.get(2)]]) set(box, {
-    checked: !!m?.skip, disabled: !m || slots(m[0]).length > 0, onchange() { m.skip = box.checked; select(m[0]) } })
+  for (const [box, m] of [[$('skip'), byRow.get(index)], [$('third'), byRow.get(2)]]) set(box, { checked: !!m?.skip,
+    disabled: !m || slots(m[0]).length > 0, onchange() { m.skip = box.checked; select(m[0], null, 'edit') } })
 
   // A downloaded SRT has no pins or listening notes. Protect manual work even after requesting an export.
   // Only attach the handler while there is something to lose. The browser decides whether to show a dialog.
   globalThis.onbeforeunload = !edit.builtIn && (a || b || edit.marks.length) ? e => e.preventDefault() : null
   $('reading').textContent = (count ? count + ' excluded · ' : '') + renderTiming(kept)
-  set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
+  // Keep All marked visible when moving between rows or listening to a stored check.
+  if (action === 'edit' || heard != null) set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
 
   // Suggest the next step, even if the user started with B.
   set($('steps'), { hidden: !demo, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
@@ -123,7 +123,7 @@ function select(index, heard, reveal = false) {
     time.textContent = clock(start) + (fit ? ' → ' : ' – ') + clock(t ?? end) + tag(i, t ?? start, slots(i).join(' & '))
     set(rows.children[j], { ariaPressed: String(i === index), onclick: () => select(i) }).replaceChildren(label, time)
   }
-  if (reveal) rows.children[index - base].scrollIntoView({ block: 'nearest' })
+  if (action === 'reveal') rows.children[index - base].scrollIntoView({ block: 'nearest' })
 }
 
 // The primary export always keeps the pins. An optional copy can trade pin accuracy for a smaller peak.
@@ -146,13 +146,13 @@ function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cue
   set($('limit'), { hidden: !witness, disabled: !witness || !ready, onclick() {
     // A browser may round a seek. Stay within half a 10 ms nudge of the stored sound.
     const toCue = selected === row && video.paused && edit.target == null && Math.abs(now() - sound) < 5
-    pauseAt(toCue ? preview().cues[row].start : sound, toCue); select(row, null, true)
+    pauseAt(toCue ? preview().cues[row].start : sound, toCue); select(row, null, 'reveal')
   }, textContent: witness ? `Compare #${row + 1} sound ↔ cue · Any speed misses ≥${lowerBound} ms${stress}` : '' })
 
   // Pass no measured time to select. Replaying a mark must never replace it.
   set($('listen'), { hidden: !recheck, disabled: !recheck || !ready,
     textContent: recheck ? `Recheck #${recheck.mark[0] + 1}${pin} · Omit it ≤1 ms · Others ≥${recheck.floor} ms` : '',
-    onclick() { pauseAt(recheck.mark[1], false); select(recheck.mark[0], null, true) } })
+    onclick() { pauseAt(recheck.mark[1], false); select(recheck.mark[0], null, 'reveal') } })
 
   const textContent = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +
     `${copy.max === lowerBound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
@@ -177,7 +177,6 @@ function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas
   // Some recordings have no duration metadata. In that case use the subtitle span.
   // A full track and its correction can have 24,000 ends. Never pass that many arguments to Math.max.
   scrub.max = ms > 0 && isFinite(ms) ? ms : files.flatMap(f => f?.cues || []).reduce((t, c) => Math.max(t, c.end), 1)
-  showTime() // A range may have clamped its value to the previous maximum.
 
   const scale = width / scrub.max, bar = (fillStyle, ...r) => set(ctx, { fillStyle }).fillRect(...r)
   for (const [file, y, ink] of [[source, 6, '#ffb189'], [fit, 30, '#67e3cf']])
@@ -213,7 +212,7 @@ function update(index = selected, mediaChanged = false) {
   const [a, b] = pins(), playable = video.readyState > 0 && video.duration > 0 && !video.error
 
   // Metadata events may repeat. Only the transition to ready positions the demo and builds captions.
-  if (mediaChanged && !video.error && playable === ready) return drawTimeline()
+  if (mediaChanged && !video.error && playable === ready) { drawTimeline(); return showTime() }
   if (playable && !ready && edit.builtIn) pauseAt(edit.guided ? bells[0] : bells[1], false)
 
   // Invalidate the previous export. Video failures leave a valid subtitle download available.
@@ -236,7 +235,8 @@ function update(index = selected, mediaChanged = false) {
   $('count').textContent = source ? `${source.crowded ? 'CC off · overlap' : source.name} · ${source.cues.length}` : ''
 
   // Refresh the list, timeline and native track together, once per edit.
-  select(index); drawTimeline(); previewTrack(ready ? undefined : [])
+  // Set the new range before select() synchronizes the playhead. Updating the range can clamp its thumb.
+  drawTimeline(); select(index, null, 'edit'); previewTrack(ready ? undefined : [])
 }
 
 // File lifecycle
@@ -277,7 +277,7 @@ $('near').onclick = $('next').onclick = ({ currentTarget: button }) => {
   const known = near ? [now()] : [...pins(), ...edit.marks].filter(m => m && !m.skip).map(([i]) => startOf(i))
   const gaps = cues.map(c => known.reduce((d, t) => Math.min(d, Math.abs(c.start - t)), Infinity))
   if (!near && !gaps.some(Boolean)) return set(button, { disabled: true, textContent: 'All marked' })
-  select(gaps.indexOf(gaps.reduce((a, b) => near ? Math.min(a, b) : Math.max(a, b))), null, true)
+  select(gaps.indexOf(gaps.reduce((a, b) => near ? Math.min(a, b) : Math.max(a, b))), null, 'reveal')
 }
 page.onchange = () => { rows.scrollTop = 0; select(Number(page.value)) }
 

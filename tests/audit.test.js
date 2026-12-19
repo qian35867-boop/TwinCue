@@ -556,3 +556,34 @@ test('the cue side of Compare can be left by native seeking without replacing th
   assert.equal(ui.player.currentTime, 8)
   assert.equal(ui.reading.textContent, before)
 })
+
+test('a completed gap search survives navigation and opens again when evidence changes', () => {
+  const ui = studio('?pin')
+  ui.ready()
+  ui.next.click()
+  function finished() {
+    assert.equal(ui.next.textContent, 'All marked')
+    assert.equal(ui.next.disabled, true)
+  }
+  finished()
+  ui.rows.children[2].click()
+  finished()
+  ui.near.click()
+  finished()
+  ui.limit.click()
+  finished()
+  ui.listen.click()
+  finished()
+  ui.third.checked = true
+  ui.third.onchange()
+  assert.equal(ui.next.textContent, 'Find gap')
+  assert.equal(ui.next.disabled, false)
+  suggest(ui, 3)
+  ui.third.checked = false
+  ui.third.onchange()
+  ui.next.click()
+  finished()
+  ui.undo.click()
+  assert.equal(ui.next.textContent, 'Find gap')
+  assert.equal(ui.next.disabled, true)
+})

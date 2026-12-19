@@ -37,7 +37,7 @@ for (const [id, slot, cue] of actions)
 
 The index identifies the caption. Its original start identifies the sound being checked. A new mark at the same start replaces the old one, while only the exact recorded row can exclude it. Both checkboxes look up that same observation.
 
-[studio.js · lines 94–102](../studio.js#L94-L102)
+[studio.js · lines 93–101](../studio.js#L93-L101)
 
 ~~~js
 if (heard != null)
@@ -63,7 +63,7 @@ for (const [box, m] of [
     disabled: !m || slots(m[0]).length > 0,
     onchange() {
       m.skip = box.checked
-      select(m[0])
+      select(m[0], null, 'edit')
     }
   })
 ~~~
@@ -89,23 +89,32 @@ function minimumMiss(cues, ...marks) {
 
 ## 4. Find evidence beyond the pins
 
-A long extrapolation can magnify a small change of speed. Test both the pin pair and the outermost marked starts. Sorting by cost gives a winning triple. Compare chooses an unpinned mark from it, even when a pin is the point in the middle.
+A long extrapolation can magnify a small change of speed. Test both the pin pair and the outermost marked starts. For each backward jump, try the pair with both pins. Sorting by cost gives a winning triple. Compare chooses a member of that triple with nonzero error. It skips both pins and any check that already matches.
 
-[sync.js · lines 160–167](../sync.js#L160-L167)
+[sync.js · lines 160–173](../sync.js#L160-L173)
 
 ~~~js
 const all = fit && a && b ? [...checks, a, b] : [],
   list = all.toSorted(([i], [j]) => src[i].start - src[j].start)
-const test = (p, q) =>
-  all.map(m => ({
-    triple: [m, p, q],
+const test = (p, q, xs) =>
+  xs.map(m => ({
+    via: [m, p, q],
     cost: m === p || m === q ? 0 : minimumMiss(src, p, q, m)
   }))
-const cases =
-  a && b ? test(a, b).concat(test(list[0], list[all.length - 1])) : []
-const { cost: best = null, triple = [] } =
+let top = list[0],
+  cases =
+    a && b
+      ? test(a, b, all).concat(test(list[0], list[all.length - 1], all))
+      : []
+
+for (const m of list)
+  if (m[1] >= top[1]) top = m
+  else if (a && b) cases.push(...test(m, top, [a, b]))
+const { cost: best = null, via: triple = [] } =
   cases.sort((x, y) => y.cost - x.cost)[0] || {}
-const witness = best ? triple.find(m => m !== a && m !== b) || null : null,
+const witness = best
+    ? triple.find(([i, t]) => track[i].start !== t) || null
+    : null,
   [u, v, w] = triple
 ~~~
 
@@ -113,7 +122,7 @@ const witness = best ? triple.find(m => m !== a && m !== b) || null : null,
 
 Omitting anything outside the winning triple leaves its bound intact. For the other three choices, test the two surviving members and the outermost marks. Check for reversals as well. A replay needs a strict separation. The chosen omission can reach 1 ms or better, and every other choice costs at least 2 ms. [See why this works](experiments.md#why-the-suggestion-is-conditional).
 
-[sync.js · lines 171–194](../sync.js#L171-L194)
+[sync.js · lines 177–200](../sync.js#L177-L200)
 
 ~~~js
 if (best && checks.length > 1) {
