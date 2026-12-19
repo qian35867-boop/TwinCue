@@ -37,8 +37,8 @@ From the project folder, run `node --test tests/proof.test.js` with Node.js 24. 
 | Try it | Expected result | Evidence |
 | --- | --- | --- |
 | Press **Recheck #4 (Pin B)** in the [pin example](https://qian35867-boop.github.io/TwinCue/?pin) | The player selects cue 4 and pauses at 14 s. Both downloads remain byte-for-byte identical. | [Pin example](tests/proof.test.js#L173) |
-| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L127) |
-| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L309) · [analyzeTiming](sync.js#L148) |
+| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L128) |
+| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L310) · [analyzeTiming](sync.js#L148) |
 | Use **Export SRT** before and after excluding that check | Within each edition, the two files are identical, all four captions included. **Export copy** can change. | [Export check](tests/proof.test.js#L98) |
 | Allow any one observation to be wrong, then refit | The independent test finds **215 ms** and **0 ms** as the two best possible worst errors. | [All omissions](tests/proof.test.js#L61) · [Interval test](tests/test_speed_window.js#L18) |
 
@@ -104,7 +104,7 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 
 **Replace A** or **Replace B** overwrites that pin with the selected line and current playhead time. Use **Undo** if you meant to navigate. **Show original** only switches the preview. **Export SRT** always saves the corrected times in a new file.
 
-**Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. **Compare** does the same on its cue side. Its sound side returns to the stored observation. A browser seek can land a few milliseconds away, so the button treats a paused position less than 5 ms from that sound as a match. It never rounds or replaces the saved observation. Play the video, drag the app timeline or nudge to find the sound. A nudge by itself cannot confirm a match.
+**Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. **Compare** does the same on its cue side. Its sound side returns to the stored observation. A browser seek can land a few milliseconds away, so the button treats a paused position less than 5 ms from that sound as a match. It never rounds or replaces the saved observation. Play the video, drag the app timeline or nudge to find the sound. Dragging or nudging without moving the clock leaves the lock in place, including at either end of the video. A nudge by itself cannot confirm a match.
 
 **Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
 
@@ -180,12 +180,12 @@ Each omission keeps its mark and its bound together. A unique zero suggests a re
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L273) → [update](studio.js#L193) → [calibrate](sync.js#L86) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L78) → [renderTiming](studio.js#L117) → [analyzeTiming](sync.js#L148) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L124) → [Review action](studio.js#L127) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Recheck a suggested mark | [Omission costs](sync.js#L177) → [Recheck action](studio.js#L134) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
-| Compare the two searches | [Nearest and gap](studio.js#L258) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L299) → [serialize](sync.js#L64) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L274) → [update](studio.js#L194) → [calibrate](sync.js#L86) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L79) → [renderTiming](studio.js#L118) → [analyzeTiming](sync.js#L148) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L124) → [Review action](studio.js#L128) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Recheck a suggested mark | [Omission costs](sync.js#L177) → [Recheck action](studio.js#L135) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
+| Compare the two searches | [Nearest and gap](studio.js#L259) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L300) → [serialize](sync.js#L64) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 

@@ -48,12 +48,13 @@ const sharesPin = i => pins().some(pin => pin && startOf(pin[0]) === startOf(i))
 // A pause without a seek leaves the prediction guard alone. Only an independent time unlocks Mark sound.
 /**
  * @param {number | string} [ms] An omitted time pauses in place without changing the prediction guard.
- * @param {boolean} [predicted] True when the destination came from a computed subtitle time.
+ * @param {boolean} [predicted] True for a computed cue, false for a stored sound.
+ *   Leave this out for manual seeks. The player can clamp a nudge to the same millisecond at either end.
  */
-function pauseAt(ms, predicted = ms == null && edit.predicted, end = video.duration) {
-  video.pause(); edit.predicted = predicted
+function pauseAt(ms, predicted, end = video.duration, prior = now()) {
+  video.pause()
   if (ms != null && end > 0) video.currentTime = Math.max(0, Math.min(ms / 1000, end))
-  showTime()
+  edit.predicted = predicted ?? (edit.predicted && (ms == null || now() === prior)); showTime()
 }
 
 // On media events, just update the clock and the state of the measurement button.
@@ -133,7 +134,7 @@ function renderTiming(kept, checks = kept.filter(([i]) => !sharesPin(i)), cues =
   // Pass no measured time to select. Replaying a mark must never replace it.
   set($('listen'), { hidden: !recheck, disabled: !recheck || !ready,
     textContent: recheck ? `Recheck #${recheck.mark[0] + 1}${pin} · Omit any other mark → ≥${recheck.floor} ms` : '',
-    onclick() { pauseAt(recheck.mark[1]); select(recheck.mark[0], null, true) } })
+    onclick() { pauseAt(recheck.mark[1], false); select(recheck.mark[0], null, true) } })
 
   const textContent = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +
     `${copy.max === lowerBound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
@@ -195,7 +196,7 @@ function update(index = selected, mediaChanged = false, [a, b] = pins(), wasRead
 
   // Metadata events may repeat. Only the transition to ready positions the demo and builds captions.
   if (mediaChanged && !video.error && ready === wasReady) return drawTimeline()
-  if (ready && !wasReady && edit.builtIn) pauseAt(edit.guided ? bells[0] : bells[1])
+  if (ready && !wasReady && edit.builtIn) pauseAt(edit.guided ? bells[0] : bells[1], false)
 
   // Invalidate the previous export. Video failures leave a valid subtitle download available.
   fit = null; raw.checked = false
@@ -272,7 +273,7 @@ $('reset').onclick = () => { edit.history.push([null, null]); update() }
 // Demo time comes from the bell even if the previous seek is still in flight.
 const actions = [['a', 0], ['b', 1], ['check', null], ['first', 0, 0], ['last', 1, 2], ['middle', null, 1]]
 for (const [id, slot, cue] of actions) $(id).onclick = () => {
-  pauseAt(bells[cue])
+  pauseAt(bells[cue], cue == null ? undefined : false)
   const i = cue ?? selected, ms = bells[cue] ?? now(), prior = pins()[slot], isCheck = slot === null
   // Neither a check nor an unchanged pin needs an undo step. Only a check records a new sound.
   if (isCheck || (prior?.[0] === i && prior[1] === ms)) return select(i, isCheck ? ms : null)

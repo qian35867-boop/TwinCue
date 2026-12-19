@@ -309,3 +309,62 @@ test('out-of-order files and duplicate starts agree with an exhaustive independe
   suggest(ui, null)
   assert.match(ui.reading.textContent, /65 checks · On time so far/)
 })
+
+test('a seek must move at least one millisecond to release a predicted time at either edge', async () => {
+  const ui = await open([0, 8000, 25000])
+  ui.ready(20.0004)
+  for (const [index, outside, inside] of [[0, 'back', 'ahead'], [2, 'ahead', 'back']]) {
+    ui.rows.children[index].click()
+    ui.jump.click()
+    const edge = index === 0 ? 0 : 20000
+    const reading = ui.reading.textContent
+    for (const shiftKey of [false, true]) {
+      ui[outside].onclick({ currentTarget: ui[outside], shiftKey })
+      assert.equal(Math.round(ui.player.currentTime * 1000), edge)
+      ui.player.onseeked()
+      assert.equal(ui.check.disabled, true)
+      ui.scrub.value = String(edge)
+      ui.scrub.oninput()
+      ui.check.click()
+      assert.equal(ui.reading.textContent, reading)
+      assert.equal(ui.check.disabled, true)
+    }
+    ui[inside].onclick({ currentTarget: ui[inside], shiftKey: true })
+    assert.equal(Math.abs(Math.round(ui.player.currentTime * 1000) - edge), 10)
+    assert.equal(ui.check.disabled, false)
+  }
+})
+
+test('an unmoved scrubber stays locked, but a known bell can be revisited at the same time', () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.rows.children[1].click()
+  ui.jump.click()
+  assert.equal(ui.player.currentTime, 8)
+  ui.scrub.oninput()
+  assert.equal(ui.check.disabled, true)
+  ui.middle.click()
+  assert.equal(ui.player.currentTime, 8)
+  assert.equal(ui.check.disabled, false)
+  assert.match(ui.reading.textContent, /On time/)
+})
+
+test('rechecking a saved sound at the current millisecond unlocks without changing any marks', async () => {
+  // Cue 5 is an unmarked extra subtitle at the saved sound of cue 3.
+  const ui = await open([2000, 8000, 9420, 14000, 8420])
+  act(ui, 1, 'a', 2000)
+  act(ui, 4, 'b', 14000)
+  act(ui, 2, 'check', 8000)
+  act(ui, 3, 'check', 8420)
+  ui.rows.children[4].click()
+  ui.jump.click()
+  assert.equal(ui.player.currentTime, 8.42)
+  assert.equal(ui.check.disabled, true)
+  const reading = ui.reading.textContent
+  ui.listen.click()
+  assert.equal(ui.player.currentTime, 8.42)
+  assert.equal(ui.check.disabled, false)
+  assert.equal(ui.reading.textContent, reading)
+})
