@@ -1,14 +1,13 @@
 const $ = id => document.getElementById(id)
 const player = $('player'), rows = $('rows'), original = $('original'), scrub = $('scrub')
-const page = $('page'), pageSize = 50
-const track = player.addTextTrack('subtitles', 'TwinCue')
+const page = $('page'), pageSize = 50, track = player.addTextTrack('subtitles', 'TwinCue')
 const clock = ms => stamp(ms).replace(',', '.')
 const now = () => Math.round(player.currentTime * 1000)
 const sounds = [[3000, 'One low chime'], [10000, 'Two rising notes'], [17000, 'Three bright bells']]
 const sample = readSrt(sounds.map(([t, text], i) =>
   `${i + 1}\n${stamp(t)} --> ${stamp(t + 2100)}\n[${text}]`).join('\n\n'), 'Beacon Bay.srt')
-let source, corrected, selected, edits, pending
-const visibleCues = () => original.checked || !corrected ? source?.cues : corrected
+let source, result, selected, edits, pending
+const visibleCues = () => (original.checked ? source : result || source)?.cues
 
 // With no target, pause on the exact current frame without starting another seek.
 function pauseAt(ms) {
@@ -24,7 +23,7 @@ function select(index) {
   if (rows.children.length !== group.length) rows.replaceChildren(...group.map(() => document.createElement('button')))
   for (const [j, cue] of group.entries()) {
     const i = base + j, button = rows.children[j], time = document.createElement('small')
-    time.textContent = clock(cue.start) + (corrected ? ' → ' + clock(corrected[i].start) : ' – ' + clock(cue.end))
+    time.textContent = clock(cue.start) + (result ? ' → ' + clock(result.cues[i].start) : ' – ' + clock(cue.end))
     button.setAttribute('aria-pressed', String(i === index))
     button.replaceChildren(pad(i + 1) + '\u2003' + cue.text, time)
     button.onclick = () => select(i)
@@ -33,24 +32,26 @@ function select(index) {
 
 // Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
 function draw() {
-  const ctx = $('bars').getContext('2d'), width = ctx.canvas.width
+  const ctx = $('bars').getContext('2d'), width = ctx.canvas.width, ms = Math.round(player.duration * 1000)
   ctx.clearRect(0, 0, width, ctx.canvas.height)
   // Some recordings have no duration metadata. In that case use the subtitle span.
-  const ms = Math.round(player.duration * 1000)
   const extent = list => (list || []).reduce((end, cue) => Math.max(end, cue.end), 1)
-  scrub.max = ms > 0 && Number.isFinite(ms) ? ms : Math.max(extent(source?.cues), extent(corrected))
+  scrub.max = ms > 0 && Number.isFinite(ms) ? ms : Math.max(extent(source?.cues), extent(result?.cues))
   scrub.value = now() // A range may have clamped its value to the previous maximum.
   const scale = width / scrub.max
-  for (const [cues, y, ink] of [[source?.cues, 6, '#ffb189'], [corrected, 30, '#67e3cf']]) {
+  for (const [cues, y, ink] of [[source?.cues, 6, '#ffb189'], [result?.cues, 30, '#67e3cf']]) {
     ctx.fillStyle = ink
     for (const c of cues || []) ctx.fillRect(c.start * scale, y, (c.end - c.start) * scale, 12)
   }
   ctx.fillStyle = '#ffffff96'
   if (source === sample) for (const ms of [2000, 8000, 14000]) ctx.fillRect(ms * scale, 1, 3, 46)
+  ctx.fillStyle = '#ffe066'
+  for (const [, at] of edits.at(-1).filter(Boolean)) ctx.fillRect(Math.min(at * scale, width - 6), 25, 6, 22)
 }
 
 // Use native cues for full screen. Leave room for the playback controls.
 function preview(cues = visibleCues() || []) {
+  if (source === sample && cues[1]) $('proof').textContent = cues[1].start / 1000 + 's'
   track.mode = 'hidden'
   while (track.cues.length) track.removeCue(track.cues[track.cues.length - 1])
   for (const { start, end, text } of cues) {
@@ -59,36 +60,35 @@ function preview(cues = visibleCues() || []) {
   }
   track.mode = 'showing'
 }
-function message(text, error = false) {
-  $('status').textContent = text
-  $('status').classList.toggle('error', error)
-}
+const message = (textContent, error) => Object.assign($('status'), { textContent, className: error ? 'error' : '' })
 
 // Always calculate from the original file, including after replacing either pin.
 function update(event) {
   const pins = edits.at(-1), ready = player.readyState > 0 && player.duration > 0 && !player.error
-  if (event?.type === 'durationchange' && ready === !scrub.disabled) return draw()
-  if (event?.type === 'loadedmetadata' && source === sample) pauseAt(2000)
+  // Duration and metadata can arrive in either order. Build the native track just once when playback becomes ready.
+  if (event && !player.error && ready === !scrub.disabled) return draw()
+  if (ready && scrub.disabled && source === sample) pauseAt(2000)
   scrub.disabled = $('back').disabled = $('ahead').disabled = !ready
   $('near').disabled = $('jump').disabled = $('a').disabled = $('b').disabled = !source || !ready
   $('steps').hidden = source !== sample || !ready
   $('undo').disabled = edits.length === 1
   $('reset').disabled = !pins.some(Boolean)
   original.checked = false
-  corrected = null
+  result = null
   try {
-    if (pins.some(Boolean)) corrected = align(source.cues, pins)
+    if (pins.some(Boolean)) result = calibrate(source.cues, pins)
     if (player.error) throw Error('Cannot play this video. Try another format.')
     const help = !source ? 'Open an SRT file.' : !ready ? 'Open a video.' : 'Pin a cue at the start of its sound.'
-    const next = corrected?.length === 1 ? 'Ready to export.' : `Shifted. Set ${pins[0] ? 'B' : 'A'} for drift.`
-    message(!corrected ? help : pins.every(Boolean) ? corrected.length + ' cues retimed. Try Show original.' : next)
+    const next = result?.cues.length === 1 ? 'Ready to export.' : `Set ${pins[0] ? 'B' : 'A'} for drift.`
+    if (!result) message(help)
+    else if (pins.every(Boolean)) message(`Time scale ${result.scale.toPrecision(6)}× · SRT uses new times.`)
+    else message(`Shift ${result.shift > 0 ? '+' : ''}${result.shift} ms · ${next}`)
   } catch (error) { message(error.message, true) }
-  original.disabled = !ready || !corrected
-  $('save').disabled = !corrected
+  original.disabled = !ready || !result
+  $('save').disabled = !result
   select(selected)
   const label = (key, pin) => pin ? key + ' · #' + (pin[0] + 1) + ' · ' + clock(pin[1]) : 'Set ' + key
-  $('a').textContent = label('A', pins[0])
-  $('b').textContent = label('B', pins[1])
+  for (const [i, id] of ['a', 'b'].entries()) $(id).textContent = label(id.toUpperCase(), pins[i])
   draw()
   preview(ready ? visibleCues() : [])
 }
@@ -123,8 +123,7 @@ scrub.oninput = () => pauseAt(scrub.value)
 $('back').onclick = $('ahead').onclick = e => pauseAt(now() + Number(e.currentTarget.value) * (e.shiftKey ? 10 : 100))
 $('jump').onclick = () => pauseAt(visibleCues()[selected].start)
 $('near').onclick = () => {
-  const cues = visibleCues(), at = now()
-  const distance = cue => Math.abs(cue.start - at)
+  const cues = visibleCues(), at = now(), distance = cue => Math.abs(cue.start - at)
   select(cues.reduce((best, cue, i) => distance(cue) < distance(cues[best]) ? i : best, 0))
   rows.children[selected % pageSize].scrollIntoView({ block: 'nearest' })
 }
@@ -135,8 +134,10 @@ $('undo').onclick = () => { edits.pop(); update() }
 $('reset').onclick = () => { edits.push([null, null]); update() }
 function pin(slot, index = selected, time) {
   pauseAt(time)
+  const prior = edits.at(-1)[slot], ms = time ?? now()
+  if (prior?.[0] === index && prior[1] === ms) return select(index)
   selected = index
-  edits.push(edits.at(-1).with(slot, [index, time ?? now()]))
+  edits.push(edits.at(-1).with(slot, [index, ms]))
   update()
 }
 for (const [slot, id] of ['a', 'b'].entries()) $(id).onclick = () => pin(slot)
@@ -161,11 +162,10 @@ $('file').onchange = $('media').onchange = async ({ target }) => {
   }
 }
 $('save').onclick = () => {
-  const link = document.createElement('a')
-  link.download = source.name.replace(/(?:\.synced)?\.srt$/i, '') + '.synced.srt'
-  link.href = URL.createObjectURL(new Blob([serialize(source.lines, corrected)], { type: 'application/x-subrip' }))
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+  const download = source.name.replace(/(?:\.synced)?\.srt$/i, '') + '.synced.srt'
+  const href = URL.createObjectURL(new Blob([serialize(source.lines, result.cues)], { type: 'application/x-subrip' }))
+  Object.assign(document.createElement('a'), { download, href }).click()
+  setTimeout(() => URL.revokeObjectURL(href), 30000)
 }
 $('demo').onclick = () => { pending = null; load(sample) }
 $('demo').onclick()

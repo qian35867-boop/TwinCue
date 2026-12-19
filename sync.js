@@ -24,7 +24,7 @@ function readSrt(raw, name) {
 }
 
 // Pins are [cue index, playhead ms]. A single pin moves both ends by a fixed offset.
-function align(cues, pins) {
+function calibrate(cues, pins) {
   const points = pins.filter(Boolean).map(([i, at]) => [cues[i].start, at]).sort(([a], [b]) => a - b)
   const [[x, y] = [0, 0], [u, v] = [x + 1, y + 1]] = points
   if (x === u) throw Error('Pick two subtitles with different start times.')
@@ -33,7 +33,7 @@ function align(cues, pins) {
   // Use a common denominator and round each endpoint only once.
   const numerator = t => BigInt(y) * run + BigInt(t - x) * rise
   const nearest = n => Number((n + run / 2n) / run)
-  return cues.map((cue, i) => {
+  const adjusted = cues.map((cue, i) => {
     const label = 'Subtitle ' + (i + 1), left = numerator(cue.start)
     // A positive slope keeps the start below the end. Check the lower bound before rounding.
     if (left < 0n) throw Error(label + ' would start before zero.')
@@ -42,6 +42,8 @@ function align(cues, pins) {
     if (start === end) throw Error(label + ' would be shorter than 1 ms after rounding.')
     return { ...cue, start, end }
   })
+  // Report the first pin's offset and interval ratio. The display precision never feeds back into timing.
+  return { cues: adjusted, shift: y - x, scale: (v - y) / (u - x) }
 }
 
 const pad = (n, width = 2) => String(Math.floor(n)).padStart(width, '0')
@@ -55,4 +57,4 @@ function serialize(lines, cues) {
   return copy.join('')
 }
 
-if (typeof module !== 'undefined') module.exports = { readSrt, align, stamp, serialize }
+if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, stamp, serialize }

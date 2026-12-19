@@ -3,7 +3,7 @@ body { margin: auto; width: min(94%,1120px); font: 15px "Segoe UI",sans-serif; c
 header, h1, .bar, footer, nav, #pins, aside div, button, label { display: flex; align-items: center; gap: 10px }
 header { padding: clamp(12px,2vh,24px) 0; flex-wrap: wrap }
 h1, h2 { margin: 0; letter-spacing: -.035em }
-button, header label { background: #fff; color: #223; border: 1px solid #d9dbea; border-radius: 9px; cursor: pointer }
+button, header label, select { background: #fff; border: 1px solid #d9dbea; border-radius: 9px; cursor: pointer }
 button, header label { justify-content: center; font: 600 14px "Segoe UI",sans-serif; gap: 7px; padding: 10px 14px }
 [type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
 button:enabled:hover, header label:is(:hover,:focus-within) { outline: 2px solid #8371fa; outline-offset: 1px }
@@ -22,18 +22,18 @@ canvas { background: repeating-linear-gradient(transparent 0 6px, #353857 6px 18
 #scrub::-webkit-slider-thumb { appearance: none; background: white; width: 4px; height: 48px; border-radius: 4px }
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
 nav, article footer { padding: clamp(4px, 10vh - 62px, 9px) 18px; flex-wrap: wrap }
-nav button { font-size: 13px; padding: 8px }
+nav button, select { font-size: 13px; padding: 8px; color: inherit }
 output { font: bold 15px Consolas,monospace }
 #jump, #demo, #undo, footer label { margin-left: auto; flex-shrink: 0; gap: 5px }
 footer, span, small, #status { color: #60627c; font-size: 14px }
 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { justify-content: center; padding: 20px; border-top: 1px solid #e9eaf3 }
+footer:has(:checked) label { color: #9c4114; font-weight: 700 }
 [type=checkbox] { accent-color: #5441df; width: 16px; height: 16px }
 aside { padding: 12px 18px 15px; background: #f0efff; border-radius: 0 0 17px 17px; color: #373168 }
 aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 10px 1px; border-color: #c4befa }
 #panel { display: flex; flex-direction: column; padding: 20px; flex: 1 1 365px; align-self: stretch }
 .bar { justify-content: space-between; min-height: 40px }
-select { color: #5140ce; padding: 6px; border: 1px solid #d9dbea; border-radius: 7px; font: inherit }
 #rows { display: grid; align-content: start; gap: 10px; contain: size; overflow: auto; flex: 1 0 272px; padding: 4px }
 #rows button { padding: 16px; text-align: left; display: block; overflow-wrap: anywhere; white-space: pre-line }
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }

@@ -25,13 +25,9 @@ function studio() {
     revokeObjectURL(key) { blobs.delete(key) }
   }
   function node(tag) {
-    const classes = new Set()
     return {
       tag, children: [], textContent: '', attributes: {}, style: {}, disabled: false, checked: false, value: '',
-      classList: {
-        contains: key => classes.has(key),
-        toggle: (key, on) => on ? classes.add(key) : classes.delete(key)
-      },
+      className: '',
       append(...children) { this.children.push(...children) },
       add(option) { this.children.push(option) },
       scrollIntoView(options) { this.scrolled = options.block },
@@ -267,7 +263,7 @@ test('malformed or invalid UTF-8 leaves the previous track intact', async () => 
   ui.ready()
   for (const bad of [srt('bad'), srt(new Uint8Array([255, 254, 0]))]) {
     await ui.choose(ui.file, bad)
-    assert.equal(ui.status.classList.contains('error'), true)
+    assert.equal(ui.status.className === 'error', true)
     assert.equal(ui.track.cues.length, 3)
     assert.equal(ui.player.src, 'beacon.webm')
     assert.equal(ui.file.value, '')
@@ -370,11 +366,11 @@ test('a later local file wins over a slow read or a delayed error', async () => 
     else fail(Error('Slow read failed'))
     await reading
     assert.equal(ui.rows.children[0].children[0], '01\u2003New content')
-    assert.equal(ui.status.classList.contains('error'), false)
+    assert.equal(ui.status.className === 'error', false)
     await ui.choose(ui.media, clip)
     ui.ready()
     assert.equal(ui.track.cues[0].text, 'New content')
-    assert.equal(ui.status.classList.contains('error'), false)
+    assert.equal(ui.status.className === 'error', false)
   }
 })
 
@@ -391,7 +387,7 @@ test('video errors disable both navigation paths and pins until a good file load
   ui.ready()
   assert.equal(ui.near.disabled, false)
   assert.equal(ui.a.disabled, false)
-  assert.equal(ui.status.classList.contains('error'), false)
+  assert.equal(ui.status.className === 'error', false)
 })
 
 test('replacing media detaches old cues before load and reserves space for native controls', async () => {
@@ -499,6 +495,7 @@ test('nudges stop at both ends and still work for video with unknown duration', 
   ui.player.currentTime = 19.99
   ui.ahead.click()
   assert.equal(ui.player.currentTime, 20)
+  ui.demo.click()
   ui.ready(Infinity)
   ui.ahead.click()
   assert.equal(ui.player.currentTime, 2.1)
@@ -535,11 +532,11 @@ test('importing a good SRT does not hide a video error, and replacing the video 
   ui.player.onerror()
   await ui.choose(ui.file, srt())
   assert.match(ui.status.textContent, /cannot play/i)
-  assert.equal(ui.status.classList.contains('error'), true)
+  assert.equal(ui.status.className === 'error', true)
   for (const key of ['a', 'b', 'back', 'ahead', 'near', 'jump', 'scrub', 'save']) assert.ok(ui[key].disabled, key)
   await ui.choose(ui.media, clip)
   ui.ready()
-  assert.equal(ui.status.classList.contains('error'), false)
+  assert.equal(ui.status.className === 'error', false)
   assert.equal(ui.scrub.disabled, false)
   assert.equal(ui.rows.children.length, 2)
 })
@@ -551,7 +548,7 @@ test('an empty file selection never drops a working setup or reports a decoding 
   for (const picker of [ui.media, ui.file]) {
     await ui.choose(picker, undefined)
     assert.equal(ui.player.src, 'beacon.webm')
-    assert.equal(ui.status.classList.contains('error'), false)
+    assert.equal(ui.status.className === 'error', false)
     assert.equal(ui.save.disabled, false)
     assert.equal(ui.track.cues[1].startTime, 9)
   }
@@ -824,7 +821,7 @@ test('undo restores valid timings after a bad pin, without moving the playhead o
   ui.undo.click()
   assert.equal(ui.chosen.textContent, 'Selected cue 2')
   assert.equal(ui.player.currentTime, 8)
-  assert.equal(ui.status.classList.contains('error'), false)
+  assert.equal(ui.status.className === 'error', false)
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 14])
   ui.save.click()
   assert.equal(await ui.downloads[0].blob.text(), await ui.downloads[1].blob.text())
@@ -975,4 +972,194 @@ test('a late playback failure protects the last valid export but disables previe
   ui.ready()
   assert.equal(ui.save.disabled, true)
   assert.equal(ui.a.disabled, false)
+})
+
+test('the demo readout always follows the visible cue, including manual tweaks and comparison', async () => {
+  const ui = studio()
+  ui.ready()
+  assert.equal(ui.proof.textContent, '10s')
+  ui.first.click()
+  assert.equal(ui.proof.textContent, '9s')
+  assert.match(ui.status.textContent, /Shift -1000 ms.*Set B/)
+  ui.last.click()
+  assert.equal(ui.proof.textContent, '8s')
+  assert.match(ui.status.textContent, /Time scale 0\.857143×/)
+  ui.back.click()
+  ui.b.click()
+  assert.equal(ui.proof.textContent, '7.95s')
+  assert.equal(ui.track.cues[1].startTime, 7.95)
+  assert.match(ui.status.textContent, /0\.850000×/)
+  ui.original.checked = true
+  ui.original.onchange()
+  assert.equal(ui.proof.textContent, '10s')
+  ui.save.click()
+  const exported = readSrt(await ui.downloads[0].blob.text())
+  assert.equal(exported.cues[1].start, 7950)
+  ui.undo.click()
+  assert.equal(ui.proof.textContent, '8s')
+  ui.reset.click()
+  assert.equal(ui.proof.textContent, '10s')
+})
+
+test('the shift includes its direction and millisecond precision in either pin slot', async () => {
+  const ui = studio()
+  await ui.choose(ui.media, clip)
+  await ui.choose(ui.file, srt())
+  ui.ready()
+  for (const key of ['a', 'b']) {
+    for (const [t, shift] of [[3, '0'], [3.25, '+250'], [2.999, '-1']]) {
+      ui.player.currentTime = t
+      ui[key].click()
+      assert.equal(ui.status.textContent, 'Shift ' + shift + ' ms · Set ' + (key === 'a' ? 'B' : 'A') + ' for drift.')
+      assert.equal(ui.track.cues[0].startTime, t)
+    }
+    ui.reset.click()
+  }
+})
+
+test('pinning in reverse order gives the same scale and an invalid pair clears stale results', () => {
+  const ui = studio()
+  ui.ready()
+  ui.flash(2)
+  ui.a.click()
+  assert.match(ui.status.textContent, /-3000 ms/)
+  ui.flash(0)
+  ui.b.click()
+  assert.match(ui.status.textContent, /0\.857143×/)
+  assert.equal(ui.proof.textContent, '8s')
+  ui.a.click()
+  assert.match(ui.status.textContent, /different start/)
+  assert.doesNotMatch(ui.status.textContent, /Time scale/)
+  assert.equal(ui.proof.textContent, '10s')
+  assert.ok(ui.save.disabled)
+  ui.undo.click()
+  assert.equal(ui.proof.textContent, '8s')
+  assert.match(ui.status.textContent, /0\.857143×/)
+})
+
+test('repeated pin clicks keep one undo step without rebuilding the native preview', () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  const one = ui.track.cues[1]
+  ui.first.click()
+  ui.a.click()
+  assert.equal(ui.track.cues[1], one)
+  ui.last.click()
+  const two = ui.track.cues[1]
+  ui.middle.click()
+  ui.last.click()
+  ui.b.click()
+  assert.equal(ui.track.cues[1], two)
+  assert.equal(ui.player.currentTime, 14)
+  assert.equal(ui.chosen.textContent, 'Selected cue 3')
+  ui.undo.click()
+  assert.equal(ui.proof.textContent, '9s')
+  ui.undo.click()
+  assert.ok(ui.undo.disabled)
+  assert.ok(ui.save.disabled)
+})
+
+test('an unchanged pin preserves an explicit comparison and adds no undo step', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.original.checked = true
+  ui.original.onchange()
+  ui.first.click()
+  assert.ok(ui.original.checked)
+  assert.equal(ui.proof.textContent, '10s')
+  assert.match(ui.status.textContent, /SRT uses new times/)
+  ui.save.click()
+  const exported = readSrt(await ui.downloads[0].blob.text())
+  assert.equal(exported.cues[1].start, 8000)
+  ui.undo.click()
+  assert.equal(ui.proof.textContent, '9s')
+  assert.equal(ui.original.checked, false)
+  assert.equal(ui.b.textContent, 'Set B')
+})
+
+test('pin identity includes both the chosen line and the exact playhead millisecond', () => {
+  const ui = studio()
+  ui.ready()
+  ui.player.currentTime = 10
+  ui.a.click()
+  ui.rows.children[1].click()
+  ui.a.click()
+  assert.equal(ui.proof.textContent, '10s')
+  ui.player.currentTime = 10.001
+  ui.a.click()
+  assert.equal(ui.proof.textContent, '10.001s')
+  ui.undo.click()
+  assert.equal(ui.proof.textContent, '10s')
+  ui.undo.click()
+  assert.equal(ui.proof.textContent, '17s')
+  assert.equal(ui.player.currentTime, 10.001)
+})
+
+test('late duration opens the demo at the first sound exactly once across either metadata order', () => {
+  for (const initial of [0, NaN, 20]) {
+    const ui = studio()
+    ui.ready(initial)
+    ui.player.duration = 20
+    ui.player.ondurationchange({ type: 'durationchange' })
+    assert.equal(ui.player.currentTime, 2)
+    assert.equal(ui.proof.textContent, '10s')
+    ui.first.click()
+    ui.middle.click()
+    ui.original.checked = true
+    ui.original.onchange()
+    const first = ui.track.cues[0]
+    ui.player.onloadedmetadata({ type: 'loadedmetadata' })
+    assert.equal(ui.track.cues[0], first)
+    assert.equal(ui.player.currentTime, 8)
+    assert.ok(ui.original.checked)
+  }
+})
+
+test('a file with duration before metadata builds the text track just once', async () => {
+  const ui = studio()
+  await ui.choose(ui.file, srt())
+  await ui.choose(ui.media, clip)
+  Object.assign(ui.player, { duration: 25, readyState: 1 })
+  ui.player.ondurationchange({ type: 'durationchange' })
+  assert.equal(ui.track.cues.length, 2)
+  const first = ui.track.cues[0]
+  ui.ready(25)
+  assert.equal(ui.track.cues[0], first)
+  assert.equal(ui.player.currentTime, 0)
+})
+
+test('timeline pins show actual video positions on both demo and personal tracks', async () => {
+  const ui = studio()
+  const markers = () => ui.paint.rectangles.filter(([ink]) => ink === '#ffe066')
+  const positions = () => markers().map(([, x]) => Math.round(x * ui.scrub.max / ui.bars.width))
+  ui.ready()
+  assert.deepEqual(positions(), [])
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  assert.deepEqual(positions(), [2000, 14000])
+  ui.undo.click()
+  assert.deepEqual(positions(), [2000])
+  await ui.choose(ui.file, srt())
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.deepEqual(positions(), [])
+  ui.player.currentTime = 1.25
+  ui.a.click()
+  ui.rows.children[1].click()
+  ui.player.currentTime = 13.125
+  ui.b.click()
+  assert.deepEqual(positions(), [1250, 13125])
+  ui.player.duration = 40
+  ui.player.ondurationchange({ type: 'durationchange' })
+  assert.deepEqual(positions(), [1250, 13125])
+  ui.player.currentTime = 40
+  ui.b.click()
+  const [, x, , w] = markers()[1]
+  assert.equal(x + w, ui.bars.width)
+  ui.reset.click()
+  assert.deepEqual(positions(), [])
 })

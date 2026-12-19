@@ -1,6 +1,7 @@
 const { test } = require('node:test')
 const { strict: assert } = require('node:assert')
-const { align, stamp, readSrt, serialize } = require('../sync.js')
+const { calibrate, stamp, readSrt, serialize } = require('../sync.js')
+const align = (cues, pins) => calibrate(cues, pins).cues
 
 const cue = (start, end = start + 1000) => ({ start, end })
 const span = c => [c.start, c.end]
@@ -156,5 +157,26 @@ test('deterministic long timelines agree with an independent exact remainder cal
         assert.equal(fixed[i][name], y + Number(value / BigInt(run)) + Number(roundUp))
       }
     }
+  }
+})
+
+test('one pin reports its exact displacement and keeps the time scale at one', () => {
+  const cues = [cue(330), cue(24000)]
+  for (const shift of [-330, 0, 1, 91, 123456]) {
+    const result = calibrate(cues, [null, [1, 24000 + shift]])
+    assert.equal(result.shift, shift)
+    assert.equal(result.scale, 1)
+    assert.equal(result.cues[0].start, 330 + shift)
+  }
+})
+
+test('the reported scale measures the actual interval in either direction without rounding the export', () => {
+  for (const [from, to] of [[14000, 12000], [25000, 23976], [23976, 25000], [24000, 23976], [3600000, 3599999]]) {
+    const input = [cue(0), cue(from), cue(from * 20)]
+    const pins = [[0, 100], [1, 100 + to]]
+    const result = calibrate(input, pins)
+    assert.deepEqual(calibrate(input, pins.reverse()), result)
+    assert.equal(result.scale, to / from)
+    assert.equal(result.cues[2].start, 100 + 20 * to)
   }
 })
