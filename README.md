@@ -37,8 +37,8 @@ From the project folder, run `node --test tests/proof.test.js` with Node.js 24. 
 | Try it | Expected result | Evidence |
 | --- | --- | --- |
 | Press **Recheck #4 (Pin B)** in the [pin example](https://qian35867-boop.github.io/TwinCue/?pin) | The player selects cue 4 and pauses at 14 s. Both downloads remain byte-for-byte identical. | [Pin example](tests/proof.test.js#L173) |
-| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L128) |
-| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L310) · [analyzeTiming](sync.js#L148) |
+| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L131) |
+| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L311) · [analyzeTiming](sync.js#L148) |
 | Use **Export SRT** before and after excluding that check | Within each edition, the two files are identical, all four captions included. **Export copy** can change. | [Export check](tests/proof.test.js#L98) |
 | Allow any one observation to be wrong, then refit | The independent test finds **215 ms** and **0 ms** as the two best possible worst errors. | [All omissions](tests/proof.test.js#L61) · [Interval test](tests/test_speed_window.js#L18) |
 
@@ -97,6 +97,8 @@ Open the exported `Beacon Bay.synced.srt` with `beacon.webm`. Without setting an
 </details>
 
 ## Use your own files
+
+**Keep your work.** Export before replacing either file or choosing **Load demo**. Those actions start a new session. With pins or sound checks on a personal track, TwinCue asks the browser to warn on reload or exit. Browsers may skip the prompt. Downloading an SRT preserves the corrected subtitles but leaves your observations and undo history in this tab only.
 
 To work locally, choose **Code → Download ZIP** on GitHub and extract the whole folder. Keep `beacon.webm` beside `index.html` to use the example. Video and subtitle files stay in the browser.
 
@@ -180,12 +182,12 @@ Each omission keeps its mark and its bound together. A unique zero suggests a re
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L274) → [update](studio.js#L194) → [calibrate](sync.js#L86) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L79) → [renderTiming](studio.js#L118) → [analyzeTiming](sync.js#L148) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L124) → [Review action](studio.js#L128) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Recheck a suggested mark | [Omission costs](sync.js#L177) → [Recheck action](studio.js#L135) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
-| Compare the two searches | [Nearest and gap](studio.js#L259) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L300) → [serialize](sync.js#L64) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L275) → [update](studio.js#L197) → [calibrate](sync.js#L86) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L79) → [renderTiming](studio.js#L121) → [analyzeTiming](sync.js#L148) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L124) → [Review action](studio.js#L131) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Recheck a suggested mark | [Omission costs](sync.js#L177) → [Recheck action](studio.js#L138) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
+| Compare the two searches | [Nearest and gap](studio.js#L260) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L301) → [serialize](sync.js#L64) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 

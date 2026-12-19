@@ -446,3 +446,86 @@ test('heavy overlap hides only the video overlay and clears on a normal import',
   assert.equal(ui.track.cues.length, 2)
   assert.equal(ui.count.textContent, 'trial.SRT · 2')
 })
+
+test('only a personal track with pins or recorded checks asks the browser to protect the session', async () => {
+  const ui = studio()
+  ui.ready()
+  assert.equal(ui.wouldWarn(), false)
+  await ui.choose(ui.file, srt())
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.rows.children[1].click()
+  ui.jump.click()
+  assert.equal(ui.wouldWarn(), false)
+  ui.a.click()
+  assert.equal(ui.wouldWarn(), true)
+  ui.save.click()
+  assert.equal(ui.downloads.length, 1)
+  // The export cannot be reopened to recover observations. The browser might also cancel a download.
+  assert.equal(ui.wouldWarn(), true)
+  ui.undo.click()
+  assert.equal(ui.wouldWarn(), false)
+  ui.back.click()
+  ui.check.click()
+  assert.equal(ui.wouldWarn(), true)
+  ui.skip.checked = true
+  ui.skip.onchange()
+  assert.equal(ui.wouldWarn(), true)
+  await ui.choose(ui.file, srt('broken'))
+  assert.equal(ui.wouldWarn(), true)
+  await ui.choose(ui.file, srt())
+  assert.equal(ui.wouldWarn(), false)
+})
+
+test('pins that cannot export are protected until reset, and undo reattaches the warning', async () => {
+  const ui = studio()
+  await ui.choose(ui.file, srt())
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  ui.rows.children[1].click()
+  ui.player.currentTime = 1
+  ui.a.click()
+  assert.equal(ui.save.disabled, true)
+  assert.equal(ui.wouldWarn(), true)
+  ui.reset.click()
+  assert.equal(ui.wouldWarn(), false)
+  ui.undo.click()
+  assert.equal(ui.wouldWarn(), true)
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.equal(ui.wouldWarn(), false)
+})
+
+test('practice files do not arm the browser leave warning', () => {
+  for (const mode of ['', '?four', '?pin']) {
+    const ui = studio(mode)
+    ui.ready()
+    ui.first.click()
+    ui.last.click()
+    ui.middle.click()
+    assert.equal(ui.wouldWarn(), false)
+    ui.demo.click()
+    assert.equal(ui.wouldWarn(), false)
+  }
+})
+
+test('changing the clip retains the page, row and scroll offset on long personal tracks', async () => {
+  const ui = studio()
+  const text = Array.from({ length: 110 }, (_, i) =>
+    [i + 1, stamp(i * 1000) + ' --> ' + stamp(i * 1000 + 450), 'Line ' + i].join('\n')).join('\n\n')
+  await ui.choose(ui.file, srt(text))
+  ui.page.value = '50'
+  ui.page.onchange()
+  const row = ui.rows.children[34]
+  row.click()
+  ui.rows.scrollTop = 450
+  await ui.choose(ui.media, clip)
+  ui.ready(111)
+  assert.equal(ui.rows.scrollTop, 450)
+  assert.equal(ui.rows.children[34], row)
+  assert.equal(row.attributes['aria-pressed'], 'true')
+  assert.equal(Number(ui.page.value), 50)
+  await ui.choose(ui.file, srt())
+  assert.equal(ui.rows.scrollTop, 0)
+  assert.equal(Number(ui.page.value), 0)
+})

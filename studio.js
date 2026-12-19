@@ -88,6 +88,9 @@ function select(index, heard, reveal = false, guide = edit.guided && ready) {
     checked: !!m?.excluded, disabled: !m || sharesPin(cue), onchange() { m.excluded = box.checked; select(cue) } })
   bind($('skip'), index); bind($('third'), 2)
 
+  // A downloaded SRT has no pins or listening notes. Protect manual work even after requesting an export.
+  // Only attach the handler while there is something to lose. The browser decides whether to show a dialog.
+  globalThis.onbeforeunload = !edit.builtIn && (a || b || edit.marks.length) ? e => e.preventDefault() : null
   const kept = edit.marks.filter(m => !m.excluded), count = edit.marks.length - kept.length
   $('reading').textContent = (count ? count + ' excluded · ' : '') + renderTiming(kept)
   set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
@@ -238,13 +241,11 @@ function load(srt, file, guided = demos.includes(srt), four = trials.includes(sr
   // The four-mark exercise opens with two independent sounds and one undoable calibration.
   edit = { builtIn, guided, predicted: false, history: [[null, null]], marks: builtIn ? [[1, bells[1]]] : [] }
   if (four) { edit.history.push([[0, 2000], [3, 14000]]); edit.marks.push([2, 8420]) }
-  // Replacing only the video keeps the current page and selection.
-  if (file && source === srt) return update()
   // Create one option per page and install them with one DOM update.
   const n = srt?.cues.length || 0, range = i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)
   page.replaceChildren(...Array.from({ length: Math.ceil(n / pageSize) }, (_, i) => range(i * pageSize)))
-  // Install the new track at its starting row only after replacing the page choices.
-  source = srt; rows.scrollTop = 0; update(four ? 1 : 0)
+  // Replacing the video keeps the selected subtitle and its scroll position. A new track starts at the top.
+  source = srt; rows.scrollTop = file ? rows.scrollTop : 0; update(file && srt ? selected : four ? 1 : 0)
 }
 
 // Navigation and pin commands

@@ -90,9 +90,16 @@ function studio(search = '', math = Math) {
     createElement: node,
     getElementById: id => nodes[id],
   }
-  runInNewContext(source('sync.js') + '\n' + source('studio.js'), {
+  const sandbox = {
     document, history, Math: math, location: { search }, VTTCue: Cue, Option, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
-  })
+  }
+  runInNewContext(source('sync.js') + '\n' + source('studio.js'), sandbox)
+
+  function wouldWarn() {
+    const event = new Event('beforeunload', { cancelable: true })
+    sandbox.onbeforeunload?.(event)
+    return event.defaultPrevented
+  }
 
   function ready(duration = 20) {
     player.duration = duration
@@ -111,7 +118,7 @@ function studio(search = '', math = Math) {
     player.currentTime = [2, 8, 14][index]
     player.ontimeupdate()
   }
-  return { ...nodes, history, flash, ready, choose, track, downloads, blobs, cleanup, paint }
+  return { ...nodes, history, flash, ready, choose, wouldWarn, track, downloads, blobs, cleanup, paint }
 }
 
 module.exports = { studio, captions, clip, srt, spans }
