@@ -58,6 +58,7 @@ Before calibration each row shows start and end. After calibration it shows the 
 - The signed shift is shown in milliseconds. The time scale is the ratio of the two intervals, displayed to six significant digits. The rounded display value never enters the calculation.
 - Every edit starts from the imported timestamps. `BigInt` keeps the products exact on long timelines. Each endpoint rounds once to the nearest millisecond, with ties rounded up.
 - **`studio.js`** connects the player and local files. A native text track previews the result, including in full screen. It shows markup as literal text. The video is never rewritten.
+- The demo buttons appear once the video is ready. The page reserves space for icons and the clock. A fresh load starts at the top so the browser cannot restore a previous scroll position halfway through a click.
 - At most 50 subtitle buttons are in the page at once. The timeline, preview, nearest-cue search and export still use the full track. Only the playhead and its clock need to move during playback.
 - Undo stores just a pair of timing pins per edit. It recalculates from the original SRT and never needs a second copy of the video or subtitle file. If playback fails after a valid correction, that SRT remains available for export.
 
@@ -71,7 +72,9 @@ Two pins assume a steady change in delay. A film with cuts or inserted scenes ma
 
 ## Verification
 
-Run `node --test` in this folder with Node.js 24. The 74 tests use only built-in modules. They cover exact timing, malformed inputs, byte preservation, file-selection races, delayed metadata, undo across pages, repeated pins, the live comparison, playback errors, the 4 MiB and 12,000-cue limits, and the download payload. Controller tests use in-memory substitutes for the page and player.
+Run `node --test` in this folder with Node.js 24. The 80 tests use only built-in modules. They cover exact timing, malformed inputs, byte preservation, file-selection races, delayed metadata, rapid pin sequences, undo across pages, repeated pins, the live comparison, playback errors, the 4 MiB and 12,000-cue limits, and the download payload. Controller tests use in-memory substitutes for the page and player.
+
+To check fast input, reload and click **Pin first · 2s**, **Pin last · 14s**, then **Check · 8s** in quick succession. Expect A at 2 seconds, B at 14 seconds and Cue 2 at 8 seconds. Undo once to see 9 seconds and again to see 10 seconds.
 
 For a manual error check, click **Load demo**, then **Set A** and **Set B** on the same line. Export should be disabled. Click **Undo** to recover A, then **Pin last · 14s** to complete the correction.
 
@@ -80,12 +83,12 @@ The [official Sprint counter](https://codeolympics.com/winter-2026/sprint_count.
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 46 |
-| `style.css` | 49 |
-| `studio.js` | 155 |
+| `style.css` | 50 |
+| `studio.js` | 154 |
 | `sync.js` | 50 |
 
 ## AI and asset credits
 
-OpenAI Codex designed and implemented TwinCue, wrote and ran the tests, prepared the documentation and produced the original Beacon Bay animation and chimes. Antigravity reviewed timing, file handling, narrow layouts and long tracks. Its Neon Extra High reviews also identified duplicate undo steps and late video metadata as cases to test. DeepSeek reviewed the first-use flow and suggested a three-event demo. Codex evaluated the suggestions and made the changes.
+OpenAI Codex designed and implemented TwinCue, wrote and ran the tests, prepared the documentation and produced the original Beacon Bay animation and chimes. Antigravity reviewed timing, file handling, narrow layouts and long tracks. Its Neon Extra High reviews also identified duplicate undo steps, late video metadata and shifting button positions as cases to test. DeepSeek reviewed the first-use flow and suggested a three-event demo. Codex evaluated the suggestions and made the changes.
 
 Custom production scripts, Pillow, NumPy and FFmpeg produced the artwork, sound and comparison film offline. The app uses built-in browser APIs and local static media. The comparison film and still are documentation only.

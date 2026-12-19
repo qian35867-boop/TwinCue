@@ -79,12 +79,13 @@ function studio() {
   class Option {
     constructor(text, value) { Object.assign(this, { text, value: String(value) }) }
   }
+  const history = { scrollRestoration: 'auto' }
   const document = {
     createElement: node,
     getElementById: id => nodes[id],
   }
   runInNewContext(source('sync.js') + '\n' + source('studio.js'), {
-    document, VTTCue: Cue, Option, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
+    document, history, VTTCue: Cue, Option, URL: url, Blob, TextDecoder, setTimeout: fn => cleanup.push(fn)
   })
   function ready(duration = 20) {
     player.duration = duration
@@ -103,7 +104,7 @@ function studio() {
     player.currentTime = [2, 8, 14][index]
     player.ontimeupdate()
   }
-  return { ...nodes, flash, ready, choose, track, downloads, blobs, cleanup, paint }
+  return { ...nodes, history, flash, ready, choose, track, downloads, blobs, cleanup, paint }
 }
 
 test('demo pauses at the first sound and starts with the original captions', () => {
@@ -1162,4 +1163,77 @@ test('timeline pins show actual video positions on both demo and personal tracks
   assert.equal(x + w, ui.bars.width)
   ui.reset.click()
   assert.deepEqual(positions(), [])
+})
+
+test('refresh cannot restore a previous scroll offset between press and release', () => {
+  const ui = studio()
+  assert.equal(ui.history.scrollRestoration, 'manual')
+  assert.equal(ui.steps.hidden, true)
+  ui.ready(0)
+  assert.equal(ui.steps.hidden, true)
+  ui.player.duration = 20
+  ui.player.ondurationchange({ type: 'durationchange' })
+  assert.equal(ui.steps.hidden, false)
+  assert.equal(ui.history.scrollRestoration, 'manual')
+})
+
+test('back-to-back demo commands commit both pins even before any seek has finished', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.player.seeking = true
+  ui.first.click()
+  ui.last.click()
+  ui.middle.click()
+  assert.equal(ui.player.currentTime, 8)
+  assert.equal(ui.chosen.textContent, 'Selected cue 2')
+  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.a.textContent, 'A · #1 · 00:00:02.000')
+  assert.equal(ui.b.textContent, 'B · #3 · 00:00:14.000')
+  assert.match(ui.status.textContent, /0\.857143×/)
+  ui.save.click()
+  const file = readSrt(await ui.downloads[0].blob.text())
+  assert.deepEqual(spans(file.cues), [[2000, 3800], [8000, 9800], [14000, 15800]])
+  ui.player.seeking = false
+  ui.player.onseeked()
+  ui.undo.click()
+  assert.equal(ui.proof.textContent, '9s')
+  ui.undo.click()
+  assert.ok(ui.undo.disabled)
+  assert.equal(ui.proof.textContent, '10s')
+})
+
+test('media callbacks between rapid actions cannot replace a pin or add phantom edits', () => {
+  const ui = studio()
+  const media = ['timeupdate', 'seeked', 'pause', 'durationchange', 'loadedmetadata']
+  for (const a of media) for (const b of media) {
+    ui.demo.click()
+    ui.ready()
+    ui.first.click()
+    ui.player['on' + a]({ type: a })
+    ui.last.click()
+    ui.player['on' + b]({ type: b })
+    ui.middle.click()
+    assert.equal(ui.proof.textContent, '8s', a + ', ' + b)
+    assert.equal(ui.track.cues[1].startTime, 8)
+    ui.undo.click()
+    assert.equal(ui.proof.textContent, '9s')
+    ui.undo.click()
+    assert.ok(ui.undo.disabled)
+  }
+})
+
+test('checking the middle cue with one pin never invents the missing pin', () => {
+  const ui = studio()
+  ui.ready()
+  for (const key of ['first', 'last']) {
+    ui[key].click()
+    ui.middle.click()
+    ui.middle.click()
+    const first = key === 'first'
+    assert.equal(ui.player.currentTime, 8)
+    assert.equal(ui.proof.textContent, first ? '9s' : '7s')
+    assert.equal(first ? ui.b.textContent : ui.a.textContent, first ? 'Set B' : 'Set A')
+    ui.undo.click()
+    assert.ok(ui.undo.disabled)
+  }
 })

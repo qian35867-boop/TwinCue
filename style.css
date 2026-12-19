@@ -1,6 +1,7 @@
 * { box-sizing: border-box }
 body { margin: auto; width: min(94%,1120px); font: 15px "Segoe UI",sans-serif; color: #20233e; background: #f5f6fb }
 header, h1, .bar, footer, nav, #pins, aside div, button, label { display: flex; align-items: center; gap: 10px }
+img[src^="icons/"] { width: 18px; height: 18px }
 header { padding: clamp(12px,2vh,24px) 0; flex-wrap: wrap }
 h1, h2 { margin: 0; letter-spacing: -.035em }
 button, header label, select { background: #fff; border: 1px solid #d9dbea; border-radius: 9px; cursor: pointer }
@@ -23,11 +24,11 @@ canvas { background: repeating-linear-gradient(transparent 0 6px, #353857 6px 18
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
 nav, article footer { padding: clamp(4px, 10vh - 62px, 9px) 18px; flex-wrap: wrap }
 nav button, select { font-size: 13px; padding: 8px; color: inherit }
-output { font: bold 15px Consolas,monospace }
+output { min-width: 12ch; font: bold 15px Consolas,monospace }
 #jump, #demo, #undo, footer label { margin-left: auto; flex-shrink: 0; gap: 5px }
 footer, span, small, #status { color: #60627c; font-size: 14px }
 span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-footer { justify-content: center; padding: 20px; border-top: 1px solid #e9eaf3 }
+footer { justify-content: center; padding: clamp(5px,14vh - 96px,20px) 0; border-top: 1px solid #e9eaf3 }
 footer:has(:checked) label { color: #9c4114; font-weight: 700 }
 [type=checkbox] { accent-color: #5441df; width: 16px; height: 16px }
 aside { padding: 12px 18px 15px; background: #f0efff; border-radius: 0 0 17px 17px; color: #373168 }

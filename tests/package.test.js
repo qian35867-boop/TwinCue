@@ -44,3 +44,28 @@ test('the timing illustration and the standalone movie ship with the documentati
   assert.deepEqual([still.readUInt32BE(16), still.readUInt32BE(20)], [1280, 720])
   assert.doesNotMatch(html + text('studio.js'), /docs\/timing/)
 })
+
+test('the uninitialized page has no actionable calibration controls', () => {
+  assert.match(html, /<aside\b[^>]*id="steps"[^>]*\bhidden\b/)
+  for (const id of ['a', 'b', 'save', 'undo', 'reset']) {
+    const tag = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'))[0]
+    assert.match(tag, /\bdisabled\b/, id)
+  }
+})
+
+test('the page reserves the size of icons, logo and clock before their contents arrive', () => {
+  const css = text('style.css')
+  const [logo] = html.match(/<img[^>]*src="mark.svg"[^>]*>/)
+  for (const key of ['width', 'height']) {
+    const px = text('mark.svg').match(new RegExp(key + '="(\\d+)"'))[1]
+    assert(logo.includes(key + '="' + px + '"'))
+  }
+  const rule = css.match(/img\[src\^="icons\/"\]\s*\{([^}]+)}/)[1]
+  for (const [, path] of html.matchAll(/<img src="(icons\/[^"]+)"/g)) {
+    for (const key of ['width', 'height']) {
+      const px = text(path).match(new RegExp(key + '="(\\d+)"'))[1]
+      assert.match(rule, new RegExp(key + ':\\s*' + px + 'px\\b'))
+    }
+  }
+  assert.match(css, /output\s*\{[^}]*min-width:\s*12ch\b/)
+})

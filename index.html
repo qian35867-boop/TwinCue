@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="style.css">
 
 <header>
-  <h1><img src="mark.svg" alt="">TwinCue</h1><span>Offline subtitle sync</span>
+  <h1><img src="mark.svg" width="40" height="40" alt="">TwinCue</h1><span>Offline subtitle sync</span>
   <button id="demo"><img src="icons/refresh.svg" alt="">Load demo</button>
   <label><img src="icons/video.svg" alt="">Open video<input type="file" id="media" accept="video/*"></label>
   <label><img src="icons/captions.svg" alt="">Open SRT<input type="file" id="file" accept=".srt,text/plain"></label>
@@ -26,7 +26,7 @@
       <button id="near">Find nearest</button>
     </nav>
     <footer><span id="film"></span><label><input type="checkbox" id="original">Show original</label></footer>
-    <aside id="steps"><b>Beacon Bay</b> · Flash at <b>8s</b> · Cue 2 at&nbsp;<b id="proof" aria-live="polite"></b>
+    <aside id="steps" hidden><b>Beacon Bay</b> · Flash at <b>8s</b> · Cue 2 at <b id="proof" aria-live="polite"></b>
       <div><button id="first">Pin first · 2s</button><button id="last">Pin last · 14s</button>
         <button id="middle">Check · 8s</button></div>
     </aside>
@@ -36,10 +36,10 @@
     <div class="bar"><h2>Subtitles</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
     <div id="rows" aria-label="Subtitle cues"></div>
     <div class="bar"><strong id="chosen"></strong>
-      <button id="undo">Undo</button><button id="reset">Reset pins</button></div>
-    <div id="pins"><button id="a">Set A</button><button id="b">Set B</button></div>
+      <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
+    <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div>
     <p id="status" role="status"></p>
-    <button id="save"><img src="icons/download.svg" alt="">Export SRT</button>
+    <button id="save" disabled><img src="icons/download.svg" alt="">Export SRT</button>
   </article>
 </main>
 <footer><img src="icons/lock.svg" alt="">Files stay on this device</footer>

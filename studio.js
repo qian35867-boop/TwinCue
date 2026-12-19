@@ -1,11 +1,13 @@
+// Reload starts a fresh demo. Do not restore an old scroll position under an active pointer.
+history.scrollRestoration = 'manual'
 const $ = id => document.getElementById(id)
 const player = $('player'), rows = $('rows'), original = $('original'), scrub = $('scrub')
 const page = $('page'), pageSize = 50, track = player.addTextTrack('subtitles', 'TwinCue')
 const clock = ms => stamp(ms).replace(',', '.')
 const now = () => Math.round(player.currentTime * 1000)
-const sounds = [[3000, 'One low chime'], [10000, 'Two rising notes'], [17000, 'Three bright bells']]
-const sample = readSrt(sounds.map(([t, text], i) =>
-  `${i + 1}\n${stamp(t)} --> ${stamp(t + 2100)}\n[${text}]`).join('\n\n'), 'Beacon Bay.srt')
+// Each example cue lasts 2.1 seconds. The subtitle starts are 7 seconds apart and the flashes are 6 seconds apart.
+const sample = readSrt(['One low chime', 'Two rising notes', 'Three bright bells'].map((text, i) =>
+  `${i + 1}\n${stamp(3000 + 7000 * i)} --> ${stamp(5100 + 7000 * i)}\n[${text}]`).join('\n\n'), 'Beacon Bay.srt')
 let source, result, selected, edits, pending
 const visibleCues = () => (original.checked ? source : result || source)?.cues
 
@@ -78,9 +80,8 @@ function update(event) {
   try {
     if (pins.some(Boolean)) result = calibrate(source.cues, pins)
     if (player.error) throw Error('Cannot play this video. Try another format.')
-    const help = !source ? 'Open an SRT file.' : !ready ? 'Open a video.' : 'Pin a cue at the start of its sound.'
     const next = result?.cues.length === 1 ? 'Ready to export.' : `Set ${pins[0] ? 'B' : 'A'} for drift.`
-    if (!result) message(help)
+    if (!result) message(!source ? 'Open an SRT file.' : !ready ? 'Open a video.' : 'Pin a cue when its sound starts.')
     else if (pins.every(Boolean)) message(`Time scale ${result.scale.toPrecision(6)}× · SRT uses new times.`)
     else message(`Shift ${result.shift > 0 ? '+' : ''}${result.shift} ms · ${next}`)
   } catch (error) { message(error.message, true) }
