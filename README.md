@@ -8,7 +8,7 @@ TwinCue fixes SRT subtitle drift offline in your browser. Pin two sounds by ear,
 
 **Run offline** · Open `index.html` from a fresh clone or extracted ZIP in a recent desktop browser. No install or server is needed.
 
-**Sprint** · 300 counted lines · Built-in Web APIs · [Run the tests](#verify)
+**Sprint** · 298 counted lines · Built-in Web APIs · [Run the tests](#verify)
 
 [![TwinCue with the middle caption visible at 8.400 s, 400 ms after its sound. Open the demo.](docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)
 
@@ -102,7 +102,7 @@ cd TwinCue
 node --test
 ```
 
-The 185 tests use built-in modules. The controller tests use an in-memory page and player.
+The 187 tests use built-in modules. The controller tests use an in-memory page and player.
 
 | Area | Tests |
 | --- | --- |
@@ -112,14 +112,14 @@ The 185 tests use built-in modules. The controller tests use an in-memory page a
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
-**Code Olympics Winter Championship 2026 · Sprint.** The [official counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .`. The counter asks for a manual check of `docs/after-bell.srt`, `docs/four-bells.srt` and `docs/six-bells.srt`. They contain three, four and six plain subtitle records respectively. The films are optional viewing. No code is loaded from `docs/`.
+**Code Olympics Winter Championship 2026 · Sprint.** The [official counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **298 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .`. The counter asks for a manual check of `docs/after-bell.srt`, `docs/four-bells.srt` and `docs/six-bells.srt`. They contain three, four and six plain subtitle records respectively. The films are optional viewing. No code is loaded from `docs/`.
 
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 27 |
 | `style.css` | 35 |
 | `studio.js` | 172 |
-| `sync.js` | 66 |
+| `sync.js` | 64 |
 
 ## Read the code
 
@@ -127,11 +127,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L226) → [update](studio.js#L146) → [calibrate](sync.js#L52) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L82) → [analyzeTiming](sync.js#L90) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L82) → [Review action](studio.js#L89) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Pin A or B | [Pin buttons](studio.js#L226) → [update](studio.js#L146) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L82) → [analyzeTiming](sync.js#L89) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L81) → [Review action](studio.js#L89) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
 | Compare the two searches | [Nearest and gap](studio.js#L210) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L253) → [serialize](sync.js#L40) | Only the clock fields change. The input, preview and undo stack survive. |
+| Export either file | [Download handler](studio.js#L253) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -151,7 +151,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 [**sync.js**](sync.js) works with integer milliseconds and has no player or page state.
 
-1. `readSrt` keeps each original line and separator. `millis` checks the four time fields before combining hours, minutes, seconds and milliseconds.
+1. `readSrt` keeps each original line and separator. `timingLine` validates the complete range in one match. Each group of four numbers holds hours, minutes, seconds and milliseconds.
 2. `calibrate` and `minimumMiss` share `points`, which orders measurements by subtitle start. One pin shifts the whole track. Two pins map every start and end with the same formula.
 
    ```text

@@ -1,5 +1,10 @@
 // SRT input and output. Keep the raw file alongside a list of editable times.
 // All times are integer milliseconds. Cue indices are zero-based throughout the model.
+// One match validates both clocks, the arrow and the optional position fields.
+// The first four digit groups hold the start. The last four hold the end.
+const clockPart = /(\d\d):([0-5]\d):([0-5]\d),(\d{3})/.source
+const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+)?$`)
+
 // Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
 function readSrt(raw, name) {
   const lines = raw.split(/(\r\n?|\n)/), cues = []
@@ -8,9 +13,9 @@ function readSrt(raw, name) {
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
     // We only rewrite the two timestamps, so keep a pointer back to this particular line.
     const line = i, where = 'SRT line ' + (line / 2 + 1)
-    // Optional X/Y coordinates follow the two fields. millis checks the fields themselves.
-    const times = lines[i]?.trim().match(/^(\S{12})\s*-->\s*(\S{12})(?:\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+)?$/)
-    const start = millis(times?.[1], where), end = millis(times?.[2], where)
+    const pair = lines[i]?.trim().match(timingLine)?.slice(1).map(Number)
+    if (!pair) throw Error(where + ' needs HH:MM:SS,mmm.')
+    const [start, end] = [pair.slice(0, 4), pair.slice(4)].map(([h, m, s, ms]) => h*3600000 + m*60000 + s*1000 + ms)
     if (end <= start) throw Error(where + ' must end after it starts.')
 
     // A second timing line usually means two blocks ran together. Catch near misses too.
@@ -23,12 +28,6 @@ function readSrt(raw, name) {
   }
   if (!cues.length) throw Error('No subtitles found. Choose a UTF-8 SRT file.')
   return { name, lines, cues }
-}
-
-function millis(value, where) {
-  if (!/^\d\d:[0-5]\d:[0-5]\d,\d{3}$/.test(value)) throw Error(where + ' needs HH:MM:SS,mmm.')
-  const [hours, minutes, seconds, ms] = value.split(/[:,]/).map(Number)
-  return ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
 }
 
 // The SRT clock has two hour digits. Its first unrepresentable value is 100 hours.
@@ -102,17 +101,17 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
   // A distant check can miss badly while proving little. Return the strongest triple's actual observation.
   // Equal bounds choose the newest check, just like worstAt. A zero bound has no witness to review.
   const lowerBound = bounds && Math.max(0, ...bounds), witness = lowerBound ? samples[bounds.indexOf(lowerBound)] : null
+  const report = { errors, worstAt, lowerBound, witness, copy: null }
 
   // At this speed, center the extremes. For a half-millisecond tie, choose the smaller move.
-  const delta = -Math.trunc((low + high) / 2), shiftedMax = Math.ceil((high - low) / 2)
+  const delta = -Math.trunc((low + high) / 2)
 
   // A shift preserves duration. Check both ends of every cue, even ones with no mark.
-  const inRange = cue => cue.start + delta >= 0 && cue.end + delta < MAX_SRT_MS
-  if (!bounds || !delta || !adjusted.every(inRange)) return { errors, worstAt, lowerBound, witness, copy: null }
+  if (!bounds || !delta || adjusted.some(c => c.start + delta < 0 || c.end + delta >= MAX_SRT_MS)) return report
 
   // A nonzero shift always makes both pins worse. Count any other losses too.
   const worsened = 2 + errors.filter(error => Math.abs(error + delta) > Math.abs(error)).length
-  return { errors, worstAt, lowerBound, witness, copy: { delta, max: shiftedMax, worsened } }
+  return { ...report, copy: { delta, max: Math.ceil((high - low) / 2), worsened } }
 }
 
 if (typeof module !== 'undefined') module.exports = { readSrt, calibrate, minimumMiss, analyzeTiming, stamp, serialize }

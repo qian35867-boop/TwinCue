@@ -245,3 +245,30 @@ test('ordinary dialogue with clock references, arrows or a score still round-tri
   assert.equal(parsed.cues[0].text, dialogue.join('\n'))
   assert.equal(serialize(parsed.lines, parsed.cues), raw)
 })
+
+test('each of the eight time fields stays in the right place, even beside SRT coordinates', () => {
+  const videoTime = (h, m, s, ms) => ((h * 60 + m) * 60 + s) * 1000 + ms
+  const start = videoTime(12, 34, 56, 789)
+  const end = videoTime(98, 54, 32, 10)
+  for (const separator of ['-->', ' --> ', '\t-->\t']) {
+    for (const trailing of ['', ' X1:10 X2:700 Y1:130 Y2:210']) {
+      const raw = '\ufeff  23\r\n 12:34:56,789' + separator + '98:54:32,010' + trailing + '\ncaption'
+      const parsed = readSrt(raw)
+      assert.equal(parsed.cues[0].start, start)
+      assert.equal(parsed.cues[0].end, end)
+      assert.equal(serialize(parsed.lines, parsed.cues), raw)
+      assert.equal(serialize(parsed.lines, parsed.cues, 1), raw.replace(',789', ',790').replace(',010', ',011'))
+    }
+  }
+})
+
+test('each clock is independently validated even when the other clock and position fields are legal', () => {
+  const clocks = ['12:30:00,009', '70:31:12,110']
+  for (const index of [0, 1]) {
+    for (const broken of ['24:60:00,123', '45:00:60,000', '22:59:58.100', '22:51:35,10', '000:00:00,000']) {
+      const line = clocks.with(index, broken).join(' --> ') + ' X1:0 X2:9 Y1:4 Y2:30'
+      const text = '1\n00:00:00,000 --> 00:00:00,020\nfirst\n\n2\n' + line + '\nlast'
+      assert.throws(() => readSrt(text), /SRT line 6 needs HH:MM:SS,mmm/)
+    }
+  }
+})
