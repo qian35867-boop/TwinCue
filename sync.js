@@ -27,7 +27,11 @@ function readSrt(raw, name) {
     cues.push({ line, start, end, text: lines.slice(line + 2, i - 1).join('') })
   }
   if (!cues.length) throw Error('No subtitles found. Choose a UTF-8 SRT file.')
-  return { name, lines, cues }
+  // The 33rd start needs 33 simultaneous captions if the first end is still ahead of it.
+  // The same test works for every later start. Equal endpoints only touch, regardless of file order.
+  // A common increasing time transform followed by rounding cannot introduce any new overlap.
+  const times = key => cues.map(c => c[key]).sort((a, b) => a - b), ends = times('end')
+  return { name, lines, cues, crowded: times('start').some((start, i) => i >= 32 && start < ends[i - 32]) }
 }
 
 // The SRT clock has two hour digits. Its first unrepresentable value is 100 hours.
@@ -91,8 +95,6 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
 
   // Include the pins' zero errors. In a tie, keep the newest sample and its original sign.
   const low = Math.min(0, ...errors), high = Math.max(0, ...errors), peak = Math.max(-low, high)
-  // worstAt indexes the samples. An empty list yields -1.
-  const worstAt = errors.findIndex(error => Math.abs(error) === peak)
 
   // Null means there is no valid pair. Zero means we could not prove a positive lower bound.
   // In the latter case, a different shift may still reduce the largest error.
@@ -101,7 +103,8 @@ function analyzeTiming(cues, adjusted, [a, b], samples) {
   // A distant check can miss badly while proving little. Return the strongest triple's actual observation.
   // Equal bounds choose the newest check, just like worstAt. A zero bound has no witness to review.
   const lowerBound = bounds && Math.max(0, ...bounds), witness = lowerBound ? samples[bounds.indexOf(lowerBound)] : null
-  const report = { errors, worstAt, lowerBound, witness, copy: null }
+  // worstAt indexes the samples. An empty list yields -1.
+  const report = { errors, lowerBound, witness, copy: null, worstAt: errors.findIndex(e => Math.abs(e) === peak) }
 
   // What if one mark is completely wrong? Only removing A, B or the witness breaks the strongest triple.
   // Keep two of those three and pair them with each other check. The weakest of the three cases is safe

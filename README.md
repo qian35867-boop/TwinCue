@@ -1,20 +1,24 @@
 # TwinCue
 
-**Can one speed actually sync your subtitles?**
+**Can one speed sync your captions, even if one mark is wrong?**
 
-[**Open TwinCue**](https://qian35867-boop.github.io/TwinCue/) · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/tour.mp4) · [Open 4-mark sync exercise](https://qian35867-boop.github.io/TwinCue/?four)
+[**Try four marks**](https://qian35867-boop.github.io/TwinCue/?four) · [Watch the 15-second test](https://qian35867-boop.github.io/TwinCue/docs/marks.mp4) · [Open TwinCue](https://qian35867-boop.github.io/TwinCue/) · [Read the code](#read-the-code)
 
-TwinCue fixes SRT subtitle drift offline in your browser. Pin two sounds by ear, then check a third cue independently. In the alternate cut demo, both pins match while the middle line arrives 400 ms late, and TwinCue proves no single speed and offset can put all three below 200 ms.
+TwinCue aligns captions with video offline from sounds you mark by ear. Two pins set one speed and offset while independent checks test the fit. In the preloaded four-mark example, any single speed and offset still leaves at least one remaining caption off by 215 ms or more, even after dropping any one mark, including a pin.
 
-**Run offline** · Open `index.html` from a fresh clone or extracted ZIP in a recent desktop browser. No install or server is needed.
+**Check the claim.** In the [four-mark example](https://qian35867-boop.github.io/TwinCue/?four), press **Compare** twice to see where the first note sounds and where its caption starts. Tick **Exclude check** on cue 2. The 462 ms miss disappears from the report, but a 215 ms minimum remains. [Check the four cases](docs/experiments.md#one-bad-mark).
+
+**Run offline** · Open `index.html` from a fresh clone or extracted ZIP in a recent desktop browser. No install or server is needed. Choose **4-mark test** in the footer to open the exercise in a new tab.
 
 **Sprint** · 300 counted lines · Built-in Web APIs · [Run the tests](#verify)
 
-[![TwinCue with the middle caption visible at 8.400 s, 400 ms after its sound. Open the demo.](docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)
-
 ## Try it in 15 seconds
 
-The *Beacon Bay* demo has a known sound at 8 s. The two pins use only the first and last sounds. Each numbered button selects its own cue and time. Use Tab and Space for keyboard control.
+In the three-cue demo, both endpoint captions land on their sounds. A different cut leaves the middle line 400 ms late.
+
+[![TwinCue with the middle caption visible at 8.400 s, 400 ms after its sound. Open the demo.](docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)
+
+Open the [guided demo](https://qian35867-boop.github.io/TwinCue/) or click **Load demo**. The *Beacon Bay* clip has a known sound at 8 s. The two pins use only the first and last sounds. Each numbered button selects its own cue and time. Use Tab and Space for keyboard control.
 
 1. **Pin A · 2s** moves the middle line from 10 s to 9 s. One pin fixes a constant delay.
 2. **Pin B · 14s** changes the speed. The middle line moves from 9 s to 8 s.
@@ -70,7 +74,7 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 
 **Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks marking. **Compare** does the same on its cue side. Its sound side returns to the stored observation. A browser seek can land a few milliseconds away, so the button treats a paused position less than 5 ms from that sound as a match. It never rounds or replaces the saved observation. Play the video, drag the app timeline or nudge to find the sound. A nudge by itself cannot confirm a match.
 
-**Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Select a measured cue and toggle **Exclude check** to see what changes without it. Mark it again to replace the observation. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
+**Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
 
 **Set aside a suspect check.** Select its row and tick **Exclude check** in **Manual timing**. The report and **Export copy** update immediately. **Find gap** can suggest the missing start again. Untick the same box to restore the original observation, or mark that start again to replace it. The count of excluded checks stays visible. Neither action changes the pins, their undo history or **Export SRT**.
 
@@ -92,6 +96,8 @@ The browser must be able to play your video. The sample uses WebM with VP9 and O
 
 Use a UTF-8 SRT up to 4 MiB and 12,000 cues. Each cue needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Separate cues with blank lines. Numbering is optional and overlaps are allowed. The preview displays markup as text. A line beginning with a second time range inside the dialogue is treated as a missing separator, including a mistyped range such as `0:00:03.000 -->`. A rejected SRT leaves the previous edit and its downloads intact.
 
+**CC off · overlap** means the input has more than 32 simultaneous cues somewhere. Laying out hundreds of captions at once can stall the browser. TwinCue hides the video overlay for this track and keeps the entire subtitle list, timeline and downloads. Adjacent cues that touch at a boundary do not overlap. A normal import restores the overlay.
+
 Pins must have different subtitle starts and preserve time order. Negative starts, durations that round to zero and results reaching 100 hours block export. A short video can clip a preview while the SRT retains the full range. Inserted or missing scenes may require separate corrections for each segment.
 
 ## Verify
@@ -104,7 +110,7 @@ cd TwinCue
 node --test
 ```
 
-The 204 tests use built-in modules. The controller tests use an in-memory page and player.
+The 211 tests use built-in modules. The controller tests use an in-memory page and player.
 
 | Area | Tests |
 | --- | --- |
@@ -129,11 +135,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L229) → [update](studio.js#L147) → [calibrate](sync.js#L51) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L49) → [renderTiming](studio.js#L82) → [analyzeTiming](sync.js#L89) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L81) → [Review action](studio.js#L91) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L213) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L256) → [serialize](sync.js#L39) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L234) → [update](studio.js#L150) → [calibrate](sync.js#L55) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L50) → [renderTiming](studio.js#L83) → [analyzeTiming](sync.js#L93) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L85) → [Review action](studio.js#L92) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Compare the two searches | [Nearest and gap](studio.js#L218) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L261) → [serialize](sync.js#L43) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -149,11 +155,32 @@ console.log(adjusted[1].start, report.errors[0], report.lowerBound, report.copy)
 
 Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the page start at 1. Array indices start at 0. The middle sound first appears in the check, after the pins have set the new times.
 
+<details>
+<summary>Reproduce all four omissions in Node.js</summary>
+
+Each row drops one observation, including the two endpoints in turn. Each remaining triple gets its own choice of speed and offset. The smallest lower bound is the one we can still promise.
+
+```js
+const { minimumMiss } = require('./sync')
+const starts = [2000, 8000, 9420, 15000].map(start => ({ start }))
+const marks = [2000, 8000, 8420, 14000].map((time, index) => [index, time])
+
+const bounds = marks.map(omitted => {
+  const remaining = marks.filter(mark => mark !== omitted)
+  return minimumMiss(starts, ...remaining)
+})
+console.log(bounds, Math.min(...bounds))
+```
+
+Expect `[ 399, 215, 231, 404 ] 215`. The editor can make this guarantee in linear time even with more checks. The [derivation and a five-mark counterexample](docs/experiments.md#one-bad-mark) show why the guarantee can be conservative.
+
+</details>
+
 ### Timing model
 
 [**sync.js**](sync.js) works with integer milliseconds and has no player or page state.
 
-1. `readSrt` keeps each original line and separator. `timingLine` validates the complete range in one match. Each group of four numbers holds hours, minutes, seconds and milliseconds.
+1. `readSrt` keeps each original line and separator. `timingLine` validates the complete range in one match. Each group of four numbers holds hours, minutes, seconds and milliseconds. To check overlap in any file order, the parser sorts the starts and ends separately. If start 33 precedes end 1, all 33 are active then. The same comparison slides along the file.
 2. `calibrate` and `minimumMiss` share `points`, which orders measurements by subtitle start. One pin shifts the whole track. Two pins map every start and end with the same formula.
 
    ```text
@@ -171,6 +198,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 [**studio.js**](studio.js) connects the controls, local files and native video captions.
 
+- `load` identifies each built-in track by its object identity. All three share the sample recording. Only the two three-cue tracks set `edit.guided`. Opening a personal file with identical bytes cannot import the preloaded measurements.
 - Each pin stores a cue index and an integer video time. Undo restores a pair of pins. Every change starts from the original track. The `actions` table holds six bindings. Slot 0 or 1 edits a pin. A null slot records a check without creating an undo step. The optional exclusion flag stays on the observation until the user restores or replaces it. A demo cue supplies its exact time even while an earlier seek is still in progress.
 - `select` records a sound only when it receives an explicit measurement. `sharesPin` excludes calibration points. `renderTiming` uses the report for the blue panel, lower bound and optional download. Only that second download applies the shift during `serialize`.
 - **Find gap** scores each cue by its shortest distance in the original SRT to any pin or check. The highest score wins. Ties go to the first entry in file order. This also tests extrapolation when both pins are near the middle.
@@ -178,7 +206,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 ## AI and asset credits
 
-OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction, five walkthrough captions, four-bell overview and opening of the tap experiment, reviewed pin handling and cue search, and independently calculated the 14, 100 and 105 ms bounds. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering, suggested reversible exclusions and the four-mark exercise, and checked the 215 ms bound.
+OpenAI Codex implemented and tested TwinCue, wrote the technical notes and created the original lighthouse, chimes and films. Antigravity Neon Extra High wrote the introduction, captions for both walkthroughs, the four-bell overview and the introductions to the tap and four-mark experiments, reviewed pin handling and cue search, and independently calculated the 14, 100 and 105 ms bounds. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests. Its later review helped separate timing analysis from rendering, suggested reversible exclusions and the four-mark exercise, and checked the 215 ms bound.
 
 In first-use reviews, Antigravity Neon Extra High proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
 

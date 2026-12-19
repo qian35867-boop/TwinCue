@@ -45,11 +45,12 @@ const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.o
 
 // Cue list and report
 // Select the corresponding page, without changing playback or history.
-// Only Mark sound and the demo check supply an observation, newest first, one per start.
+// Only Mark sound and the guided check pass a new observation here. A load can also supply known sounds.
+// Keep the newest measurement first. A second measurement at the same subtitle start replaces the old one.
 function select(index, heard, reveal = false) {
   selected = index; showTime()
 
-  const [a, b] = pins(), guiding = edit.isDemo && !scrub.disabled, afterPins = index === 1 ? 'cut' : 'check'
+  const [a, b] = pins(), guiding = edit.guided && !scrub.disabled, afterPins = index === 1 ? 'cut' : 'check'
   if (heard != null) edit.marks = [[index, heard], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
   // Keep the observation when the listener wants to see the result without it.
   // A replacement above always starts included. Pins override checks at the same subtitle start.
@@ -123,15 +124,17 @@ function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas
     for (const c of cues || []) bar(ink, c.start * scale, y, (c.end - c.start) * scale, 12)
 
   // White marks are known demo events. Gold marks are user pins, including pins made on a different page.
-  if (edit.isDemo) for (const t of bells) bar('#ffffff96', t * scale, 1, 3, 46)
+  if (edit.guided) for (const t of bells) bar('#ffffff96', t * scale, 1, 3, 46)
   for (const [, t] of pins().filter(Boolean)) bar('#ffe066', Math.min(t * scale, width - 6), 25, 6, 22)
 }
 
 // Use native cues for full screen. Leave room for the playback controls.
 function previewTrack(cues = preview()?.cues || []) {
-  if (edit.isDemo && cues[1]) $('proof').textContent = cues[1].start / 1000 + 's'
+  if (edit.guided && cues[1]) $('proof').textContent = cues[1].start / 1000 + 's'
   // Browsers expose a null cue list when the viewer has turned captions off.
-  track.mode = 'showing'
+  // Keep the native track available, but avoid asking the player to lay out dozens of overlapping captions.
+  // Hidden tracks still expose their cue list. This affects only the video overlay.
+  track.mode = source?.crowded ? 'hidden' : 'showing'
   for (const cue of Array.from(track.cues).reverse()) track.removeCue(cue)
 
   // VTTCue interprets markup. Preview dialogue literally while leaving the export untouched.
@@ -168,7 +171,7 @@ function update(index = selected, mediaChanged = false) {
   for (const [id, disabled] of Object.entries(locked)) $(id).disabled = disabled
 
   set(raw, { checked: false, disabled: !ready || !result })
-  $('count').textContent = source ? `${source.name} · ${source.cues.length}` : 'Open an SRT file'
+  $('count').textContent = source ? `${source.crowded ? 'CC off · overlap' : source.name} · ${source.cues.length}` : ''
 
   const label = (key, pin) => pin ? `Replace ${key} #${pin[0] + 1} · ${clock(pin[1])}` : 'Set ' + key
   for (const [key, pin] of [['A', a], ['B', b]]) $(key.toLowerCase()).textContent = label(key, pin)
@@ -178,17 +181,19 @@ function update(index = selected, mediaChanged = false) {
 }
 
 // File lifecycle
-// Switching away from the demo always drops its video. A user's own clip stays for new SRTs.
-function load(srt, file, isDemo = editions.includes(srt), four = srt === trial) {
-  $('manual').open = !isDemo || four
-  edit = { isDemo: isDemo && !four, history: [[null, null]], predicted: false, marks: isDemo ? [[1, bells[1]]] : [] }
+// Switching away from a built-in example drops its video. A user's own clip stays for new SRTs.
+// builtIn selects the bundled video. Only the two three-cue editions also use the numbered guide.
+// Test object identity so even an exact copy imported by the user starts with no marks or pins.
+function load(srt, file, builtIn = editions.includes(srt), four = srt === trial) {
+  $('manual').open = !builtIn || four
+  edit = { guided: builtIn && !four, history: [[null, null]], predicted: false, marks: builtIn ? [[1, bells[1]]] : [] }
   // The exercise is pre-measured. It uses the manual controls and never supplies marks to a user's files.
   if (four) { edit.history.push([[0, 2000], [3, 14000]]); edit.marks.push([2, 8420]) }
-  if (file || editions.includes(source) || isDemo) {
+  if (file || editions.includes(source) || builtIn) {
     // Detach the previous captions and media before changing timelines.
     previewTrack([]); URL.revokeObjectURL(video.src)
-    $('film').textContent = file?.name || (isDemo ? 'Beacon Bay.webm' : 'Open a video to start')
-    if (file || isDemo) video.src = file ? URL.createObjectURL(file) : 'beacon.webm'
+    $('film').textContent = file?.name || (builtIn ? 'Beacon Bay.webm' : 'Open a video to start')
+    if (file || builtIn) video.src = file ? URL.createObjectURL(file) : 'beacon.webm'
     else video.removeAttribute('src')
     video.load()
   }

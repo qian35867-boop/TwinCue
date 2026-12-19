@@ -86,6 +86,10 @@ A single bad tap can make a good subtitle file look wrong. This experiment asks 
 
 This exercise preloads pins at 2s and 14s plus checks at 8s and 8.420s. Even if any single mark is omitted, including either pin, one speed and offset still misses a remaining mark by at least 215 ms. TwinCue does not identify which mark or cause is wrong. Use Compare and reversible Exclude check on either check to verify by ear.
 
+[![Watch the four omissions and try Exclude check. The bounds are 399, 215, 231 and 404 ms.](marks.png)](https://qian35867-boop.github.io/TwinCue/docs/marks.mp4)
+
+The [15-second walkthrough](https://qian35867-boop.github.io/TwinCue/docs/marks.mp4) shows four actual browser views, including the cue at 7.538 s and the sound at 8 s. The chart uses the same calculation as the app. The chart, pointer, captions and chimes were added for the film. The paused player lets you inspect each time.
+
 **Recreate it manually.** Open [one-bad-mark.srt](one-bad-mark.srt) and [beacon.webm](../beacon.webm) from the extracted project. Set A and B on the first and last rows. Mark #3, then #2. Hold Shift while nudging to move by 10 ms at a time.
 
 | Mark | SRT time | Sound | Adjusted time | Lower bound if this mark is removed |

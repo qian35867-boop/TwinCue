@@ -3,7 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
-const { readSrt, calibrate, analyzeTiming, serialize } = require('../sync')
+const { readSrt, calibrate, analyzeTiming, serialize, minimumMiss } = require('../sync')
 const { studio, srt, clip } = require('./test_fixture')
 
 const text = readFileSync(join(__dirname, '../docs/one-bad-mark.srt'), 'utf8')
@@ -295,5 +295,19 @@ test('only the fixed four-mark query selects the exercise', () => {
     assert.equal(ui.steps.hidden, false)
     assert.equal(ui.save.disabled, true)
     assert.equal(ui.player.src, 'beacon.webm')
+  }
+})
+
+test('the four table rows reproduce the actual SRT, preview, checks and omission bounds', () => {
+  const guide = readFileSync(join(__dirname, '../docs/experiments.md'), 'utf8')
+  const example = guide.split('## One bad mark')[1].split('## ')[0]
+  const rows = example.split('\n').filter(line => line.startsWith('| ') && line.includes(' s |'))
+  assert.equal(rows.length, 4)
+  for (const [i, row] of rows.entries()) {
+    const cells = row.split('|').slice(2, 6).map(cell => cell.trim().replaceAll('*', ''))
+    const clocks = [cues[i].start, observed[i][1], adjusted[i].start].map(ms => (ms / 1000).toFixed(3) + ' s')
+    const left = except(observed, i)
+    const floor = minimumMiss(cues, ...left)
+    assert.deepEqual(cells, [...clocks, floor + ' ms'])
   }
 })

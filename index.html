@@ -21,12 +21,12 @@
   <footer><i id="film"></i><label><input type="checkbox" id="original" disabled>Show original</label></footer></section>
 
 <main><div class="bar"><h2>Captions</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
-  <output id="reading"></output><div id="rows" aria-label="Subtitle cues"></div>
-  <div class="bar"><button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
+  <output id="reading"></output><div id="rows" aria-label="Cue list"></div><div><div class="bar" style="float: right">
+    <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
 
-  <details id="manual"><summary>Manual timing</summary><label><input type="checkbox" id="skip">Exclude check</label>
-    <div class="bar"><button id="check" disabled>Mark sound</button><button id="next" disabled>Find gap</button></div>
-    <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div></details>
+    <details id="manual"><summary>Manual timing</summary><div class="bar"><button id="check" disabled>Mark</button>
+      <label><input type="checkbox" id="skip" disabled>Exclude check</label><button id="next" disabled></button></div>
+      <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div></details></div>
 
   <output id="status"></output><button id="limit" hidden></button><button id="balance" hidden disabled></button>
   <button id="save" disabled><img src="icons/download.svg" alt="">Export SRT</button></main>

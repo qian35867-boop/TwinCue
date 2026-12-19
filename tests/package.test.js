@@ -36,8 +36,8 @@ test('all controls used by the controller exist once and SVGs are static vector 
   }
 })
 
-test('the five films and the optional SRTs are documentation only', () => {
-  for (const name of ['timing', 'check', 'listen', 'limit', 'tour']) {
+test('the six films and the optional SRTs are documentation only', () => {
+  for (const name of ['timing', 'check', 'listen', 'limit', 'tour', 'marks']) {
     const movie = readFileSync(file('docs/' + name + '.mp4'))
     assert.equal(movie.toString('ascii', 4, 8), 'ftyp')
     assert(movie.includes(Buffer.from('avc1')) && movie.includes(Buffer.from('mp4a')))
@@ -52,6 +52,7 @@ test('the five films and the optional SRTs are documentation only', () => {
 })
 
 test('the uninitialized page has no actionable calibration controls', () => {
+  assert.match(html, /<input [^>]*id="skip"[^>]*\bdisabled\b/)
   assert.match(html, /<aside\b[^>]*id="steps"[^>]*\bhidden\b/)
   for (const id of ['a', 'b', 'save', 'balance', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check', 'next']) {
     const tag = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'))[0]
@@ -59,7 +60,7 @@ test('the uninitialized page has no actionable calibration controls', () => {
   }
 })
 
-test('the page reserves the size of icons, logo and clock before their contents arrive', () => {
+test('reserve icon and clock space and keep a five-digit measurement button on one line', () => {
   const css = text('style.css')
   const [logo] = html.match(/<img[^>]*src="mark.svg"[^>]*>/)
   for (const key of ['width', 'height']) {
@@ -74,6 +75,8 @@ test('the page reserves the size of icons, logo and clock before their contents 
     }
   }
   assert.match(html, /id="clock" role="timer"/)
+  // Mark sound #12000 becomes Pinned #12000 on click. A line break would move both pin targets.
+  assert.match(css, /#check[^{]*\{[^}]*white-space:\s*nowrap\b/)
   assert.match(css, /#clock\s*\{[^}]*min-width:\s*12ch\b/)
 })
 
@@ -160,4 +163,35 @@ test('the four-mark exercise has one fixed same-file link opening in a separate 
   assert.equal(html.match(/href="\?four"/g)?.length, 1)
   assert.match(html, /<a href="\?four" target="_blank">4-mark test<\/a>/)
   assert.doesNotMatch(html, /rel="opener"/)
+})
+
+// Treat the two README calculations as executable examples. Supply the public timing model only.
+test('the two README calculations print the exact outputs shown to readers', () => {
+  const { runInNewContext } = require('node:vm')
+  const { format } = require('node:util')
+  const model = require('../sync')
+  const guide = text('README.md')
+  const examples = Array.from(guide.matchAll(/\x60{3}js\n([\s\S]+?)\n\x60{3}\s+Expect \x60([^\x60]+)\x60/g))
+  assert.equal(examples.length, 2)
+  for (const [, source, expected] of examples) {
+    const output = []
+    runInNewContext(source, {
+      require(name) {
+        assert.equal(name, './sync')
+        return model
+      },
+      console: { log: (...args) => output.push(format(...args)) }
+    }, { timeout: 1000 })
+    assert.deepEqual(output, [expected])
+  }
+})
+
+test('both guides open the exercise and its film at their published addresses', () => {
+  const site = 'https://qian35867-boop.github.io/TwinCue/'
+  for (const name of ['README.md', 'docs/experiments.md']) {
+    const guide = text(name)
+    assert.ok(guide.includes('](' + site + '?four)'))
+    assert.ok(guide.includes('](' + site + 'docs/marks.mp4)'))
+    assert.ok(guide.includes('**Exclude check**'))
+  }
 })

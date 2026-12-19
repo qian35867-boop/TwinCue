@@ -373,3 +373,76 @@ test('two hours of drift are corrected on every page, including the last two end
   assert.equal(ui.track.cues.length, 3)
   assert.equal(ui.player.currentTime, 2)
 })
+
+// Concurrent captions are a rendering concern. Keep the cue list and downloads intact.
+function overlapFile(intervals) {
+  return intervals.map(([start, end], i) =>
+    [String(i + 1), stamp(start) + ' --> ' + stamp(end), 'Caption ' + (i + 1)].join('\n')
+  ).join('\n\n')
+}
+
+test('the overlay remains on at 32 simultaneous captions and is hidden at 33', () => {
+  for (const n of [2, 31, 32, 33, 100]) {
+    const source = readSrt(overlapFile(Array(n).fill([2000, 3000])))
+    assert.equal(source.crowded, n > 32)
+    assert.equal(source.cues.length, n)
+  }
+})
+
+test('touching ranges do not overlap, even in reverse order and near the clock limit', () => {
+  const end = 360_000_000 - 1
+  const before = Array(32).fill([end - 2000, end - 1000])
+  const after = Array(32).fill([end - 1000, end])
+  assert.equal(readSrt(overlapFile([...after, ...before])).crowded, false)
+  before[0] = [end - 2000, end - 999]
+  assert.equal(readSrt(overlapFile([...after, ...before])).crowded, true)
+})
+
+test('the two sorted clocks agree with counting every active cue at each start', () => {
+  let seed = 829
+  function random(max) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed % max
+  }
+  const found = new Set()
+  for (let sample = 0; sample < 200; sample++) {
+    const records = Array.from({ length: 33 + random(75) }, () => {
+      const start = random(150)
+      return [start, start + 1 + random(140)]
+    })
+    const crowded = records.some(([t]) => records.filter(([a, b]) => a <= t && t < b).length > 32)
+    found.add(crowded)
+    assert.equal(readSrt(overlapFile(records)).crowded, crowded)
+  }
+  assert.equal(found.size, 2)
+})
+
+test('heavy overlap hides only the video overlay and clears on a normal import', async () => {
+  const ui = studio()
+  const raw = overlapFile(Array.from({ length: 599 }, (_, i) => [1000 + i, 1800 + i]))
+  await ui.choose(ui.file, srt(raw))
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.equal(ui.track.mode, 'hidden')
+  assert.equal(ui.track.cues.length, 599)
+  assert.equal(ui.count.textContent, 'CC off · overlap · 599')
+  assert.equal(ui.rows.children.length, 50)
+  ui.player.currentTime = 2
+  ui.a.click()
+  assert.equal(ui.track.cues[0].startTime, 2)
+  ui.original.checked = true
+  ui.original.onchange()
+  assert.equal(ui.track.cues[0].startTime, 1)
+  assert.equal(ui.track.mode, 'hidden')
+  ui.save.click()
+  const [download] = ui.downloads
+  assert.equal(download.name, 'trial.synced.srt')
+  const result = readSrt(await download.blob.text()).cues
+  assert.equal(result.length, 599)
+  assert.equal(result.at(-1).end, 3398)
+  assert.equal(result.at(-1).text, 'Caption 599')
+  await ui.choose(ui.file, srt(overlapFile([[2000, 4000], [2100, 3900]])))
+  assert.equal(ui.track.mode, 'showing')
+  assert.equal(ui.track.cues.length, 2)
+  assert.equal(ui.count.textContent, 'trial.SRT · 2')
+})
