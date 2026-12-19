@@ -311,7 +311,7 @@ $('file').onchange = $('media').onchange = async ({ target }, file = target.file
 $('save').onclick = $('balance').onclick = ({ currentTarget: { value } }) => {
   // Only the optional copy has a nonempty shift value. The normal button yields Number('') = 0.
   const file = new Blob([serialize(source.lines, fit.cues, Number(value))], { type: 'application/x-subrip' })
-  const href = URL.createObjectURL(file), base = source.name.replace(/(?:\.(synced|balanced))?\.srt$/i, '')
+  const href = URL.createObjectURL(file), base = source.name.replace(/(?:\.(synced|balanced))?\.(srt|txt)$/i, '')
   set(make('a'), { href, download: base + (value ? '.balanced.srt' : '.synced.srt') }).click()
   setTimeout(() => URL.revokeObjectURL(href), 30000)
 }

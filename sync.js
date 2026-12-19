@@ -9,10 +9,11 @@
  */
 
 // 1. SRT input and output
-// Each input clock captures hours, minutes, seconds and milliseconds. SRT position fields are optional.
+// Each input clock captures hours, minutes, seconds and milliseconds.
+// Treat up to four X1/X2/Y1/Y2 fields as opaque metadata. Noncapturing groups keep the eight clock fields stable.
 // For export, match only the validated clock pair. Keep the exact spaces and arrow captured between them.
 const clockPart = /(\d\d):([0-5]\d):([0-5]\d),(\d{3})/.source, clockPair = /\S{12}(\s*-->\s*)\S{12}/
-const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s+X1:\d+\s+X2:\d+\s+Y1:\d+\s+Y2:\d+)?$`)
+const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s+[XY][12]:\d+(?:\.\d+)?){0,4}$`)
 
 // Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
 /**

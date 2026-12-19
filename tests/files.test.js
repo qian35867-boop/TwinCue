@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readSrt, stamp } = require('../sync')
-const { studio, captions, clip, srt } = require('./test_fixture')
+const { studio, captions, clip, srt, spans } = require('./test_fixture')
 
 test('loading the video first clears all demo captions and reports the missing SRT', async () => {
   const ui = studio()
@@ -528,4 +528,33 @@ test('changing the clip retains the page, row and scroll offset on long personal
   await ui.choose(ui.file, srt())
   assert.equal(ui.rows.scrollTop, 0)
   assert.equal(Number(ui.page.value), 0)
+})
+
+test('text imports lose only their final source extension before either type of download', async () => {
+  const raw = '\uFEFF03\r\n00:00:01,000 --> 00:00:02,000 X1:1.5\nFirst\r\n\r\n' +
+    '04\n00:00:04,000 --> 00:00:04,500 Y2:40.25 X1:3\r\nSecond\n\n' +
+    '05\n00:00:07,000 --> 00:00:08,000\nThird'
+  for (const name of ['edit.en.TXT', 'edit.en.synced.txt', 'edit.en.balanced.SRT']) {
+    const ui = studio()
+    await ui.choose(ui.file, new File([raw], name))
+    await ui.choose(ui.media, clip)
+    ui.ready()
+    for (const [i, seconds, id] of [[0, 1, 'a'], [2, 7, 'b'], [1, 3.6, 'check']]) {
+      ui.rows.children[i].click()
+      ui.player.currentTime = seconds
+      ui[id].click()
+    }
+    ui.save.click()
+    ui.balance.click()
+    const [saved, copy] = ui.downloads
+    assert.equal(saved.name, 'edit.en.synced.srt')
+    assert.equal(copy.name, 'edit.en.balanced.srt')
+    assert.deepEqual(Buffer.from(await saved.blob.arrayBuffer()), Buffer.from(raw))
+    const original = readSrt(raw)
+    const bytes = Buffer.from(await copy.blob.arrayBuffer())
+    const shifted = readSrt(bytes.toString('utf8'))
+    assert.deepEqual(spans(shifted.cues), [[800, 1800], [3800, 4300], [6800, 7800]])
+    const stripClocks = data => data.replace(/\d\d:\d\d:\d\d,\d{3}/g, '<clock>')
+    assert.equal(stripClocks(bytes.toString('utf8')), stripClocks(original.lines.join('')))
+  }
 })

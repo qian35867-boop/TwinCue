@@ -272,3 +272,32 @@ test('each clock is independently validated even when the other clock and positi
     }
   }
 })
+
+test('integer or decimal position fields survive in any order, including partial sets', () => {
+  function* subsets(values) {
+    yield []
+    for (const first of values) {
+      for (const tail of subsets(values.filter(v => v !== first))) yield [first, ...tail]
+    }
+  }
+  let tested = 0
+  for (const fields of subsets(['X1:1.5', 'X2:080.000', 'Y1:0', 'Y2:99'])) {
+    const suffix = fields.length ? ' \t' + fields.join('  ') + '  ' : ''
+    const raw = '\uFEFF007\r\n ' + time + suffix + '\n<i>X1:1.5</i>\r\n'
+    const { lines, cues } = readSrt(raw)
+    assert.deepEqual(cues.map(span), [[1000, 2000]])
+    for (const delta of [0, 100, -125]) {
+      const expected = raw.replace(time, stamp(1000 + delta) + ' --> ' + stamp(2000 + delta))
+      assert.deepEqual(Buffer.from(serialize(lines, cues, delta)), Buffer.from(expected))
+    }
+    tested++
+  }
+  assert.equal(tested, 65)
+})
+
+test('invalid position fields still fail on the timing line', () => {
+  for (const suffix of ['X3:1', 'Y0:2', 'X1:-1', 'X1:1.', 'X1:1e2', 'X1:1.5px', 'X1:bad',
+    'X1:0 X2:3 Y1:4 Y2:5 X1:2', 'X1:0 --> 00:00:03,000', '10:00:00,000']) {
+    assert.throws(() => readSrt(document.replace(time, time + ' ' + suffix)), /SRT line 2/)
+  }
+})
