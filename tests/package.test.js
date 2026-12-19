@@ -12,7 +12,7 @@ test('the offline entry point loads local assets and both classic scripts in ord
   assert.deepEqual(refs.filter(s => s.endsWith('.js')), ['sync.js', 'studio.js'])
   assert(refs.includes('style.css'))
   for (const ref of refs) {
-    assert.match(ref, /^(?:(?:icons\/)?[\w-]+\.(?:js|css|svg)|docs\/limit\.mp4)$/)
+    assert.match(ref, /^(?:(?:icons\/)?[\w-]+\.(?:js|css|svg)|docs\/tour\.mp4)$/)
     assert(statSync(file(ref)).size > 0)
   }
   assert.doesNotMatch(html, /type="module"|<base|<form/i)
@@ -35,8 +35,8 @@ test('all controls used by the controller exist once and SVGs are static vector 
   }
 })
 
-test('the four films and the optional SRTs are documentation only', () => {
-  for (const name of ['timing', 'check', 'listen', 'limit']) {
+test('the five films and the optional SRTs are documentation only', () => {
+  for (const name of ['timing', 'check', 'listen', 'limit', 'tour']) {
     const movie = readFileSync(file('docs/' + name + '.mp4'))
     assert.equal(movie.toString('ascii', 4, 8), 'ftyp')
     assert(movie.includes(Buffer.from('avc1')) && movie.includes(Buffer.from('mp4a')))
@@ -45,7 +45,7 @@ test('the four films and the optional SRTs are documentation only', () => {
     assert.deepEqual([still.readUInt32BE(16), still.readUInt32BE(20)], [1280, 720])
   }
   // The offline-friendly link is optional. Opening it must leave the edit in the original tab.
-  const demoFilm = '<a href="docs/limit.mp4" target="_blank">15s sync demo</a>'
+  const demoFilm = '<a href="docs/tour.mp4" target="_blank">15s sync demo</a>'
   assert.ok(html.includes(demoFilm))
   assert.doesNotMatch(html.replace(demoFilm, '') + text('studio.js') + text('sync.js') + text('style.css'), /docs\//)
 })
@@ -108,4 +108,49 @@ test('the live preview in the README links directly to the studio and uses a loc
   const screenshot = readFileSync(file('docs/studio.png'))
   assert.deepEqual([screenshot.readUInt32BE(16), screenshot.readUInt32BE(20)], [1280, 720])
   assert.ok(text('README.md').includes('(docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)'))
+})
+
+test('both guides link to bundled files, working section headings and optional media', () => {
+  const base = 'https://qian35867-boop.github.io/TwinCue/'
+  const movies = new Set()
+  for (const guide of ['README.md', 'docs/experiments.md']) {
+    for (const [, link] of text(guide).matchAll(/\]\(([^)]+)\)/g)) {
+      if (link.startsWith(base + 'docs/')) {
+        const movie = link.slice(base.length)
+        assert.ok(statSync(file(movie)).isFile(), link)
+        movies.add(movie)
+      }
+      if (link.startsWith('https://')) continue
+      const [name, anchor] = link.split('#')
+      const target = name ? resolve(file(guide), '..', name) : file(guide)
+      assert.ok(statSync(target).isFile(), link)
+      if (!anchor || !target.endsWith('.md')) continue
+      const headings = Array.from(text(target).matchAll(/^#+ (.+)$/gm), match =>
+        match[1].toLowerCase().replace(/[?,]/g, '').replaceAll(' ', '-'))
+      assert.ok(headings.includes(anchor), link)
+    }
+  }
+  const bundled = readdirSync(file('docs')).filter(name => name.endsWith('.mp4')).map(name => 'docs/' + name)
+  assert.deepEqual([...movies].sort(), bundled.sort())
+})
+
+test('each step in the code walkthrough opens the described line', () => {
+  const targets = new Map([
+    ['Pin buttons', 'const actions ='],
+    ['Bound calculation', 'function minimumMiss'],
+    ['Review action', "set($('limit')"],
+    ['Nearest and gap', "$('near').onclick"],
+    ['Download handler', "$('save').onclick"]
+  ])
+  const locations = text('README.md').matchAll(/\[([^\]]+)\]\((\w+\.js)#L(\d+)\)/g)
+  const seen = new Set()
+  for (const [, name, path, line] of locations) {
+    const declaration = targets.get(name) || 'function ' + name + '('
+    const source = text(path).split('\n')[Number(line) - 1]
+    assert.ok(source?.includes(declaration), name + ' in ' + path + ' line ' + line)
+    seen.add(name)
+  }
+  for (const name of [...targets.keys(), 'update', 'calibrate', 'select', 'renderTiming', 'analyzeTiming', 'serialize']) {
+    assert.ok(seen.has(name), name)
+  }
 })

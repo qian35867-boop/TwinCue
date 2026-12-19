@@ -77,7 +77,8 @@ function calibrate(cues, pins) {
 // Independent checks
 // Sort the two pins and an independent check by subtitle time. The check can lie outside the pins.
 // An affine clock maps the middle start to the same fraction of the outer sounds' time span.
-// Its miss from that chord is at most twice the worst error. See README for the 1 ms rounding proof.
+// Its miss from that chord is at most twice the worst error before rounding.
+// The experiments guide derives the integer bound below for nearest-millisecond rounding.
 function minimumMiss(cues, ...marks) {
   const [[a, x], [b, y], [c, z]] = points(cues, marks)
   const span = BigInt(c - a), gap = BigInt(b - a) * BigInt(z - x) - span * BigInt(y - x)
