@@ -1,25 +1,38 @@
 # TwinCue
 
-**How close can one speed get?**
+**Two perfect pins. One late caption. Can a different speed fix all three?**
 
-Pin two subtitles to sounds. Check a third. TwinCue can show that **every** speed and offset will miss at least one of those marks by a measurable amount. It runs locally in a browser with your own video and SRT.
+TwinCue fixes steady subtitle drift in your browser. Mark a third sound and you can also find out how close **any** single speed and offset could get. Keep the two pins exact or save a separate copy with a smaller worst error. Your files stay on your device.
 
-**[Open TwinCue](https://qian35867-boop.github.io/TwinCue/)** · [Take the 20-second listening test](https://qian35867-boop.github.io/TwinCue/docs/listen.mp4) · [Try the six-bell exercise](#six-bells-one-late-caption)
+**[Open TwinCue](https://qian35867-boop.github.io/TwinCue/)** · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/limit.mp4) · [Take the 20-second listening test](https://qian35867-boop.github.io/TwinCue/docs/listen.mp4) · [Try the six-bell exercise](#six-bells-one-late-caption)
 
-To run offline, choose **Code → Download ZIP** on GitHub, extract the folder and open `index.html` in a recent desktop browser. Files stay on your device.
+For offline use, choose **Code → Download ZIP** on GitHub, extract it and open `index.html` in a recent desktop browser.
 
-## Try the three buttons
+## Try it in 15 seconds
 
 The *Beacon Bay* demo starts with the first caption one second late and the last one three seconds late.
 
 1. **Pin A · 2s** shifts everything back one second. The middle caption still starts at 9 seconds.
 2. **Pin B · 14s** corrects the drift. Press **Check · 8s**. *[Two rising notes]* appears at the flash. The middle sound never entered the calculation.
 3. Turn on **Demo 1s cut**. The pins stay put, but the caption disappears at the same frame. Its start has moved to 8.4 seconds. The blue panel shows **3000 ms late → 400 ms late**. Below the pins, look for **≥200 ms**.
-4. Press **Go to cue**. The player jumps to 8.4 seconds. Marking is locked so this prediction cannot immediately replace the 8-second reference. Press **Check · 8s** to return to the chime.
+4. Compare **Export SRT** and **Export copy**. The second file moves every cue 200 ms earlier. Its worst miss matches the lower bound. The cost of that improvement is visible before you download.
+
+| Start | Sound | Export SRT | Export copy |
+| --- | ---: | ---: | ---: |
+| A | 2.000 s | 2.000 s | 1.800 s |
+| Middle | 8.000 s | 8.400 s | 8.200 s |
+| B | 14.000 s | 14.000 s | 13.800 s |
+| **Worst error** | | **400 ms** | **200 ms** |
+
+**2/3 worse** means both outer cues are now early. Choose the regular export if exact pins matter more. The copy leaves your preview, pins, checks and undo history untouched.
+
+[![Watch two real SRT exports against the same three sound marks.](docs/limit.png)](https://qian35867-boop.github.io/TwinCue/docs/limit.mp4)
+
+The 15-second film uses the two downloaded files. Its first scene plays the original chime. The error bars illustrate the calculation. Select **15s sync demo** in the app to open it separately.
 
 ## Why 200 ms is unavoidable
 
-In **Demo 1s cut**, both pins are exact and the middle line is 400 ms late. Suppose another speed and offset could put every line within 150 ms. The middle prediction is a weighted average of the two outer predictions, so it can move by at most 150 ms before rounding. That still leaves about 250 ms at the middle sound. You cannot get all three within 150 ms.
+In **Demo 1s cut**, both pins are exact and the middle line is 400 ms late. Suppose another speed and offset could put every line within 150 ms. The middle prediction is a weighted average of the two outer predictions, so its movement lies between the two outer movements. With nearest-millisecond rounding, the middle caption can move by at most 150 whole milliseconds here. That still leaves 250 ms at the middle sound. You cannot get all three within 150 ms.
 
 The same reasoning gives **at least 200 ms** here. It applies to the marked starts, including the pins. Check your marks first. If a smaller error is essential, look for subtitles from a matching edit or time the sections separately. This test cannot identify the cause of a mismatch.
 
@@ -38,9 +51,17 @@ This assumes one straight-line correction with nearest-millisecond rounding, tie
 
 </details>
 
+## What the copy guarantees
+
+The copy minimizes the largest absolute error on the marked starts **among whole-millisecond shifts of this export**. A different speed or a fractional shift before rounding can sometimes do better. **Limit met** appears only when the saved copy reaches the proven lower bound for any single speed and offset on these marks.
+
+- Take the earliest and latest signed errors, including zero for both pins. Center those two extremes around zero. If two integer shifts work equally well, choose the smaller move.
+- Show how many marks would move farther from their sounds. A copy is offered only for a strict improvement with valid start and end times throughout the file.
+- **Export SRT** saves `.synced.srt`. **Export copy** saves `.balanced.srt`. Both preserve dialogue and formatting. Every cue moves by the displayed amount in the second file, including both pinned cues.
+
 ## Six bells, one late caption
 
-Listen before opening the answer. The beacon flashes at each bell and the six numbered lights follow an actual SRT exported from TwinCue. The **20s sound test** link in the app opens this film in a separate tab.
+Listen before opening the answer. The beacon flashes at each bell and the six numbered lights follow an actual SRT exported from TwinCue.
 
 [![Play the listening test. Which of the six captions starts late?](docs/listen.png)](https://qian35867-boop.github.io/TwinCue/docs/listen.mp4)
 
@@ -60,7 +81,7 @@ For a hands-on test, use **Open SRT** to choose [six-bells.srt](docs/six-bells.s
 | #3 | 8.420 s | 8.820 s | 400 ms late |
 | #5 | 14.420 s | 14.420 s | On time |
 
-These are the sound times used to make the recording. A hand mark can differ. Hold Shift while nudging for 10 ms steps. After #5 the report still reads **4 checks · Worst #3 · 400 ms late**. Export before and after the checks to compare the files. Only A and B affect their contents.
+These are the sound times used to make the recording. A hand mark can differ. Hold Shift while nudging for 10 ms steps. After #5 the report still reads **4 checks · Worst #3 · 400 ms late**. Compare **Export SRT** before and after the checks. Those two downloads are identical. **Export copy** offers a separate file with a 200 ms maximum and **5/6 worse**. Five previously exact starts would move earlier.
 
 The first two checks miss the problem. Sampling across the timeline helps you choose where to listen. It cannot certify the whole film.
 
@@ -144,13 +165,13 @@ Pins must have different subtitle starts and preserve time order. Negative start
 [**studio.js**](studio.js) connects the controls, local files and native video captions.
 
 - Each pin stores a cue index and an integer video time. Undo restores a pair of pins. Every change starts from the original track. The demo supplies exact times even while an earlier seek is still in progress.
-- `select` records a sound only when it receives an explicit measurement. `sharesPin` excludes calibration points. `checkTiming` recalculates the errors after edits. Measurements never enter `calibrate`.
+- `select` records a sound only when it receives an explicit measurement. `sharesPin` excludes calibration points. `checkTiming` recalculates the errors after edits. Checks never enter `calibrate`. Only the optional copy applies the suggested integer shift during `serialize`.
 - **Find gap** scores each cue by its shortest distance in the original SRT to any pin or check. The highest score wins. Ties go to the first entry in file order. This also tests extrapolation when both pins are near the middle.
 - `update` refreshes controls and previews. Playback updates the clock, slider and mark button without rebuilding captions. A rejected import leaves the current track intact.
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 130 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 141 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
@@ -158,14 +179,14 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 35 |
+| `index.html` | 31 |
 | `style.css` | 42 |
-| `studio.js` | 169 |
+| `studio.js` | 173 |
 | `sync.js` | 54 |
 
 ## AI and asset credits
 
-OpenAI Codex implemented and tested TwinCue, wrote the documentation and created the original lighthouse, chimes and films. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound and identified clipping and rounding counterexamples for the tests.
+OpenAI Codex implemented and tested TwinCue, wrote the documentation and created the original lighthouse, chimes and films. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests.
 
 Two fresh Antigravity Neon Extra High sessions proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection and the persistent worst-error report.
 

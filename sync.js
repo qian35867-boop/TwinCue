@@ -67,11 +67,11 @@ function minimumMiss(cues, ...marks) {
 const pad = (n, width = 2) => String(Math.floor(n)).padStart(width, '0')
 const stamp = t => `${pad(t / 3600000)}:${pad(t / 60000 % 60)}:${pad(t / 1000 % 60)},${pad(t % 1000, 3)}`
 
-// Replace only the two clock fields of each validated timing line.
-function serialize(lines, cues) {
+// Optionally move every start and end by the same integer offset. Only the two clock fields change.
+function serialize(lines, cues, ms = 0) {
   const copy = lines.slice()
   for (const { line, start, end } of cues)
-    copy[line] = copy[line].replace(/\S{12}(\s*-->\s*)\S{12}/, (_, arrow) => stamp(start) + arrow + stamp(end))
+    copy[line] = copy[line].replace(/\S{12}(\s*-->\s*)\S{12}/, (_, sep) => stamp(start + ms) + sep + stamp(end + ms))
   return copy.join('')
 }
 

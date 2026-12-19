@@ -1,7 +1,7 @@
 * { box-sizing: border-box; margin: 0; accent-color: #5441df }
 body { margin: auto; width: min(96%,1120px); font: 14px system-ui; color: #20233e; background: #f5f6fb }
 body { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: start }
-header, h1, .bar, footer, nav, #go, #pins, aside div, button, label { display: flex; align-items: center; gap: 10px }
+header, h1, .bar, footer, nav, .row, button:not([hidden]), label { display: flex; align-items: center; gap: 10px }
 img[src^="icons/"] { width: 18px; height: 18px }
 header { width: 100%; padding-top: clamp(12px,2vh,24px); flex-wrap: wrap; gap: min(1.3vw,10px) }
 
@@ -36,8 +36,8 @@ aside { padding: 12px min(2vw,18px); background: #f0efff; border-radius: 0 0 17p
 aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 10px 1px; border-color: #c4befa }
 
 #panel { display: flex; flex-direction: column; padding: min(2vw,18px); flex: 1 1 365px; align-self: stretch; gap: 4px }
-#rows { display: grid; align-content: start; gap: 10px; contain: size; overflow: auto; flex: 1 0 272px; padding: 4px }
-#rows button { padding: 14px; text-align: left; display: block; overflow-wrap: anywhere; white-space: pre-line }
+#rows { display: grid; align-content: start; gap: 10px; contain: size; overflow: auto; flex: 1 0 222px; padding: 4px }
+#rows button { padding: 12px; text-align: left; display: block; overflow-wrap: anywhere; white-space: pre-line }
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
 small { display: block; margin: 6px 0 0 clamp(0px,50vw - 160px,30px); font: 13px Consolas,monospace }
 #test { padding: 8px; background: #ebf5ff; border-radius: 9px; color: #204468; white-space: pre-line }

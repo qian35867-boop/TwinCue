@@ -1,7 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { minimumMiss, stamp, calibrate } = require('../sync')
-const { studio, clip, srt } = require('./test_fixture')
+const { minimumMiss, stamp, calibrate, readSrt } = require('../sync')
+const { studio, clip, srt, spans } = require('./test_fixture')
 
 // Independent feasibility test. For a slope to work, the three allowed intervals for the offset
 // must intersect. Eliminate the offset pairwise and intersect the resulting open intervals of slopes.
@@ -156,4 +156,233 @@ test('neither clipping nor ties-to-even can be substituted in the timing proof',
   // At 1.5, 2.5 and 3.5 ms, ties-to-even would hit all three observations below.
   assert.equal(compare(starts, [2, 2, 4]), 1)
   assert.deepEqual([1.5, 2.5, 3.5].map(Math.round), [2, 3, 4])
+})
+
+function noCopy(ui) {
+  assert.ok(ui.balance.hidden && ui.balance.disabled)
+  const n = ui.downloads.length
+  ui.balance.click()
+  assert.equal(ui.downloads.length, n)
+}
+
+async function download(ui, button) {
+  const before = ui.downloads.length
+  assert.equal(ui[button].disabled, false)
+  ui[button].click()
+  assert.equal(ui.downloads.length, before + 1)
+  const { name, blob } = ui.downloads.at(-1)
+  const text = await blob.text()
+  return { name, text, times: spans(readSrt(text).cues), blob }
+}
+
+test('a second download reaches the proof and leaves the preview, original export and undo stack intact', async () => {
+  const ui = demo()
+  const normal = await download(ui, 'save')
+  assert.equal(normal.name, 'Beacon Cut.synced.srt')
+  assert.deepEqual(normal.times, [[2000, 3680], [8400, 10080], [14000, 15680]])
+  const state = () => [ui.player.currentTime, ui.a.textContent, ui.b.textContent, ui.limit.textContent,
+    ui.reading.textContent, ui.proof.textContent, ui.original.checked, ui.status.textContent, ui.track.cues.slice()]
+  assert.match(ui.status.textContent, /keeps both pins/)
+  assert.match(ui.balance.textContent, /-200 ms.*Max 200 ms \(limit met\).*2\/3 worse/)
+  assert.equal(ui.balance.hidden, false)
+  ui.original.checked = true
+  ui.original.onchange()
+  const before = state(), cue = ui.track.cues[0]
+  const copy = await download(ui, 'balance')
+  assert.equal(copy.name, 'Beacon Cut.balanced.srt')
+  assert.equal(copy.blob.type, 'application/x-subrip')
+  assert.deepEqual(copy.times, [[1800, 3480], [8200, 9880], [13800, 15480]])
+  assert.equal((await download(ui, 'save')).text, normal.text)
+  assert.deepEqual(state(), before)
+  assert.equal(cue, ui.track.cues[0])
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+  noCopy(ui)
+  ui.undo.click()
+  assert.ok(ui.undo.disabled)
+  noCopy(ui)
+})
+
+test('a missing or invalid pair, empty checks, exact timing or a reset cannot offer a stale copy', async () => {
+  const ui = demo(false)
+  noCopy(ui)
+  ui.cut.checked = true
+  ui.cut.onchange()
+  assert.equal(ui.balance.hidden, false)
+  ui.reset.click()
+  noCopy(ui)
+  ui.undo.click()
+  mark(ui, 0, 'b', 2000)
+  noCopy(ui)
+  ui.undo.click()
+  mark(ui, 1, 'a', 8000)
+  noCopy(ui)
+  ui.undo.click()
+  await ui.choose(ui.file, srt('bad'))
+  assert.match(ui.status.textContent, /unchanged/i)
+  assert.equal(ui.balance.hidden, false)
+  await ui.choose(ui.file, srt())
+  noCopy(ui)
+  ui.demo.click()
+  ui.ready()
+  ui.first.click()
+  ui.last.click()
+  ui.cut.checked = true
+  ui.cut.onchange()
+  await ui.choose(ui.media, clip)
+  noCopy(ui)
+})
+
+test('a five-millisecond extrapolation can beat a ten-millisecond shift, so the copy cannot claim the limit', async () => {
+  const ui = await open([0, 100, 200], 50)
+  mark(ui, 0, 'a', 100)
+  mark(ui, 1, 'b', 200)
+  mark(ui, 2, 'check', 320)
+  assert.match(ui.limit.textContent, /≥5 ms/)
+  assert.match(ui.balance.textContent, /\+10 ms.*Max 10 ms.*2\/3 worse/)
+  assert.doesNotMatch(ui.balance.textContent, /limit|best/i)
+  const copy = await download(ui, 'balance')
+  assert.deepEqual(copy.times.map(pair => pair[0]), [110, 210, 310])
+  // A different speed with offset 95 gives a 5 ms peak, illustrating the distinction.
+  assert.deepEqual([0, 100, 200].map(t => t * 11 / 10 + 95), [95, 205, 315])
+})
+
+test('an integer shift after rounding and a fractional shift before rounding can have different maxima', async () => {
+  const ui = await open([0, 10, 20], 4)
+  mark(ui, 0, 'a', 10)
+  mark(ui, 2, 'b', 35)
+  mark(ui, 1, 'check', 20)
+  assert.match(ui.limit.textContent, /≥1 ms/)
+  assert.match(ui.balance.textContent, /-1 ms.*Max 2 ms/)
+  assert.doesNotMatch(ui.balance.textContent, /limit|best/i)
+  assert.deepEqual((await download(ui, 'balance')).times.map(pair => pair[0]), [9, 22, 34])
+  assert.deepEqual([10, 22.5, 35].map(t => Math.round(t - 1.25)), [9, 21, 34])
+})
+
+test('an inconclusive zero bound does not mask a useful adjustment or imply a proof', async () => {
+  const ui = await open([1000, 1100, 11000])
+  mark(ui, 0, 'a', 1000)
+  mark(ui, 1, 'b', 1100)
+  mark(ui, 2, 'check', 10980)
+  assert.equal(ui.limit.textContent, '')
+  assert.match(ui.balance.textContent, /-10 ms.*Max 10 ms/)
+  assert.doesNotMatch(ui.balance.textContent, /limit|best/i)
+  assert.equal((await download(ui, 'balance')).times[2][0], 10990)
+})
+
+test('one millisecond on either side and symmetric misses never cause a needless shift', async () => {
+  const ui = await open([1000, 2000, 3000, 4000])
+  mark(ui, 0, 'a', 1000)
+  mark(ui, 3, 'b', 4000)
+  for (const error of [1, -1, 0]) {
+    mark(ui, 1, 'check', 2000 - error)
+    noCopy(ui)
+  }
+  mark(ui, 1, 'check', 1700)
+  for (const ms of [3299, 3300, 3301]) {
+    mark(ui, 2, 'check', ms)
+    noCopy(ui)
+  }
+})
+
+test('inspect every start and end, including unmarked cues, and never clip to a file boundary', async () => {
+  for (const [extra, allowed] of [[199, false], [200, true], [359999550, false], [359999549, true]]) {
+    const ui = await open([1000, extra, 2000, 3000])
+    const shift = extra < 1000 ? -200 : 200
+    mark(ui, 0, 'a', 1000)
+    mark(ui, 3, 'b', 3000)
+    mark(ui, 2, 'check', 2000 + shift * 2)
+    assert.match(ui.limit.textContent, /≥200 ms/)
+    assert.equal(ui.save.disabled, false)
+    if (!allowed) noCopy(ui)
+    else {
+      const copy = await download(ui, 'balance')
+      assert.deepEqual(copy.times[1], [extra + shift, extra + 250 + shift])
+    }
+  }
+})
+
+test('a copy changes only the timestamp fields, and an imported copy keeps a single export suffix', async () => {
+  const input = '\uFEFF07\r\n  00:00:03,000 -->   00:00:04,000 X1:0 X2:10 Y1:2 Y2:9\r\n<b>One</b>\n\n' +
+    '3\n00:00:11,000-->00:00:12,000\nTwo &\r\na second line.\r\n\r\n' +
+    '00:00:18,000 --> 00:00:19,000\nThree\n'
+  const ui = studio()
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  await ui.choose(ui.file, new File([input], 'copy.synced.srt'))
+  mark(ui, 0, 'a', 2000)
+  mark(ui, 2, 'b', 14000)
+  mark(ui, 1, 'check', 8000)
+  const saved = await download(ui, 'balance')
+  assert.equal(saved.name, 'copy.balanced.srt')
+  const expected = input.replace('03,000', '01,800').replace('04,000', '02,600').replace('11,000', '08,200')
+    .replace('12,000', '09,000').replace('18,000', '13,800').replace('19,000', '14,600')
+  assert.deepEqual(Buffer.from(await saved.blob.arrayBuffer()), Buffer.from(expected))
+  await ui.choose(ui.file, new File([saved.blob], saved.name))
+  noCopy(ui)
+  mark(ui, 0, 'a', 1800)
+  mark(ui, 2, 'b', 13800)
+  mark(ui, 1, 'check', 8000)
+  assert.equal((await download(ui, 'save')).name, 'copy.synced.srt')
+  assert.equal((await download(ui, 'balance')).name, saved.name)
+})
+
+test('the six-bell copy reaches the limit but makes five marks worse, including both pins', async () => {
+  const file = require('node:path').join(__dirname, '../docs/six-bells.srt')
+  const ui = studio()
+  await ui.choose(ui.file, srt(require('node:fs').readFileSync(file, 'utf8')))
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  const heard = [2000, 8000, 8420, 14000, 14420, 14840]
+  mark(ui, 0, 'a', 2000)
+  mark(ui, 3, 'b', 14000)
+  const before = await download(ui, 'save')
+  for (const i of [1, 5, 2, 4]) {
+    mark(ui, i, 'check', heard[i])
+    if (i === 1 || i === 5) noCopy(ui)
+  }
+  assert.match(ui.balance.textContent, /-200 ms.*200 ms \(limit met\).*5\/6 worse/)
+  assert.equal((await download(ui, 'save')).text, before.text)
+  const copy = await download(ui, 'balance')
+  assert.deepEqual(copy.times.map(([t], i) => t - heard[i]), [-200, -200, 200, -200, -200, -200])
+  mark(ui, 2, 'check', 8820)
+  noCopy(ui)
+})
+
+test('all 625 signed error pairs agree with brute force over 49 offsets, ties and changed-mark counts', async () => {
+  const ui = await open([1000, 2000, 3000, 4000])
+  mark(ui, 0, 'a', 1000)
+  mark(ui, 3, 'b', 4000)
+  const candidates = Array.from({ length: 49 }, (_, i) => i - 24)
+  for (let x = -12; x <= 12; x++) for (let y = -12; y <= 12; y++) {
+    mark(ui, 1, 'check', 2000 - x)
+    mark(ui, 2, 'check', 3000 - y)
+    const prior = [0, x, y, 0]
+    const peak = move => Math.max(...prior.map(e => Math.abs(e + move)))
+    const best = candidates.slice().sort((a, b) => peak(a) - peak(b) || Math.abs(a) - Math.abs(b))[0]
+    if (best === 0) {
+      noCopy(ui)
+      continue
+    }
+    const copy = await download(ui, 'balance')
+    assert.deepEqual(copy.times, [1000, 2000, 3000, 4000].map(t => [t + best, t + best + 250]))
+    const worse = prior.filter(e => Math.abs(e + best) > Math.abs(e)).length
+    assert.ok(ui.balance.textContent.includes(worse + '/4 worse'))
+    assert.ok(ui.balance.textContent.includes('Max ' + peak(best) + ' ms'))
+    const limit = Number(ui.limit.textContent.match(/≥(\d+)/)?.[1] || 0)
+    assert.ok(limit <= peak(best))
+    assert.equal(ui.balance.textContent.includes('limit met'), limit === peak(best))
+  }
+})
+
+test('a short clip does not change valid SRT timestamps or silently crop the last cue', async () => {
+  const ui = await open([1000, 2000, 3000, 21500])
+  ui.player.duration = 20
+  ui.player.ondurationchange({ type: 'durationchange' })
+  mark(ui, 0, 'a', 1000)
+  mark(ui, 2, 'b', 3000)
+  mark(ui, 1, 'check', 2300)
+  const normal = await download(ui, 'save'), copy = await download(ui, 'balance')
+  assert.deepEqual(normal.times[3], [21500, 21750])
+  assert.deepEqual(copy.times[3], [21650, 21900])
 })

@@ -206,7 +206,7 @@ test('an unchanged pin preserves an explicit comparison and adds no undo step', 
   ui.first.click()
   assert.ok(ui.original.checked)
   assert.equal(ui.proof.textContent, '10s')
-  assert.match(ui.status.textContent, /SRT uses new times/)
+  assert.match(ui.status.textContent, /Export SRT keeps both pins/)
   ui.save.click()
   const exported = readSrt(await ui.downloads[0].blob.text())
   assert.equal(exported.cues[1].start, 8000)
