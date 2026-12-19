@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>TwinCue · Offline SRT sync</title>
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 
-<header><h1><img src="mark.svg" width="40" height="40" alt="">TwinCue</h1><span>Offline SRT sync</span>
+<header><h1><img src="mark.svg" width="40" height="40" alt="">TwinCue</h1><span>Fix subtitle drift</span>
   <button id="demo"><img src="icons/refresh.svg" alt="">Load demo</button>
   <label><img src="icons/video.svg" alt="">Open video<input type="file" id="media" accept="video/*"></label>
   <label><img src="icons/captions.svg" alt="">Open SRT<input type="file" id="file" accept=".srt,.txt"></label></header>
@@ -10,24 +10,24 @@
 <section aria-label="Timing"><video id="player" controls playsinline preload="auto" aria-label="Video preview"></video>
   <div id="timeline"><div>Original<br>Adjusted</div><canvas id="bars" width="1600" height="48"></canvas>
     <input id="scrub" disabled type="range" min="0" step="1" aria-label="Seek in video" title="Drag to seek"></div>
-  <nav aria-label="Playhead">
-    <button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button><span id="clock" role="timer"></span>
-    <button id="ahead" value="1" title="Shift = 10 ms" disabled>+100 ms</button>
+  <aside id="steps" hidden><div class="row"><button id="first">1. Pin A · 2s</button>
+    <button id="last">2. Pin B · 14s</button><button id="middle">3. Check · 8s</button></div>
+    <div class="row">Bell 8s · Cue 2 at <b id="proof" aria-live="polite"></b>
+      <label><input type="checkbox" id="cut">4. Demo 1s cut</label></div></aside>
+  <nav aria-label="Playhead"><button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button>
+    <span id="clock" role="timer"></span><button id="ahead" value="1" title="Shift = 10 ms" disabled>+100 ms</button>
     <div id="go" class="row"><button id="jump" disabled><img src="icons/locate.svg" alt="">Go to cue</button>
       <button id="near" disabled>Find nearest</button></div></nav>
   <footer><span id="film"></span><label><input type="checkbox" id="original" disabled>Show original</label></footer>
-  <aside id="steps" hidden><div class="row">Flash 8s · #2 at <b id="proof" aria-live="polite"></b>
-      <label><input type="checkbox" id="cut">Demo 1s cut</label></div>
-    <div class="row"><button id="first">Pin A · 2s</button><button id="last">Pin B · 14s</button>
-      <button id="middle">Check · 8s</button></div></aside></section>
+</section>
 
 <main id="panel">
   <div class="bar"><h2>Subtitles</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
-  <div id="rows" aria-label="Subtitle cues"></div>
-  <div id="test" class="bar"><output id="reading"></output><button id="next" disabled>Find gap</button></div>
-  <div class="bar"><button id="check" disabled>Mark a sound</button>
-    <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
-  <div id="pins" class="row"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div>
+  <output id="reading"></output><div id="rows" aria-label="Subtitle cues"></div>
+  <div class="bar"><button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
+  <details id="manual"><summary>Manual timing</summary>
+    <div class="bar"><button id="check" disabled>Mark sound</button><button id="next" disabled>Find gap</button></div>
+    <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div></details>
   <p role="status"><span id="status"></span><b id="limit"></b></p><button id="balance" hidden disabled></button>
   <button id="save" disabled><img src="icons/download.svg" alt="">Export SRT</button></main>
 

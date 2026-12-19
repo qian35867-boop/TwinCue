@@ -18,6 +18,77 @@ test('demo pauses at the first sound and starts with the original captions', () 
   assert.equal(ui.save.disabled, true)
 })
 
+test('the guided demo highlights the next action but never gates a valid single-pin export', () => {
+  const ui = studio()
+  const state = () => [ui.steps.className, ui.proof.textContent, ui.save.disabled, ui.manual.open]
+  ui.ready()
+  assert.deepEqual(state(), ['A', '10s', true, false])
+  assert.equal(ui.rows.children[0].attributes['aria-pressed'], 'true')
+  assert.match(ui.reading.textContent, /^Cue #2 check .*2000 ms late$/s)
+  ui.first.click()
+  assert.deepEqual(state(), ['B', '9s', false, false])
+  ui.last.click()
+  assert.deepEqual(state(), ['check', '8s', false, false])
+  ui.middle.click()
+  assert.deepEqual(state(), ['cut', '8s', false, false])
+  ui.cut.checked = true
+  ui.cut.onchange()
+  assert.deepEqual(state(), ['cut', '8.4s', false, false])
+  assert.match(ui.reading.textContent, /400 ms late$/)
+  ui.undo.click()
+  assert.deepEqual(state(), ['B', '10s', false, false])
+  ui.reset.click()
+  assert.deepEqual(state(), ['A', '11s', true, false])
+})
+
+test('B can still go first and browsing the demo preserves the manual disclosure', () => {
+  const ui = studio()
+  ui.ready()
+  ui.manual.open = true
+  ui.last.click()
+  assert.equal(ui.steps.className, 'A')
+  ui.first.click()
+  assert.equal(ui.steps.className, 'check')
+  ui.middle.click()
+  assert.equal(ui.steps.className, 'cut')
+  ui.flash(0)
+  ui.a.click()
+  assert.equal(ui.manual.open, true)
+  assert.equal(ui.proof.textContent, '8s')
+  ui.undo.click()
+  assert.equal(ui.proof.textContent, '7s')
+})
+
+test('opening either kind of file reveals manual controls and the demo restores the guided view', async () => {
+  for (const videoFirst of [true, false]) {
+    const ui = studio()
+    ui.ready()
+    const video = [ui.media, clip], subtitle = [ui.file, srt()]
+    for (const item of videoFirst ? [video, subtitle] : [subtitle, video]) {
+      await ui.choose(...item)
+      assert.ok(ui.steps.hidden && ui.manual.open)
+    }
+    ui.ready()
+    assert.equal(ui.a.disabled, false)
+    assert.equal(ui.b.disabled, false)
+    ui.demo.click()
+    ui.ready()
+    assert.ok(!ui.steps.hidden && !ui.manual.open)
+  }
+})
+
+test('a rejected file leaves both guide position and manual preference alone', async () => {
+  const ui = studio()
+  ui.ready()
+  ui.first.click()
+  ui.manual.open = true
+  await ui.choose(ui.file, srt('invalid'))
+  assert.equal(ui.steps.className, 'B')
+  assert.ok(!ui.steps.hidden && ui.manual.open)
+  assert.equal(ui.proof.textContent, '9s')
+  assert.equal(ui.save.disabled, false)
+})
+
 test('the untouched middle cue lands at 8s, with an 1800ms duration, in preview and download', async () => {
   const ui = studio()
   ui.ready()

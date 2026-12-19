@@ -2,20 +2,24 @@
 
 **Two perfect pins. One late caption. Can a different speed fix all three?**
 
-TwinCue fixes steady subtitle drift in your browser. Mark a third sound and you can also find out how close **any** single speed and offset could get. Keep the two pins exact or save a separate copy with a smaller worst error. Your files stay on your device.
+[**Open TwinCue**](https://qian35867-boop.github.io/TwinCue/) · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/limit.mp4)
 
-**[Open TwinCue](https://qian35867-boop.github.io/TwinCue/)** · [Watch the 15-second demo](https://qian35867-boop.github.io/TwinCue/docs/limit.mp4) · [Take the 20-second listening test](https://qian35867-boop.github.io/TwinCue/docs/listen.mp4) · [Try the six-bell exercise](#six-bells-one-late-caption)
+TwinCue fixes subtitle drift in your browser. Pin two sounds, then test a third. If the timing still misses, TwinCue shows how close any single speed and offset could get on your marks. Your files stay on your device.
 
-For offline use, choose **Code → Download ZIP** on GitHub, extract it and open `index.html` in a recent desktop browser.
+**Try it now.** Press **Pin A**, **Pin B**, then **Check**. Watch the middle caption move from 10 s to 9 s to 8 s. Switch on **Demo 1s cut** without moving the playhead. Where did the caption go?
+
+[![TwinCue at step 3. Two rising notes appears at the 8-second flash. Open the live demo.](docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)
 
 ## Try it in 15 seconds
 
-The *Beacon Bay* demo starts with the first caption one second late and the last one three seconds late.
+The *Beacon Bay* demo starts with the first caption one second late and the last one three seconds late. Each button sets its pin immediately. You can also focus **Pin A** and use Space, then Tab and Space for each following step.
 
-1. **Pin A · 2s** shifts everything back one second. The middle caption still starts at 9 seconds.
-2. **Pin B · 14s** corrects the drift. Press **Check · 8s**. *[Two rising notes]* appears at the flash. The middle sound never entered the calculation.
-3. Turn on **Demo 1s cut**. The pins stay put, but the caption disappears at the same frame. Its start has moved to 8.4 seconds. The blue panel shows **3000 ms late → 400 ms late**. Below the pins, look for **≥200 ms**.
-4. Compare **Export SRT** and **Export copy**. The second file moves every cue 200 ms earlier. Its worst miss matches the lower bound. The cost of that improvement is visible before you download.
+1. **Pin A · 2s** shifts everything back one second. You can already export the corrected file if you only need a fixed offset.
+2. **Pin B · 14s** corrects the drift. The middle sound never entered the calculation.
+3. **Check · 8s** pauses at the middle flash. *[Two rising notes]* appears right on time.
+4. **Demo 1s cut** swaps in subtitles for a different edit. The pins stay exact, but the middle caption starts at 8.4 s. The blue panel shows **3000 ms late → 400 ms late**. Look for **≥200 ms** above the export choices.
+
+Compare **Export SRT** with **Export copy**. The second file moves every cue 200 ms earlier. Its worst miss matches the lower bound. The cost of that improvement is visible before you download.
 
 | Start | Sound | Export SRT | Export copy |
 | --- | ---: | ---: | ---: |
@@ -61,7 +65,7 @@ The copy minimizes the largest absolute error on the marked starts **among whole
 
 ## Six bells, one late caption
 
-Listen before opening the answer. The beacon flashes at each bell and the six numbered lights follow an actual SRT exported from TwinCue.
+[Take the 20-second listening test](https://qian35867-boop.github.io/TwinCue/docs/listen.mp4) before opening the answer. The beacon flashes at each bell and the six numbered lights follow an actual SRT exported from TwinCue.
 
 [![Play the listening test. Which of the six captions starts late?](docs/listen.png)](https://qian35867-boop.github.io/TwinCue/docs/listen.mp4)
 
@@ -121,7 +125,9 @@ Open the exported `Beacon Bay.synced.srt` with `beacon.webm`. Without setting an
 
 ## Use your own files
 
-Open a video and a UTF-8 SRT in either order. Pause at the start of a sound, select its subtitle and click **Set A**. One pin fixes a constant delay. For steady drift, set **B** near the other end. Either pin can come first.
+For offline use, choose **Code → Download ZIP** on GitHub, extract it and open `index.html` in a recent desktop browser.
+
+Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatically. You can also expand it during the demo. Pause at the start of a sound, select its subtitle and click **Set A**. One pin fixes a constant delay. For steady drift, set **B** near the other end. Either pin can come first.
 
 **Replace A** or **Replace B** overwrites that pin with the selected line and current playhead time. Use **Undo** if you meant to navigate. **Show original** only switches the preview. **Export SRT** always saves the corrected times in a new file.
 
@@ -171,7 +177,7 @@ Pins must have different subtitle starts and preserve time order. Negative start
 
 ## Verify
 
-Run `node --test` with Node.js 24. The 141 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
+Run `node --test` with Node.js 24. The 147 tests use built-in modules. [Timing](tests/sync.test.js), [bounds and independent verification](tests/limits.test.js), [measurement guards](tests/check.test.js), [multiple checks and gap search](tests/audit.test.js), [rapid input and undo](tests/pins.test.js), [file handling](tests/files.test.js), [playback](tests/studio.test.js) and [packaging](tests/package.test.js) can each be run separately. The controller tests use an in-memory page and player.
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
@@ -180,14 +186,14 @@ For a quick browser check, double-click each demo pin in succession, then press 
 | Source | Counted lines |
 | --- | ---: |
 | `index.html` | 31 |
-| `style.css` | 42 |
-| `studio.js` | 173 |
+| `style.css` | 41 |
+| `studio.js` | 174 |
 | `sync.js` | 54 |
 
 ## AI and asset credits
 
 OpenAI Codex implemented and tested TwinCue, wrote the documentation and created the original lighthouse, chimes and films. DeepSeek reviewed the first-use flow and suggested the three-event demo. Antigravity reviewed timing, file handling, layout and rapid input. Antigravity Neon Extra High independently checked the lower bound, identified clipping and rounding counterexamples, and challenged the copy with cases where a different speed or a fractional shift wins. These cases are covered by tests.
 
-Two fresh Antigravity Neon Extra High sessions proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection and the persistent worst-error report.
+Three fresh Antigravity Neon Extra High sessions proposed actions from visible screen text before seeing the source, the README or the expected outcomes. Codex replayed those actions in a browser. These simulated reviews led to clearer overwrite labels, the prediction guard, gap selection, the persistent worst-error report and the numbered demo with separate manual controls.
 
 The app uses built-in Web APIs. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. Waveforms in the films come from the original audio. TwinCue itself relies on your listening and performs no automatic audio analysis.

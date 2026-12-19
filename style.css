@@ -1,7 +1,7 @@
 * { box-sizing: border-box; margin: 0; accent-color: #5441df }
 body { margin: auto; width: min(96%,1120px); font: 14px system-ui; color: #20233e; background: #f5f6fb }
 body { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: start }
-header, h1, .bar, footer, nav, .row, button:not([hidden]), label { display: flex; align-items: center; gap: 10px }
+header, h1, .bar, footer, nav, .row, #pins, button:not([hidden]), label { display: flex; align-items: center; gap: 9px }
 img[src^="icons/"] { width: 18px; height: 18px }
 header { width: 100%; padding-top: clamp(12px,2vh,24px); flex-wrap: wrap; gap: min(1.3vw,10px) }
 
@@ -9,8 +9,8 @@ button, header label, select { background: #fff; border: 1px solid #d9dbea; bord
 button, header label { justify-content: center; font: 600 13px "Segoe UI",sans-serif; gap: 4px; padding: 10px 1% }
 [type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
 button:enabled:hover, header label:is(:hover,:focus-within) { outline: 2px solid #8371fa; outline-offset: 1px }
-button:disabled { cursor: default; opacity: .52 }
-#demo, .bar button { background: transparent; border-color: transparent; color: #5441c7; padding-inline: 2px }
+button:disabled { cursor: default; opacity: .61 }
+summary, #demo, .bar button { background: none; border: 0; color: #5441c7; padding: 10px 2px; cursor: pointer }
 button { position: relative; touch-action: manipulation; user-select: none; align-self: stretch }
 :is(#pins, #steps) button:enabled:active::after { content: ""; position: absolute; inset: -6px }
 
@@ -20,8 +20,7 @@ video::cue { font: 600 clamp(16px,1.4vw,24px) system-ui; background: #10112be6 }
 #timeline { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 8px 12px; background: #191a34 }
 #timeline div { font: 600 13px/24px system-ui; color: #67e3cf }
 #timeline div::first-line { color: #ffb189 }
-canvas, #scrub { width: 100%; min-width: 0; grid-area: 1/2; height: 48px; background: #303351 }
-#scrub { appearance: none; background: transparent; cursor: ew-resize }
+canvas, #scrub { grid-area: 1/2; width: 100%; min-width: 0; height: 48px; appearance: none; background: none }
 #scrub::-webkit-slider-thumb { appearance: none; background: white; width: 4px; height: 48px; border-radius: 4px }
 #scrub::-moz-range-thumb { background: white; width: 4px; height: 48px; border: none }
 
@@ -32,15 +31,15 @@ nav button, select { padding: 8px min(1.2vw,8px); color: inherit }
 footer, #count, header span, small, #status { color: #60627c }
 span:not(#status) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 footer { width: 100%; justify-content: center; padding: clamp(0px,14vh - 106px,20px) 0; border-top: 1px solid #e9eaf3 }
-aside { padding: 12px min(2vw,18px); background: #f0efff; border-radius: 0 0 17px 17px; color: #373168 }
-aside button, #pins button { flex: 1; margin-top: 8px; color: #5140ce; padding: 10px 1px; border-color: #c4befa }
+aside { padding: 13px min(2vw,18px); background: #f0efff; color: #373168; font-weight: 600 }
+aside button, #pins button { flex: 1; margin-bottom: 8px; color: #5140ce; padding: 12px 1px; border-color: #c4befa }
 
 #panel { display: flex; flex-direction: column; padding: min(2vw,18px); flex: 1 1 365px; align-self: stretch; gap: 4px }
 #rows { display: grid; align-content: start; gap: 10px; contain: size; overflow: auto; flex: 1 0 222px; padding: 4px }
 #rows button { padding: 12px; text-align: left; display: block; overflow-wrap: anywhere; white-space: pre-line }
 #rows [aria-pressed=true] { background: #f0efff; border-color: #7867ed; color: #4e3bcc }
 small { display: block; margin: 6px 0 0 clamp(0px,50vw - 160px,30px); font: 13px Consolas,monospace }
-#test { padding: 8px; background: #ebf5ff; border-radius: 9px; color: #204468; white-space: pre-line }
+output { padding: 12px; background: #eaf4ff; border-radius: 9px; color: #235; white-space: pre-line; font-weight: 600 }
 main p { margin: 8px 0; min-height: 20px; text-align: center; white-space: pre-line }
-#status.error, label:has(:checked) { color: #a13a16; font-weight: 600 }
-#save { border: none; padding: 15px; color: white; background: #5947e8; font-size: 16px }
+#status.error, label:has(:checked), .cut label { color: #a13a16; font-weight: 600 }
+#save, .A #first, .B #last, .check #middle { color: white; background: #5543da; border: 0; padding: 13px 2px }

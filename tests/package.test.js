@@ -93,3 +93,19 @@ test('the two calibration buttons stay level when a five-digit cue number wraps'
   assert.match(css, /^button\s*\{[^}]*align-self:\s*stretch\b/m)
   assert.match(css, /#pins button\s*\{[^}]*flex:\s*1\b/)
 })
+
+test('keyboard reading order matches the four labeled demo steps and exposes a native manual disclosure', () => {
+  const order = ['first', 'last', 'middle', 'cut'].map(id => html.indexOf('id="' + id + '"'))
+  assert.ok(order.every((pos, i) => pos > 0 && (!i || pos > order[i - 1])))
+  assert.doesNotMatch(html, /tabindex/i)
+  assert.match(html, /<details id="manual"><summary>Manual timing<\/summary>/)
+  const details = html.split('<details id="manual">')[1].split('</details>')[0]
+  for (const id of ['a', 'b', 'next', 'check']) assert(details.includes('id="' + id + '"'))
+  for (const id of ['undo', 'reset', 'reading', 'save', 'balance']) assert(!details.includes('id="' + id + '"'))
+})
+
+test('the live preview in the README links directly to the studio and uses a local screenshot', () => {
+  const screenshot = readFileSync(file('docs/studio.png'))
+  assert.deepEqual([screenshot.readUInt32BE(16), screenshot.readUInt32BE(20)], [1280, 720])
+  assert.ok(text('README.md').includes('(docs/studio.png)](https://qian35867-boop.github.io/TwinCue/)'))
+})

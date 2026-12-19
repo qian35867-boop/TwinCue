@@ -34,6 +34,7 @@ function studio() {
       scrollIntoView(options) { this.scrolled = options.block },
       replaceChildren(...children) { this.children = children },
       get lastChild() { return this.children.at(-1) },
+      set ariaPressed(value) { this.attributes['aria-pressed'] = value },
       setAttribute(key, value) { this.attributes[key] = value },
       removeAttribute(key) { delete this.attributes[key]; if (key === 'src') this.src = '' },
       click() {

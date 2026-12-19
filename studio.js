@@ -25,8 +25,10 @@ function pauseAt(ms, predicted = false) {
 
 // Only Mark sound and the demo check pass a time. Keep the newest observation first, one per original start.
 // Selection never edits pins. Only the visible page needs buttons, even when a search covers the whole file.
-function select(index, heard) {
+function select(index, heard, pins = session.history.at(-1)) {
   if (heard != null) session.marks = [[index, heard], ...session.marks.filter(([i]) => startOf(i) !== startOf(index))]
+  // Suggest the next demo action without forcing an order or changing the manual controls.
+  $('steps').className = !pins[0] ? 'A' : !pins[1] ? 'B' : index === 1 ? 'cut' : 'check'
   selected = index
   showTime()
   $('reading').textContent = checkTiming(session.marks.filter(([i]) => !sharesPin(i)))
@@ -37,9 +39,8 @@ function select(index, heard) {
   for (const [j, cue] of batch.entries()) {
     const i = base + j, button = rows.children[j], time = document.createElement('small')
     time.textContent = clock(cue.start) + (result ? ' → ' + clock(result.cues[i].start) : ' – ' + clock(cue.end))
-    button.setAttribute('aria-pressed', String(i === index))
+    Object.assign(button, { ariaPressed: String(i === index), onclick: () => select(i) })
     button.replaceChildren(pad(i + 1) + '\u2003' + cue.text, time)
-    button.onclick = () => select(i)
   }
 }
 
@@ -69,7 +70,7 @@ function checkTiming(samples, pins = session.history.at(-1), marks = session.mar
   const summary = miss ? `Worst #${samples[k][0] + 1} · ${describe(errors[k])}` : 'On time so far'
   const after = result ? ' → ' + describe(errors[0]) : ''
   const head = samples.length < 2 ? '' : `${samples.length} ${result ? 'checks' : 'raw checks'} · ${summary}\n`
-  return head + `Cue #${i + 1} · Sound at ${clock(heard)}\n${describe(startOf(i) - heard)}${after}`
+  return head + `Cue #${i + 1} check · Sound at ${clock(heard)}\n${describe(startOf(i) - heard)}${after}`
 }
 
 // Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
@@ -85,13 +86,13 @@ function drawTimeline() {
     for (const c of cues || []) bar(ink, c.start * scale, y, (c.end - c.start) * scale, 12)
 
   // White marks are known demo events. Gold marks are user pins, including pins made on a different page.
-  if (editions.includes(source)) for (const t of [2000, 8000, 14000]) bar('#ffffff96', t * scale, 1, 3, 46)
+  if (session.isDemo) for (const t of [2000, 8000, 14000]) bar('#ffffff96', t * scale, 1, 3, 46)
   for (const [, t] of session.history.at(-1).filter(Boolean)) bar('#ffe066', Math.min(t * scale, width - 6), 25, 6, 22)
 }
 
 // Use native cues for full screen. Leave room for the playback controls.
 function previewTrack(cues = visibleCues() || []) {
-  if (editions.includes(source) && cues[1]) $('proof').textContent = cues[1].start / 1000 + 's'
+  if (session.isDemo && cues[1]) $('proof').textContent = cues[1].start / 1000 + 's'
   track.mode = 'showing'
   while (track.cues.length) track.removeCue(track.cues[track.cues.length - 1])
 
@@ -107,7 +108,7 @@ const update = player.onloadedmetadata = player.ondurationchange = player.onerro
   const pins = session.history.at(-1), ready = player.readyState > 0 && player.duration > 0 && !player.error
   // Duration and metadata can arrive in either order. Build the native track just once when playback becomes ready.
   if (event && !player.error && ready === !scrub.disabled) return drawTimeline()
-  if (ready && scrub.disabled && editions.includes(source)) pauseAt(2000)
+  if (ready && scrub.disabled && session.isDemo) pauseAt(2000)
 
   // Invalidate the old export first. A bad time blocks export, but a bad video cannot spoil a valid SRT.
   result = null
@@ -115,7 +116,7 @@ const update = player.onloadedmetadata = player.ondurationchange = player.onerro
     if (pins.some(Boolean)) result = calibrate(source.cues, pins)
     if (player.error) throw Error('Cannot play this video. Try another format.')
     const next = result?.cues.length === 1 ? 'Ready to export.' : `Set ${pins[0] ? 'B' : 'A'} for drift.`
-    if (!result) message(!source ? 'Open an SRT file.' : !ready ? 'Open a video.' : 'Pin two sounds. Check a third.')
+    if (!result) message(!source ? 'Open an SRT file.' : !ready ? 'Open a video.' : 'Can two pins fix a third cue?')
     else if (pins.every(Boolean)) message(`Time scale ${result.scale.toPrecision(6)}× · Export SRT keeps both pins.`)
     else message(`Shift ${result.shift > 0 ? '+' : ''}${result.shift} ms · ${next}`)
   } catch (error) { message(error.message, true) }
@@ -125,7 +126,7 @@ const update = player.onloadedmetadata = player.ondurationchange = player.onerro
   for (const id of ['near', 'jump', 'a', 'b']) $(id).disabled = !source || !ready
   Object.assign($('next'), { disabled: !ready || !pins.some(Boolean), textContent: 'Find gap' })
   $('count').textContent = source ? `${source.name} · ${source.cues.length}` : 'Open an SRT file'
-  $('steps').hidden = !editions.includes(source) || !ready
+  $('steps').hidden = !session.isDemo || !ready
   $('undo').disabled = session.history.length === 1
   $('reset').disabled = !pins.some(Boolean)
   Object.assign(original, { checked: false, disabled: !ready || !result })
@@ -140,7 +141,8 @@ const update = player.onloadedmetadata = player.ondurationchange = player.onerro
 
 // Switching away from the demo always drops its video. A user's own clip stays for new SRTs.
 function load(srt, file, isDemo = editions.includes(srt)) {
-  session = { history: [[null, null]], predicted: false, marks: isDemo ? [[1, 8000]] : [] }
+  $('manual').open = !isDemo
+  session = { isDemo, history: [[null, null]], predicted: false, marks: isDemo ? [[1, 8000]] : [] }
   if (file || editions.includes(source) || isDemo) {
     previewTrack([]) // Detach active cues before changing timelines.
     URL.revokeObjectURL(player.src)
@@ -208,7 +210,7 @@ $('check').onclick = () => { pauseAt(); select(selected, now()) }
 $('file').onchange = $('media').onchange = async ({ target }, file = target.files[0]) => {
   if (!file) return
   target.value = ''
-  if (target === $('media')) return load(editions.includes(source) ? null : source, file)
+  if (target === $('media')) return load(session.isDemo ? null : source, file)
   pendingSrt = file
   try {
     if (file.size > 4 * 1024 * 1024) throw Error('Choose an SRT up to 4 MiB.')
