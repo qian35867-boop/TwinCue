@@ -340,7 +340,7 @@ test('two hours of drift are corrected on every page, including the last two end
   ui.b.click()
   assert.equal(ui.player.currentTime, 7199.4)
   assert.equal(ui.rows.children.length, 50)
-  assert.equal(ui.check.textContent, 'Mark sound #12000')
+  assert.equal(ui.check.textContent, 'Pinned #12000')
   assert.equal(ui.rows.children.at(-1).children[0], '12000\u2003Cue 12000')
   assert.equal(ui.track.cues.length, 12000)
   ui.original.checked = true
@@ -359,7 +359,7 @@ test('two hours of drift are corrected on every page, including the last two end
     assert.equal(cue.text, 'Cue ' + (i + 1))
   }
   await ui.choose(ui.file, srt(text + '\r\n\r\n' + captions))
-  assert.equal(ui.check.textContent, 'Mark sound #12000')
+  assert.equal(ui.check.textContent, 'Pinned #12000')
   assert.match(ui.status.textContent, /12,000/)
   assert.equal(Number(ui.page.value), 11950)
   await ui.choose(ui.media, clip)

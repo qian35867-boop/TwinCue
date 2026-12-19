@@ -419,7 +419,7 @@ test('jumping to a prediction never turns a known miss into a perfect check', as
     assert.equal(ui.player.currentTime, raw ? 11 : 8.4)
     ui.player.onseeked()
     assert.equal(ui.check.disabled, true)
-    assert.match(ui.check.textContent, /play or seek/i)
+    assert.match(ui.check.textContent, /play or nudge/i)
     ui.check.click()
     assert.equal(ui.reading.textContent, reading)
     assert.deepEqual(await savedBytes(ui), bytes)
@@ -443,6 +443,8 @@ test('manual movement re-enables measurement and playback can supply a different
   assert.match(ui.reading.textContent, /09\.900\n100 ms late$/)
   ui.jump.click()
   ui.player.currentTime = 10.175
+  ui.player.paused = false
+  ui.player.onplaying()
   ui.player.ontimeupdate()
   assert.equal(ui.check.disabled, false)
   ui.check.click()

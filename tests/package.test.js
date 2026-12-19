@@ -12,7 +12,7 @@ test('the offline entry point loads local assets and both classic scripts in ord
   assert.deepEqual(refs.filter(s => s.endsWith('.js')), ['sync.js', 'studio.js'])
   assert(refs.includes('style.css'))
   for (const ref of refs) {
-    assert.match(ref, /^(?:icons\/)?[\w-]+\.(?:js|css|svg)$/)
+    assert.match(ref, /^(?:(?:icons\/)?[\w-]+\.(?:js|css|svg)|docs\/listen\.mp4)$/)
     assert(statSync(file(ref)).size > 0)
   }
   assert.doesNotMatch(html, /type="module"|<base|<form/i)
@@ -35,8 +35,8 @@ test('all controls used by the controller exist once and SVGs are static vector 
   }
 })
 
-test('the two caption comparisons and the optional SRT are documentation only', () => {
-  for (const name of ['timing', 'check']) {
+test('the three films and the optional SRTs are documentation only', () => {
+  for (const name of ['timing', 'check', 'listen']) {
     const movie = readFileSync(file('docs/' + name + '.mp4'))
     assert.equal(movie.toString('ascii', 4, 8), 'ftyp')
     assert(movie.includes(Buffer.from('avc1')) && movie.includes(Buffer.from('mp4a')))
@@ -44,12 +44,15 @@ test('the two caption comparisons and the optional SRT are documentation only', 
     const still = readFileSync(file('docs/' + name + '.png'))
     assert.deepEqual([still.readUInt32BE(16), still.readUInt32BE(20)], [1280, 720])
   }
-  assert.doesNotMatch(html + text('studio.js') + text('sync.js') + text('style.css'), /docs\//)
+  // The offline-friendly link is optional. Opening it must leave the edit in the original tab.
+  const quiz = '<a href="docs/listen.mp4" target="_blank">20s sound test</a>'
+  assert.ok(html.includes(quiz))
+  assert.doesNotMatch(html.replace(quiz, '') + text('studio.js') + text('sync.js') + text('style.css'), /docs\//)
 })
 
 test('the uninitialized page has no actionable calibration controls', () => {
   assert.match(html, /<aside\b[^>]*id="steps"[^>]*\bhidden\b/)
-  for (const id of ['a', 'b', 'save', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check']) {
+  for (const id of ['a', 'b', 'save', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check', 'next']) {
     const tag = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'))[0]
     assert.match(tag, /\bdisabled\b/, id)
   }

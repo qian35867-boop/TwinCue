@@ -10,24 +10,26 @@ const makeDemo = (name, ...starts) => readSrt(starts.map((start, i) =>
   `${i + 1}\n${stamp(start)} --> ${stamp(start + 2100)}\n[${sounds[i]}]`).join('\n\n'), name)
 const editions = [makeDemo('Beacon Bay.srt', 3000, 10000, 17000), makeDemo('Beacon Cut.srt', 3000, 11000, 18000)]
 
-// Each edit starts with the original timestamps. The [cue index, heard ms] measurement never feeds calibration.
-let source, result, selected, pinHistory, pendingSrt, measurement, predictedTime
-const visibleCues = () => (original.checked ? source : result || source)?.cues
+// Each edit starts with the original timestamps. The [cue index, heard ms] checks never feed calibration.
+let source, result, selected, pinHistory, pendingSrt, checks, fromJump
+const startOf = i => source.cues[i].start, visibleCues = () => (original.checked ? source : result || source)?.cues
 
 // With no target, pause on the exact current frame without starting another seek.
 function pauseAt(ms, predicted = false) {
   player.pause()
   if (ms != null && player.duration > 0) player.currentTime = Math.max(0, Math.min(ms / 1000, player.duration))
   // A seek to a prediction is not an observation. Keep the previous check until the listener moves.
-  if (ms != null) predictedTime = predicted ? now() : null
+  if (ms != null) fromJump = predicted
   showTime() // Reflect the seek immediately, then let media events confirm the actual position.
 }
 
-// Reuse up to 50 buttons. Track times, searching and export always use every cue.
-function select(index) {
+// Only Mark sound and the demo check pass a time. Keep the newest observation first, one per original start.
+// Selection never edits pins. Only the visible page needs buttons, even when a search covers the whole file.
+function select(index, heard) {
+  if (heard != null) checks = [[index, heard], ...checks.filter(([i]) => startOf(i) !== startOf(index))]
   selected = index
   showTime()
-  $('reading').textContent = measurement ? checkTiming(measurement) : 'Pause at a sound and mark its cue.'
+  $('reading').textContent = checkTiming(checks.filter(([i]) => !sharesPin(i)))
 
   const base = index - index % pageSize, batch = source?.cues.slice(base, base + pageSize) || []
   page.value = base
@@ -41,14 +43,19 @@ function select(index) {
   }
 }
 
-// Keep a sound out of the fit. A second subtitle with the same start as a pin is not independent either.
-const sharesPin = index => pinHistory.at(-1).some(pin => pin && source.cues[pin[0]].start === source.cues[index].start)
-function checkTiming([index, heard]) {
-  const start = source.cues[index].start
-  if (sharesPin(index)) return `Cue #${index + 1} shares a pin.\nMeasure a different cue.`
+// Equal starts share the same prediction, even when the corresponding cues are on different pages.
+// A pin temporarily excludes that start from the report. Undoing the pin can bring the check back.
+const sharesPin = i => pinHistory.at(-1).some(pin => pin && startOf(pin[0]) === startOf(i))
+function checkTiming(samples) {
+  if (!samples.length) return checks.length ? `Cue #${checks[0][0] + 1} shares a pin.` : 'Check an unpinned cue by ear.'
+  const [i, heard] = samples[0], error = ([j, t]) => (result || source).cues[j].start - t
   const describe = ms => ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
-  const after = result ? ' → ' + describe(result.cues[index].start - heard) : ''
-  return `Cue #${index + 1} · Sound at ${clock(heard)}\n${describe(start - heard)}${after}`
+  // Compare magnitudes, but keep the sign for the person deciding how to correct a mark.
+  const worst = samples.reduce((a, b) => Math.abs(error(a)) >= Math.abs(error(b)) ? a : b)
+  const summary = error(worst) ? `Worst #${worst[0] + 1} · ${describe(error(worst))}` : 'On time so far'
+  const head = samples.length < 2 ? '' : `${samples.length} ${result ? 'checks' : 'raw checks'} · ${summary}\n`
+  const after = result ? ' → ' + describe(error(samples[0])) : ''
+  return head + `Cue #${i + 1} · Sound at ${clock(heard)}\n${describe(startOf(i) - heard)}${after}`
 }
 
 // Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
@@ -56,34 +63,28 @@ function drawTimeline() {
   const ctx = $('bars').getContext('2d'), width = ctx.canvas.width, ms = Math.round(player.duration * 1000)
   ctx.clearRect(0, 0, width, ctx.canvas.height)
   // Some recordings have no duration metadata. In that case use the subtitle span.
-  const extent = list => (list || []).reduce((end, cue) => Math.max(end, cue.end), 1)
-  scrub.max = ms > 0 && Number.isFinite(ms) ? ms : Math.max(extent(source?.cues), extent(result?.cues))
+  const extent = file => (file?.cues || []).reduce((end, cue) => Math.max(end, cue.end), 1)
+  scrub.max = ms > 0 && Number.isFinite(ms) ? ms : Math.max(extent(source), extent(result))
   showTime() // A range may have clamped its value to the previous maximum.
 
-  const scale = width / scrub.max
-  for (const [cues, y, ink] of [[source?.cues, 6, '#ffb189'], [result?.cues, 30, '#67e3cf']]) {
-    ctx.fillStyle = ink
-    for (const c of cues || []) ctx.fillRect(c.start * scale, y, (c.end - c.start) * scale, 12)
-  }
+  const scale = width / scrub.max, bar = (ink, x, y, w, h) => { ctx.fillStyle = ink; ctx.fillRect(x, y, w, h) }
+  for (const [cues, y, ink] of [[source?.cues, 6, '#ffb189'], [result?.cues, 30, '#67e3cf']])
+    for (const c of cues || []) bar(ink, c.start * scale, y, (c.end - c.start) * scale, 12)
 
   // White marks are known demo events. Gold marks are user pins, including pins made on a different page.
-  ctx.fillStyle = '#ffffff96'
-  if (editions.includes(source)) for (const ms of [2000, 8000, 14000]) ctx.fillRect(ms * scale, 1, 3, 46)
-  ctx.fillStyle = '#ffe066'
-  for (const [, at] of pinHistory.at(-1).filter(Boolean)) ctx.fillRect(Math.min(at * scale, width - 6), 25, 6, 22)
+  if (editions.includes(source)) for (const t of [2000, 8000, 14000]) bar('#ffffff96', t * scale, 1, 3, 46)
+  for (const [, t] of pinHistory.at(-1).filter(Boolean)) bar('#ffe066', Math.min(t * scale, width - 6), 25, 6, 22)
 }
 
 // Use native cues for full screen. Leave room for the playback controls.
 function previewTrack(cues = visibleCues() || []) {
   if (editions.includes(source) && cues[1]) $('proof').textContent = cues[1].start / 1000 + 's'
-  track.mode = 'hidden'
+  track.mode = 'showing'
   while (track.cues.length) track.removeCue(track.cues[track.cues.length - 1])
 
   // VTTCue interprets markup. Preview dialogue literally while leaving the export untouched.
-  const literal = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
-  for (const { start, end, text } of cues)
-    track.addCue(Object.assign(new VTTCue(start / 1000, end / 1000, literal(text)), { line: -4 }))
-  track.mode = 'showing'
+  const plain = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  for (const c of cues) track.addCue(Object.assign(new VTTCue(c.start / 1e3, c.end / 1e3, plain(c.text)), {line: -4}))
 }
 
 const message = (textContent, error) => Object.assign($('status'), { textContent, className: error ? 'error' : '' })
@@ -109,6 +110,7 @@ const update = player.onloadedmetadata = player.ondurationchange = player.onerro
   // Enable each control from the same calculation that feeds the preview and download.
   scrub.disabled = $('back').disabled = $('ahead').disabled = !ready
   for (const id of ['near', 'jump', 'a', 'b']) $(id).disabled = !source || !ready
+  Object.assign($('next'), { disabled: !ready || !pins.some(Boolean), textContent: 'Find gap' })
   $('count').textContent = source ? `${source.name} · ${source.cues.length}` : 'Open an SRT file'
   $('steps').hidden = !editions.includes(source) || !ready
   $('undo').disabled = pinHistory.length === 1
@@ -116,7 +118,7 @@ const update = player.onloadedmetadata = player.ondurationchange = player.onerro
   Object.assign(original, { checked: false, disabled: !ready || !result })
   $('save').disabled = !result
 
-  const pinLabel = (key, pin) => pin ? `${key} · #${pin[0] + 1} · ${clock(pin[1])}` : `Set ${key}`
+  const pinLabel = (key, pin) => pin ? `Replace ${key} #${pin[0] + 1} · ${clock(pin[1])}` : `Set ${key}`
   for (const [i, id] of ['a', 'b'].entries()) $(id).textContent = pinLabel(id.toUpperCase(), pins[i])
   select(selected)
   drawTimeline()
@@ -125,9 +127,9 @@ const update = player.onloadedmetadata = player.ondurationchange = player.onerro
 
 // Switching away from the demo always drops its video. A user's own clip stays for new SRTs.
 function load(srt, file, isDemo = editions.includes(srt)) {
-  predictedTime = null
+  fromJump = false
   pinHistory = [[null, null]]
-  measurement = isDemo ? [1, 8000] : null
+  checks = isDemo ? [[1, 8000]] : []
   if (file || editions.includes(source) || isDemo) {
     previewTrack([]) // Detach active cues before changing timelines.
     URL.revokeObjectURL(player.src)
@@ -151,15 +153,24 @@ function load(srt, file, isDemo = editions.includes(srt)) {
 const showTime = player.ontimeupdate = player.onemptied = player.onseeked = player.onpause = () => {
   scrub.value = now()
   $('clock').textContent = clock(now())
-  $('check').disabled = !source || scrub.disabled || sharesPin(selected) || predictedTime === now()
-  $('check').textContent = predictedTime === now() ? 'Play or seek first' : `Mark sound #${selected + 1}`
+  const pinned = source && sharesPin(selected), label = pinned ? 'Pinned' : 'Mark sound'
+  $('check').disabled = !source || scrub.disabled || pinned || fromJump
+  $('check').textContent = fromJump ? 'Play or nudge first' : `${label} #${selected + 1}`
 }
+player.onplaying = () => { if (!player.paused) fromJump = false; showTime() }
 scrub.oninput = () => pauseAt(scrub.value)
 $('back').onclick = $('ahead').onclick = e => pauseAt(now() + Number(e.currentTarget.value) * (e.shiftKey ? 10 : 100))
 $('jump').onclick = () => pauseAt(visibleCues()[selected].start, true)
-$('near').onclick = () => {
-  const cues = visibleCues(), at = now(), distance = cue => Math.abs(cue.start - at)
-  select(cues.reduce((best, cue, i) => distance(cue) < distance(cues[best]) ? i : best, 0))
+// Both searches pick the first highest score and only select a line. Neither seeks the video or marks a sound.
+// Find nearest minimizes preview distance. Find gap maximizes distance to the closest pin or check in the SRT.
+// Search runs on a button press, never during playback. Inputs are capped at 12,000 starts.
+$('near').onclick = $('next').onclick = ({ currentTarget: button }) => {
+  const nearest = button === $('near'), cues = nearest ? visibleCues() : source.cues
+  const known = nearest ? [] : [...pinHistory.at(-1).filter(Boolean), ...checks].map(([i]) => startOf(i))
+  const gap = t => known.reduce((best, x) => Math.min(best, Math.abs(t - x)), Infinity)
+  const at = now(), scores = cues.map(c => nearest ? -Math.abs(c.start - at) : gap(c.start))
+  if (!nearest && !scores.some(Boolean)) return Object.assign(button, { disabled: true, textContent: 'All marked' })
+  select(scores.indexOf(Math.max(...scores)))
   rows.children[selected % pageSize].scrollIntoView({ block: 'nearest' })
 }
 page.onchange = () => { rows.scrollTop = 0; select(Number(page.value)) }
@@ -168,23 +179,20 @@ original.onchange = () => previewTrack()
 // Every edit stores only the two pins. Undo can even recover a reset, while selection and playback stay put.
 $('undo').onclick = () => { pinHistory.pop(); update() }
 $('reset').onclick = () => { pinHistory.push([null, null]); update() }
-function pin(slot, index = selected, time) {
-  pauseAt(time)
-  // A shortcut supplies the exact sound time even while the previous seek is still in flight.
-  const prior = pinHistory.at(-1)[slot], ms = time ?? now()
-  if (prior?.[0] === index && prior[1] === ms) return select(index)
-  selected = index
-  pinHistory.push(pinHistory.at(-1).with(slot, [index, ms]))
-  update()
-}
-
-// Manual pins use the selection and playhead. The two demo buttons provide exact targets.
+// Only demo shortcuts specify a cue and time. A fast second click never waits for a previous video seek.
 for (const [id, slot, cue, time] of [['a', 0], ['b', 1], ['first', 0, 0, 2000], ['last', 1, 2, 14000]])
-  $(id).onclick = () => pin(slot, cue, time)
+  $(id).onclick = () => {
+    pauseAt(time)
+    const index = cue ?? selected, prior = pinHistory.at(-1)[slot], ms = time ?? now()
+    if (prior?.[0] === index && prior[1] === ms) return select(index)
+    selected = index
+    pinHistory.push(pinHistory.at(-1).with(slot, [index, ms]))
+    update()
+  }
 
 // Listening is independent of calibration. Only the demo knows the actual sound time in advance.
-$('middle').onclick = () => { measurement = [1, 8000]; select(1); pauseAt(8000) }
-$('check').onclick = () => { pauseAt(); measurement = [selected, now()]; select(selected) }
+$('middle').onclick = () => { pauseAt(8000); select(1, 8000) }
+$('check').onclick = () => { pauseAt(); select(selected, now()) }
 
 // A late file read must never overwrite a newer choice.
 $('file').onchange = $('media').onchange = async ({ target }) => {

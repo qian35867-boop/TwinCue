@@ -134,7 +134,7 @@ test('Find nearest follows the preview switch, keeps the time and chooses the fi
   ui.b.click()
   ui.player.currentTime = 12
   ui.near.click()
-  assert.equal(ui.check.textContent, 'Mark sound #3')
+  assert.equal(ui.check.textContent, 'Pinned #3')
   assert.equal(ui.rows.children[2].scrolled, 'nearest')
   ui.original.checked = true
   ui.original.onchange()
@@ -143,7 +143,7 @@ test('Find nearest follows the preview switch, keeps the time and chooses the fi
   assert.equal(ui.player.currentTime, 12)
   ui.player.currentTime = 6.5
   ui.near.click()
-  assert.equal(ui.check.textContent, 'Mark sound #1')
+  assert.equal(ui.check.textContent, 'Pinned #1')
   assert.equal(ui.player.currentTime, 6.5)
 })
 
@@ -234,7 +234,7 @@ test('scrubbing pauses the film without changing the selected cue or either pin'
   ui.scrub.oninput()
   assert.equal(ui.player.paused, true)
   assert.equal(ui.player.currentTime, 8.123)
-  assert.equal(ui.check.textContent, 'Mark sound #3')
+  assert.equal(ui.check.textContent, 'Pinned #3')
   assert.deepEqual([ui.a.textContent, ui.b.textContent], pins)
   ui.near.click()
   assert.equal(ui.check.textContent, 'Mark sound #2')

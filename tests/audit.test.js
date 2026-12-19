@@ -1,0 +1,311 @@
+// Exercise ordinary video/SRT inputs. No demo controls and no audio analysis in the app.
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const { stamp, readSrt } = require('../sync')
+const { studio, clip, srt, spans } = require('./test_fixture')
+
+const tram = [1000, 3000, 5000, 8000, 12500, 17000]
+const sounds = [2200, 4600, 6200, 7800, 11400, 15000]
+
+function track(starts) {
+  return starts.map((t, i) => [i + 1, stamp(t) + ' --> ' + stamp(t + 1400), 'Sound ' + (i + 1)].join('\n')).join('\n\n')
+}
+
+async function open(starts = tram) {
+  const ui = studio()
+  await ui.choose(ui.file, srt(track(starts)))
+  assert.ok(ui.next.disabled)
+  await ui.choose(ui.media, clip)
+  ui.ready(Math.max(...starts, ...sounds) / 1000 + 3)
+  return ui
+}
+
+function act(ui, number, action, time = sounds[number - 1]) {
+  const index = number - 1
+  ui.page.value = String(index - index % 50)
+  ui.page.onchange()
+  ui.rows.children[index % 50].click()
+  ui.player.currentTime = time / 1000
+  ui.player.ontimeupdate()
+  assert.ok(!ui[action].disabled, action + ' on cue ' + number)
+  ui[action].click()
+}
+
+function pair(ui) {
+  act(ui, 1, 'a')
+  act(ui, 6, 'b')
+  assert.match(ui.a.textContent, /Replace A.*#1.*02\.200/)
+  assert.match(ui.b.textContent, /Replace B.*#6.*15\.000/)
+  assert.match(ui.check.textContent, /Pinned #6/)
+}
+
+// A suggestion must never seek, measure, change a pin, dismiss a warning or rewrite a caption.
+function suggest(ui, number) {
+  const state = () => [
+    ui.player.currentTime, ui.player.paused, ui.a.textContent, ui.b.textContent, ui.reading.textContent,
+    ui.original.checked, ui.undo.disabled, ui.save.disabled, ui.status.textContent, ui.status.className
+  ]
+  const before = state(), firstCue = ui.track.cues[0]
+  assert.ok(!ui.next.disabled)
+  ui.next.click()
+  assert.deepEqual(state(), before)
+  assert.equal(ui.track.cues[0], firstCue)
+  if (number == null) {
+    assert.equal(ui.next.textContent, 'All marked')
+    assert.ok(ui.next.disabled)
+  } else {
+    const row = ui.rows.children[(number - 1) % 50]
+    assert.equal(row.attributes['aria-pressed'], 'true')
+    assert.equal(row.scrolled, 'nearest')
+    assert.equal(Number(ui.page.value), Math.floor((number - 1) / 50) * 50)
+    assert.match(row.children[0], new RegExp('^0*' + number + '\\s'))
+  }
+}
+
+async function exportText(ui) {
+  ui.save.click()
+  return ui.downloads.at(-1).blob.text()
+}
+
+test('two clean checks can miss a local timing error, and the next clean check cannot hide it', async () => {
+  const ui = await open()
+  assert.ok(ui.next.disabled, 'an empty timeline has no reference marks')
+  pair(ui)
+  const baseline = await exportText(ui)
+  assert.deepEqual(spans(readSrt(baseline).cues), [
+    [2200, 3320], [3800, 4920], [5400, 6520], [7800, 8920], [11400, 12520], [15000, 16120]
+  ])
+  for (const n of [4, 5, 3, 2]) {
+    suggest(ui, n)
+    suggest(ui, n) // clicking twice is still only one suggestion
+    act(ui, n, 'check')
+    assert.ok(ui.reading.textContent.endsWith(n > 3 ? 'On time' : '800 ms early'))
+    assert.equal(await exportText(ui), baseline)
+  }
+  act(ui, 4, 'check')
+  assert.match(ui.reading.textContent, /^4 checks · Worst #2 · 800 ms early\nCue #4.*07\.800\n200 ms late → On time$/)
+  suggest(ui, null)
+  assert.equal(await exportText(ui), baseline)
+  ui.undo.click()
+  assert.equal(ui.b.textContent, 'Set B')
+  assert.match(ui.reading.textContent, /4 checks · Worst #5 · 2300 ms late/)
+  suggest(ui, 6)
+  ui.undo.click()
+  assert.ok(ui.undo.disabled)
+  assert.match(ui.reading.textContent, /4 raw checks · Worst #2 · 1600 ms early/)
+  assert.doesNotMatch(ui.reading.textContent, /→/)
+})
+
+test('moving a pin updates the worst sample, excludes its own start and survives undo and reset', async () => {
+  const ui = await open()
+  pair(ui)
+  act(ui, 4, 'check')
+  act(ui, 2, 'check')
+  act(ui, 5, 'check')
+  const fit = ui.reading.textContent
+  assert.match(fit, /3 checks · Worst #2 · 800 ms early/)
+  act(ui, 2, 'a')
+  assert.match(ui.reading.textContent, /2 checks/)
+  assert.doesNotMatch(ui.reading.textContent, /#2\b/)
+  assert.ok(ui.check.disabled)
+  ui.undo.click()
+  assert.equal(ui.reading.textContent, fit)
+  ui.reset.click()
+  assert.match(ui.reading.textContent, /3 raw checks · Worst #2 · 1600 ms early/)
+  assert.doesNotMatch(ui.reading.textContent, /→/)
+  ui.undo.click()
+  assert.equal(ui.reading.textContent, fit)
+})
+
+test('rechecking updates a single observation, including a second subtitle at the very same start', async () => {
+  const ui = await open([1000, 3000, 3000, 8000, 12500, 17000])
+  pair(ui)
+  act(ui, 2, 'check', 4400)
+  act(ui, 4, 'check')
+  assert.match(ui.reading.textContent, /2 checks · Worst #2 · 600 ms early/)
+  act(ui, 2, 'check', 4500)
+  assert.match(ui.reading.textContent, /2 checks · Worst #2 · 700 ms early/)
+  act(ui, 3, 'check', 3800)
+  assert.match(ui.reading.textContent, /2 checks/)
+  assert.match(ui.reading.textContent, /Cue #3.*03\.800/)
+  assert.doesNotMatch(ui.reading.textContent, /#2|700 ms early/)
+  suggest(ui, 5)
+  act(ui, 5, 'check')
+  suggest(ui, null)
+})
+
+test('outside pins are eligible and original time wins regardless of sort order or preview', async () => {
+  const ui = await open([11000, 2000, 12000, 3500, 23000, 16000])
+  act(ui, 1, 'b', 11000)
+  act(ui, 3, 'a', 11900)
+  suggest(ui, 5)
+  act(ui, 5, 'check', 21300)
+  ui.original.checked = true
+  ui.original.onchange()
+  suggest(ui, 2)
+  assert.ok(ui.original.checked)
+  act(ui, 2, 'check', 3100)
+  suggest(ui, 6)
+})
+
+test('sparse and tied starts follow the earliest file entry, including across a page boundary', async () => {
+  const starts = Array.from({ length: 103 }, (_, i) => (i + 1) * 1000)
+  const ui = await open(starts)
+  act(ui, 1, 'a', 1100)
+  suggest(ui, 103)
+  act(ui, 103, 'b', 103100)
+  suggest(ui, 52)
+  act(ui, 52, 'check', 52500)
+  suggest(ui, 26)
+  act(ui, 26, 'check', 26100)
+  suggest(ui, 77)
+  assert.match(ui.reading.textContent, /2 checks · Worst #52 · 400 ms early/)
+})
+
+test('finished coverage never hides bad pin or failed import warnings', async () => {
+  const ui = await open([2000, 4000])
+  act(ui, 1, 'a', 4000)
+  act(ui, 2, 'b', 2000)
+  assert.ok(ui.save.disabled)
+  assert.match(ui.status.textContent, /later moment/)
+  suggest(ui, null)
+  ui.undo.click()
+  suggest(ui, 2)
+  act(ui, 2, 'check', 6000)
+  await ui.choose(ui.file, srt('bad'))
+  assert.match(ui.status.textContent, /unchanged/i)
+  suggest(ui, null)
+})
+
+test('a recommendation cannot turn a predicted time into independent evidence', async () => {
+  const ui = await open()
+  pair(ui)
+  ui.jump.click()
+  suggest(ui, 4)
+  assert.match(ui.check.textContent, /Play or nudge first/)
+  assert.ok(ui.check.disabled)
+  ui.check.click()
+  assert.doesNotMatch(ui.reading.textContent, /On time|Sound at/)
+  ui.scrub.value = '7800'
+  ui.scrub.oninput()
+  assert.equal(ui.check.disabled, false)
+  ui.check.click()
+  assert.match(ui.reading.textContent, /Cue #4.*07\.800/)
+  suggest(ui, 5)
+})
+
+test('only a successful new track or video clears all samples, and media errors disable suggestions', async () => {
+  const ui = await open()
+  pair(ui)
+  act(ui, 3, 'check')
+  act(ui, 4, 'check')
+  const prior = ui.reading.textContent
+  await ui.choose(ui.file, srt('broken'))
+  assert.equal(ui.reading.textContent, prior)
+  ui.player.error = new Error()
+  ui.player.onerror({ type: 'error' })
+  assert.ok(ui.next.disabled)
+  assert.equal(ui.reading.textContent, prior)
+  await ui.choose(ui.media, clip)
+  ui.ready()
+  assert.doesNotMatch(ui.reading.textContent, /checks|early|late/)
+  act(ui, 2, 'check')
+  act(ui, 3, 'check')
+  assert.match(ui.reading.textContent, /2 raw checks/)
+  await ui.choose(ui.file, srt())
+  assert.doesNotMatch(ui.reading.textContent, /checks|early|late/)
+})
+
+test('a player that rounds a seek to a frame cannot unlock the jump guard by itself', async () => {
+  const ui = await open()
+  pair(ui)
+  act(ui, 3, 'check')
+  const prior = ui.reading.textContent
+  ui.jump.click()
+  for (const ms of [5399, 5401, 5417, 5433]) {
+    ui.player.currentTime = ms / 1000
+    ui.player.onseeked()
+    ui.player.ontimeupdate()
+    ui.player.onpause()
+    ui.player.onplaying() // a stale notification while still paused
+    assert.ok(ui.check.disabled)
+    ui.check.click()
+    assert.equal(ui.reading.textContent, prior)
+  }
+  ui.scrub.value = '6200'
+  ui.scrub.oninput()
+  assert.equal(ui.check.disabled, false)
+  ui.jump.click()
+  ui.player.paused = false
+  ui.player.onplaying()
+  ui.player.currentTime = 6.2
+  ui.player.ontimeupdate()
+  assert.equal(ui.check.disabled, false)
+  ui.check.click()
+  assert.equal(ui.reading.textContent, prior)
+})
+
+test('the six-bell exercise is ordinary SRT data, with one miss after two clean checks', async () => {
+  const { readFileSync } = require('node:fs')
+  const { join } = require('node:path')
+  const input = readFileSync(join(__dirname, '..', 'docs', 'six-bells.srt'), 'utf8')
+  const ui = studio()
+  await ui.choose(ui.media, clip)
+  ui.ready(20)
+  await ui.choose(ui.file, new File([input], 'six-bells.srt'))
+  assert.ok(ui.steps.hidden)
+  assert.doesNotMatch(ui.reading.textContent, /08\.000/)
+  act(ui, 1, 'a', 2000)
+  act(ui, 4, 'b', 14000)
+  const baseline = await exportText(ui)
+  for (const [number, ms] of [[2, 8000], [6, 14840], [3, 8420], [5, 14420]]) {
+    suggest(ui, number)
+    act(ui, number, 'check', ms)
+    if (number === 6) assert.match(ui.reading.textContent, /2 checks · On time so far/)
+    if (number === 3) assert.match(ui.reading.textContent, /3105 ms late → 400 ms late/)
+  }
+  suggest(ui, null)
+  assert.match(ui.reading.textContent, /4 checks · Worst #3 · 400 ms late\nCue #5.*\n4105 ms late → On time/)
+  assert.equal(await exportText(ui), baseline)
+  assert.deepEqual(spans(readSrt(baseline).cues), [
+    [2000, 2360], [8000, 8360], [8820, 9180], [14000, 14360], [14420, 14780], [14840, 15200]
+  ])
+})
+
+test('at the 12,000 cue limit the widest gap is found across every page and ties stay stable', async () => {
+  const starts = Array.from({ length: 12000 }, (_, i) => i * 1500)
+  const ui = await open(starts)
+  act(ui, 12000, 'b', starts.at(-1))
+  suggest(ui, 1)
+  act(ui, 1, 'a', 0)
+  suggest(ui, 6000)
+  act(ui, 6000, 'check', starts[5999])
+  suggest(ui, 9000)
+})
+
+test('out-of-order files and duplicate starts agree with an exhaustive independent gap search', async () => {
+  // A small fixed shuffle keeps test failures reproducible.
+  const starts = Array.from({ length: 79 }, (_, i) => 3000 + (i * 41 % 67) ** 2 * 5)
+  const ui = await open(starts)
+  const known = new Set([starts[0], starts[1]])
+  act(ui, 1, 'a', starts[0])
+  act(ui, 2, 'b', starts[1])
+  const count = new Set(starts).size
+  while (known.size < count) {
+    let best = -1, candidate = null
+    for (const [i, start] of starts.entries()) {
+      if (known.has(start)) continue
+      let distance = Infinity
+      for (const mark of known) if (Math.abs(mark - start) < distance) distance = Math.abs(mark - start)
+      if (distance > best) {
+        best = distance
+        candidate = i
+      }
+    }
+    suggest(ui, candidate + 1)
+    act(ui, candidate + 1, 'check', starts[candidate])
+    known.add(starts[candidate])
+  }
+  suggest(ui, null)
+  assert.match(ui.reading.textContent, /65 checks · On time so far/)
+})

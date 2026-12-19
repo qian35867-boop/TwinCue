@@ -1,12 +1,11 @@
 <!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TwinCue · Offline subtitle sync</title>
 <link rel="stylesheet" href="style.css"><link rel="icon" href="mark.svg">
 
 <header>
-  <h1><img src="mark.svg" width="40" height="40" alt="">TwinCue</h1><span>Offline subtitle sync</span>
+  <h1><img src="mark.svg" width="40" height="40" alt="">TwinCue</h1><span>Offline SRT sync</span>
   <button id="demo"><img src="icons/refresh.svg" alt="">Load demo</button>
   <label><img src="icons/video.svg" alt="">Open video<input type="file" id="media" accept="video/*"></label>
   <label><img src="icons/captions.svg" alt="">Open SRT<input type="file" id="file" accept=".srt,text/plain"></label>
@@ -15,13 +14,12 @@
 <section aria-label="Video and timing">
   <video id="player" controls playsinline preload="auto" aria-label="Video preview"></video>
   <div id="timeline"><div>Original<br>Adjusted</div><canvas id="bars" width="1600" height="48"></canvas>
-    <input id="scrub" disabled type="range" min="0" step="1" aria-label="Seek in video" title="Drag to seek">
-  </div>
+    <input id="scrub" disabled type="range" min="0" step="1" aria-label="Seek in video" title="Drag to seek"></div>
   <nav aria-label="Playhead">
     <button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button><span id="clock" role="timer"></span>
     <button id="ahead" value="1" title="Shift = 10 ms" disabled>+100 ms</button>
-    <button id="jump" disabled><img src="icons/locate.svg" alt="">Go to cue</button>
-    <button id="near" disabled>Find nearest</button>
+    <div id="go"><button id="jump" disabled><img src="icons/locate.svg" alt="">Go to cue</button>
+      <button id="near" disabled>Find nearest</button></div>
   </nav>
   <footer><span id="film"></span><label><input type="checkbox" id="original" disabled>Show original</label></footer>
   <aside id="steps" hidden><div>Flash 8s · #2 at <b id="proof" aria-live="polite"></b>
@@ -34,7 +32,7 @@
 <main id="panel">
   <div class="bar"><h2>Subtitles</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
   <div id="rows" aria-label="Subtitle cues"></div>
-  <output id="reading" aria-label="Sound check"></output>
+  <div id="test" class="bar"><output id="reading"></output><button id="next" disabled>Find gap</button></div>
   <div class="bar"><button id="check" disabled>Mark a sound</button>
     <button id="undo" disabled>Undo</button><button id="reset" disabled>Reset pins</button></div>
   <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div>
@@ -42,5 +40,5 @@
   <button id="save" disabled><img src="icons/download.svg" alt="">Export SRT</button>
 </main>
 
-<footer><img src="icons/lock.svg" alt="">Files stay on this device</footer>
+<footer><img src="icons/lock.svg" alt="">No uploads<a href="docs/listen.mp4" target="_blank">20s sound test</a></footer>
 <script src="sync.js"></script><script src="studio.js"></script>

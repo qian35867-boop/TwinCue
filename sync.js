@@ -24,8 +24,8 @@ function readSrt(raw, name) {
 
 function millis(value, where) {
   if (!/^\d\d:[0-5]\d:[0-5]\d,\d{3}$/.test(value)) throw Error(where + ' needs HH:MM:SS,mmm timestamps.')
-  const [hours, minutes, seconds, ms] = value.split(/[:,]/).map(Number)
-  return ((hours * 60 + minutes) * 60 + seconds) * 1000 + ms
+  // Convert hours to minutes, then seconds, then milliseconds.
+  return value.split(/[:,]/).reduce((time, part, i) => time * (i === 3 ? 1000 : 60) + Number(part), 0)
 }
 
 // Pins are [cue index, video time]. Sort by original time, never by the order in which the pins were set.
