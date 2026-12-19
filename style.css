@@ -44,6 +44,7 @@ main { display: flex; flex-direction: column; padding: min(2vw,18px); flex: 1 1 
 #rows [aria-pressed=true], #limit { background: #f0efff; border-color: #7867ed; color: #4e3bcc; white-space: pre-line }
 
 /* Reading, error and suggested next action. */
-#reading { padding: 9px; background: #eaf4ff; border-radius: 9px; color: #235; white-space: pre-line; font-weight: 600 }
+/* Reserve three text lines plus padding so a check can be excluded without moving the pin buttons. */
+#reading { padding: 9px; background: #eaf4ff; border-radius:9px; min-height:4lh; white-space:pre-line; font-weight:600 }
 #status.error, label:has(:checked), .cut label { color: #783506; background: #ffe5a7; outline: 4px solid #ffe5a7 }
 #save, .A #first, .B #last, .check #middle { color: white; background: #5543da; border: 0; padding: 13px 2px }

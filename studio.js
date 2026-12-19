@@ -46,12 +46,20 @@ const showTime = video.ontimeupdate = video.onemptied = video.onseeked = video.o
 // Select the corresponding page, without changing playback or history.
 // Only Mark sound and the demo check supply an observation, newest first, one per start.
 function select(index, heard, reveal = false) {
-  selected = index
-  showTime()
+  selected = index; showTime()
 
   const [a, b] = pins(), guiding = edit.isDemo && !scrub.disabled, afterPins = index === 1 ? 'cut' : 'check'
   if (heard != null) edit.marks = [[index, heard], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
-  $('reading').textContent = renderTiming(edit.marks.filter(([i]) => !sharesPin(i)))
+  // Keep the observation when the listener wants to see the result without it.
+  // A replacement above always starts included. Pins override checks at the same subtitle start.
+  const mark = edit.marks.find(([i]) => i === index), skip = $('skip')
+  set(skip, { checked: !!mark?.excluded, disabled: !mark || sharesPin(index) })
+  skip.onchange = () => { mark.excluded = skip.checked; select(index) }
+
+  const kept = edit.marks.filter(m => !m.excluded), count = edit.marks.length - kept.length
+  const report = renderTiming(kept.filter(([i]) => !sharesPin(i)), kept[0])
+  $('reading').textContent = (count ? count + ' excluded · ' : '') + report
+  set($('next'), { disabled: scrub.disabled || !(a || b), textContent: 'Find gap' })
 
   // Suggest the next step, even if the user started with B.
   set($('steps'), { hidden: !guiding, className: !a ? 'A' : !b ? 'B' : afterPins })
@@ -71,7 +79,7 @@ function select(index, heard, reveal = false) {
 }
 
 // The primary export always keeps the pins. An optional copy can trade pin accuracy for a smaller peak.
-function renderTiming(samples, latest = edit.marks[0]) {
+function renderTiming(samples, latest) {
   const { errors, worstAt, lowerBound, witness, copy } = analyzeTiming(source?.cues, result?.cues, pins(), samples)
   // Review is navigation, so select gets no measurement. Decide which frame to show at click time.
   // A prediction and an observation can share a timestamp, especially with Show original.
@@ -96,7 +104,7 @@ function renderTiming(samples, latest = edit.marks[0]) {
   const [cue, heard] = samples[0], worst = errors[worstAt], after = result ? ' → ' + describe(errors[0]) : ''
   const peak = worst ? `Worst #${samples[worstAt][0] + 1} · ${describe(worst)}` : 'On time so far'
   const head = samples.length < 2 ? '' : `${samples.length} ${result ? '' : 'raw '}checks · ${peak}\n`
-  return head + `Cue #${cue + 1} check · Sound at ${clock(heard)}\n${describe(startOf(cue) - heard)}${after}`
+  return head + `Cue #${cue + 1} check at ${clock(heard)}\n${describe(startOf(cue) - heard)}${after}`
 }
 
 // Timeline and native subtitles
@@ -159,15 +167,13 @@ function update(index = selected, mediaChanged = false) {
   for (const [id, disabled] of Object.entries(locked)) $(id).disabled = disabled
 
   set(raw, { checked: false, disabled: !ready || !result })
-  set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
   $('count').textContent = source ? `${source.name} · ${source.cues.length}` : 'Open an SRT file'
 
   const label = (key, pin) => pin ? `Replace ${key} #${pin[0] + 1} · ${clock(pin[1])}` : 'Set ' + key
   for (const [key, pin] of [['A', a], ['B', b]]) $(key.toLowerCase()).textContent = label(key, pin)
 
-  select(index)
-  drawTimeline()
-  previewTrack(ready ? preview()?.cues : [])
+  // Refresh the list, timeline and native track together, once per edit.
+  select(index); drawTimeline(); previewTrack(ready ? preview()?.cues : [])
 }
 
 // File lifecycle
@@ -189,8 +195,7 @@ function load(srt, file, isDemo = editions.includes(srt)) {
   source = srt
   const n = srt?.cues.length || 0, range = i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)
   page.replaceChildren(...Array.from({ length: Math.ceil(n / pageSize) }, (_, i) => range(i * pageSize)))
-  selected = rows.scrollTop = 0
-  update()
+  rows.scrollTop = 0; update(0)
 }
 
 // Navigation and pin commands
@@ -204,7 +209,7 @@ $('jump').onclick = () => pauseAt(preview()?.cues[selected].start, true)
 // Reduce without allocating a list of distances per cue. Search runs only on request, for up to 12,000 cues.
 $('near').onclick = $('next').onclick = ({ currentTarget: button }) => {
   const near = button === $('near'), cues = near ? preview().cues : source.cues
-  const known = near ? [now()] : [...pins().filter(Boolean), ...edit.marks].map(([i]) => startOf(i))
+  const known = near ? [now()] : [...pins(), ...edit.marks].filter(m => m && !m.excluded).map(([i]) => startOf(i))
   const gaps = cues.map(c => known.reduce((d, t) => Math.min(d, Math.abs(c.start - t)), Infinity))
   if (!near && !gaps.some(Boolean)) return set(button, { disabled: true, textContent: 'All marked' })
   select(gaps.indexOf(near ? Math.min(...gaps) : Math.max(...gaps)), null, true)
@@ -225,8 +230,7 @@ for (const [id, slot, cue] of actions) $(id).onclick = () => {
   if (slot === null) return select(index, ms)
 
   if (prior?.[0] === index && prior[1] === ms) return select(index)
-  edit.history.push(pins().with(slot, [index, ms]))
-  update(index)
+  edit.history.push(pins().with(slot, [index, ms])); update(index)
 }
 
 // File commands

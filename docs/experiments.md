@@ -96,6 +96,8 @@ With four bells, cue #1 misses by 400 ms yet proves 14 ms with A and B, while #3
 
 **Worst #1** tells you where the current file misses most. **Compare #3** takes you to the sound at 14.420 s. Press it again to see the line appear at 14.620 s. The blue panel keeps the latest check, even if the selected row is on another page. The two downloads remain identical to their respective files before review.
 
+Select #1 and tick **Exclude check**. The remaining check still proves 100 ms. The offered copy now shifts by −100 ms and meets that limit on the three retained marks. It no longer promises anything about #1. Restore #1 and exclude #3 instead. Now the strongest tested bound is 14 ms even though the worst miss is still 400 ms. **Export SRT** stays identical throughout.
+
 A small speed change moves the distant first cue a long way. It has less freedom to shift #3 between two close pins. Here A and B with #3 prove a 100 ms floor. A different triple, #1 with #2 and #3, proves 105 ms. TwinCue checks the triples containing A and B, so it makes no claim of an exact optimum here. [Reproduce both results](../tests/review.test.js).
 
 ## Six bells, one late caption

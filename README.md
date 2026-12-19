@@ -70,12 +70,15 @@ Open a video and a UTF-8 SRT in either order. **Manual timing** opens automatica
 
 **Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Correct a bad mark by marking the same cue again. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
 
+**Set aside a suspect check.** Select its row and tick **Exclude check** in **Manual timing**. The report and **Export copy** update immediately. **Find gap** can suggest the missing start again. Untick the same box to restore the original observation, or mark that start again to replace it. The count of excluded checks stays visible. Neither action changes the pins, their undo history or **Export SRT**.
+
 | Control | What it does |
 | --- | --- |
 | Timeline | Drag to seek. Orange shows the original ranges, green the correction, gold the pins and white the playhead |
 | −100 ms / +100 ms | Pause and step. Hold Shift for 10 ms steps |
 | Cue range | View up to 50 cues at a time. Selecting a line leaves the video in place |
 | Compare sound ↔ cue | From anywhere, select the check behind the limit. At that sound, jump to its caption in the current preview. Press again to return. |
+| Exclude check | Set aside or restore the selected independent check without changing its time |
 | Find nearest | Select the start closest to the playhead in the current preview |
 | Find gap | With at least one pin, select a cue far from all existing marks, across every page |
 | Undo / Reset pins | Reverse a pin edit or clear both pins. Checks stay and are recalculated. A reset can be undone |
@@ -99,7 +102,7 @@ cd TwinCue
 node --test
 ```
 
-The 181 tests use built-in modules. The controller tests use an in-memory page and player.
+The 185 tests use built-in modules. The controller tests use an in-memory page and player.
 
 | Area | Tests |
 | --- | --- |
@@ -124,11 +127,11 @@ Start with the action you want to understand. The timing model accepts ordinary 
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L221) → [update](studio.js#L138) → [calibrate](sync.js#L52) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L74) → [analyzeTiming](sync.js#L90) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [Bound calculation](sync.js#L82) → [Review action](studio.js#L81) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Compare the two searches | [Nearest and gap](studio.js#L205) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L249) → [serialize](sync.js#L40) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L226) → [update](studio.js#L146) → [calibrate](sync.js#L52) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L48) → [renderTiming](studio.js#L82) → [analyzeTiming](sync.js#L90) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [Bound calculation](sync.js#L82) → [Review action](studio.js#L89) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Compare the two searches | [Nearest and gap](studio.js#L210) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L253) → [serialize](sync.js#L40) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -166,7 +169,7 @@ Expect `8400 400 200 { delta: -200, max: 200, worsened: 2 }`. Cue numbers on the
 
 [**studio.js**](studio.js) connects the controls, local files and native video captions.
 
-- Each pin stores a cue index and an integer video time. Undo restores a pair of pins. Every change starts from the original track. The `actions` table holds six bindings. Slot 0 or 1 edits a pin. A null slot records a check without creating an undo step. A demo cue supplies its exact time even while an earlier seek is still in progress.
+- Each pin stores a cue index and an integer video time. Undo restores a pair of pins. Every change starts from the original track. The `actions` table holds six bindings. Slot 0 or 1 edits a pin. A null slot records a check without creating an undo step. The optional exclusion flag stays on the observation until the user restores or replaces it. A demo cue supplies its exact time even while an earlier seek is still in progress.
 - `select` records a sound only when it receives an explicit measurement. `sharesPin` excludes calibration points. `renderTiming` uses the report for the blue panel, lower bound and optional download. Only that second download applies the shift during `serialize`.
 - **Find gap** scores each cue by its shortest distance in the original SRT to any pin or check. The highest score wins. Ties go to the first entry in file order. This also tests extrapolation when both pins are near the middle.
 - `update` refreshes controls and previews. Its `locked` table spells out the input each control needs. A video error leaves a valid subtitle export available. Rebuilding the preview re-enables the text track before reading the browser’s cue list. Playback updates the clock, slider and mark button without rebuilding captions. A rejected import leaves the current track intact.
