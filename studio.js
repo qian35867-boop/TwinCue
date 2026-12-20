@@ -244,14 +244,14 @@ function update(index = selected, mediaChanged = false) {
 // Identify a sample by object identity. Even a byte-identical upload starts with no pins or checks.
 // Opening a new SRT keeps the user's video. Leaving a sample detaches the bundled clip.
 function load(srt, file, guided = demos.includes(srt), four = trials.includes(srt), builtIn = guided || four) {
+  if (globalThis.onbeforeunload && !confirm('Discard pins and checks?')) return false
   $('challenge').hidden = !four; $('manual').open = !guided
 
   // Detach captions before releasing the old video. The previous edit still identifies its owner.
   if (file || builtIn || edit?.builtIn) {
     previewTrack([]); URL.revokeObjectURL(video.src); video.removeAttribute('src')
     $('film').textContent = file?.name || (builtIn ? 'Beacon Bay.webm' : 'Open a video to start')
-    set(video, file || builtIn ? { src: file ? URL.createObjectURL(file) : 'beacon.webm' } : {}).load()
-  }
+    set(video, file || builtIn ? { src: file ? URL.createObjectURL(file) : 'beacon.webm' } : {}).load() }
 
   // Preset checks have no entry history. Show cue 2 first because the player opens on its sound.
   // Every later measurement goes to the front, including a replacement at a preset start.
@@ -261,7 +261,7 @@ function load(srt, file, guided = demos.includes(srt), four = trials.includes(sr
   const n = srt?.cues.length || 0, range = i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)
   page.replaceChildren(...Array.from({ length: Math.ceil(n / pageSize) }, (_, i) => range(i * pageSize)))
   // Replacing the video keeps the selected subtitle and its scroll position. A new track starts at the top.
-  source = srt; rows.scrollTop = file ? rows.scrollTop : 0; update(file && srt ? selected : four ? 1 : 0)
+  source = srt; rows.scrollTop = file ? rows.scrollTop : 0; update(file && srt ? selected : four ? 1 : 0); return true
 }
 
 // Navigation and pin commands
@@ -322,7 +322,7 @@ $('save').onclick = $('balance').onclick = ({ currentTarget: { value } }) => {
 // Each switch replaces just the SRT. The marks, pins, undo history and player stay put.
 for (const [box, pair] of [[$('cut'), demos], [$('variant'), trials]])
   set(box, { checked: false, onchange() { source = pair[Number(box.checked)]; update() } })
-$('demo').onclick = () => { last = null; $('cut').checked = $('variant').checked = false; load(demos[0]) }
+$('demo').onclick = () => { last = null; if (load(demos[0])) $('cut').checked = $('variant').checked = false }
 
 // Only ?pin and ?four select an alternate example. User files and times never enter a URL.
 // Keep the viewport still during a reload so an early second click hits the intended button.
