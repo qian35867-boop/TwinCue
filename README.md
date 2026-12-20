@@ -2,11 +2,13 @@
 
 **Cue 3 is early. Why check cue 4?**
 
-TwinCue syncs drifting SRT files offline in your browser from sounds you mark by ear. Two pins set the speed and offset. Extra sound marks test the fit and can point to one pair worth checking first.
+TwinCue syncs drifting SRT files offline in your browser from sounds you mark by ear. Two pins set the speed and offset. Extra sound marks can identify a pin worth checking and produce a better fit across the entire track.
 
 [**Try the pin example**](https://qian35867-boop.github.io/TwinCue/?pin) · [Watch 18 seconds](https://qian35867-boop.github.io/TwinCue/docs/recheck.mp4) · [Sync your own SRT](https://qian35867-boop.github.io/TwinCue/) · [Test the claim](#what-can-one-bad-mark-explain) · [Trace one sound](docs/reading.md) · [Source map](#read-the-code) · [Verify](#verify)
 
 **Code Olympics Winter 2026 · Sprint** · 300 counted lines · Built-in Web APIs
+
+**Try this build locally.** Open `index.html` from the extracted folder and click **4-mark test** in the footer. Compare the three downloads. Keeping both pins misses by **462 ms**. Shifting the file reduces that to **446 ms**. Fitting a new speed brings it down to **404 ms**, the smallest possible worst error on these four sounds. [Inspect the saved times](docs/experiments.md#three-downloads-from-one-track). Hosted links may show an earlier build.
 
 1. In the [pin example](https://qian35867-boop.github.io/TwinCue/?pin), the biggest miss is **cue 3, 494 ms early**.
 2. Press **Recheck #4 (Pin B)**. The player pauses at 14 s. Row 4 shows a subtitle that originally started at 15 s. No mark changes.
@@ -35,7 +37,9 @@ Use **Export SRT** and open the downloaded file in a text editor. The time label
 
 ## Two files, four sounds
 
-Open the [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) with the same recording. This time the third subtitle starts at 9.420 s. Cue 2 ends up **462 ms early**.
+Open the [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) with the same recording. This time the third subtitle starts at 9.420 s. Cue 2 ends up **462 ms early**. Before switching editions, try **Export best fit**. The four saved starts are 2.404, 7.596, 8.824 and 13.652 seconds.
+
+![The four observations and three export choices in this build](docs/refit.png)
 
 1. Tick **Switch SRT**. Only the final cue in the input file changes. Cue 3 is now **1,000 ms late**. **Recheck #3** appears because dropping any other mark still leaves at least 404 ms.
 2. Tick **Exclude cue 3’s check**. All three remaining marks line up. The caption stays in the file.
@@ -43,15 +47,16 @@ Open the [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) with the 
 
 [![The two checks point in opposite directions, 462 ms early and 429 ms late. Watch the 20-second comparison.](docs/contrast.png)](https://qian35867-boop.github.io/TwinCue/docs/contrast.mp4)
 
-The larger miss **could** come from a single bad mark. In the first file, even the best single omission leaves **215 ms**. The three numbers describe different choices.
+The larger miss **could** come from a single bad mark. In the first file, even the best single omission leaves **215 ms**. The files make different trade-offs.
 
 | With the first SRT | Smallest worst error on marked starts |
 | --- | ---: |
-| Keep both pins exactly where you put them | 462 ms |
-| Allow any positive speed and offset, keep every observation | 404 ms |
+| **Export SRT** keeps both pins exact | 462 ms |
+| **Export copy** keeps the speed and moves every cue 16 ms later | 446 ms |
+| **Export best fit** changes speed and allows both pins to move | 404 ms |
 | Also allow one observation to be wrong, even a pin | 215 ms |
 
-Only the first row describes **Export SRT**. The other two test what could be fixed by retiming the file. A [convex hull calculation](docs/experiments.md#the-best-error-over-all-marked-starts) gives exact answers for rounded starts. It assumes the retained marks are accurate. Cue lengths, file limits and unmarked lines still need separate checks.
+The last row asks how much a single bad mark could explain. TwinCue keeps all observations until you choose to exclude one. The [convex hull calculation](docs/experiments.md#the-best-error-over-all-marked-starts) proves the error bound for the marked starts. A download must also pass timing checks for every other cue in the file.
 
 ## What can one bad mark explain?
 
@@ -79,8 +84,8 @@ From the project folder, run `node --test tests/proof.test.js` with Node.js 24. 
 | Try it | Expected result | Evidence |
 | --- | --- | --- |
 | Press **Recheck #4 (Pin B)** in the [pin example](https://qian35867-boop.github.io/TwinCue/?pin) | The player selects cue 4 and pauses at 14 s. Both downloads remain byte-for-byte identical. | [Pin example](tests/proof.test.js#L178) |
-| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L148) |
-| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L322) · [analyzeTiming](sync.js#L177) |
+| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L153) |
+| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L236) · [analyzeTiming](sync.js#L186) |
 | Use **Export SRT** before and after excluding that check | Within each edition, the two files are identical, all four captions included. **Export copy** can change. | [Export check](tests/proof.test.js#L103) |
 | Allow any one observation to be wrong, then refit | The independent test finds **215 ms** and **0 ms** as the two best possible worst errors. | [All omissions](tests/proof.test.js#L61) · [Interval test](tests/test_speed_window.js#L18) |
 
@@ -100,11 +105,15 @@ Open the [guided demo](https://qian35867-boop.github.io/TwinCue/) or click **Loa
 4. **Try a 1s cut** keeps the pins and swaps the subtitles. The blue panel now reads **3000 ms late → 400 ms late**.
 5. **Compare #2 sound ↔ cue** switches between the flash at 8.000 s and the caption at 8.400 s. Press it twice to go there and back.
 
-The [15-second walkthrough](https://qian35867-boop.github.io/TwinCue/docs/tour.mp4) uses eight views captured in the browser, with a guide pointer, captions and sound cues added for the film. The app pauses on the marked frames. Press play to listen.
+The [15-second walkthrough](docs/tour.mp4) uses eight views captured in the browser, with a guide pointer, captions and sound cues added for the film. The app pauses on the marked frames. Press play to listen.
 
 ## Which file should I keep?
 
-Compare **Export SRT** with **Export copy**. The second file moves every cue 200 ms earlier. Its worst miss matches the lower bound. The cost of that improvement is visible before you download.
+Use **Export SRT** when A and B must stay put. **Export copy** moves the entire pinned file by the displayed number of milliseconds. **Export best fit** can change both speed and offset. It moves the pins too, and appears only if a valid file reaches the proven bound and improves on the available alternatives. Downloads leave your preview, pins and undo history alone.
+
+[Try a 20 → 10 → 5 ms example](docs/experiments.md#try-it-with-the-bells) using the recording and [drift.srt](docs/drift.srt). These numbers measure agreement with your marks. Listen for any mark you may have missed.
+
+For the 1s cut, compare **Export SRT** with **Export copy**. The second file moves every cue 200 ms earlier. Its worst miss matches the lower bound. The cost of that improvement is visible before you download.
 
 | Start | Sound | Export SRT | Export copy |
 | --- | ---: | ---: | ---: |
@@ -150,7 +159,7 @@ Open a video and a UTF-8 SRT in either order. Wait for the subtitle filename or 
 
 **Replace A** or **Replace B** overwrites that pin with the selected line and current playhead time. Use **Undo** if you meant to navigate. **Show original** only switches the preview. **Export SRT** always saves the corrected times in a new file.
 
-**Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks **Set A**, **Set B** and **Mark sound**, including when replacing a pin. Selecting another row keeps the lock. **Compare** applies the same lock on its cue side. Its sound side returns to the stored observation. The numbered demo buttons always use the known bell times. A browser seek can land a few milliseconds away, so the button treats a paused position less than 5 ms from that sound as a match. It never rounds or replaces the saved observation. Play the video or move the playhead to find the sound. The player's native scrubber unlocks marking once it settles more than 50 ms from a predicted time. Smaller changes may come from video frame rounding. Use the app timeline or Shift and a nudge button for a deliberate 10 ms step. A step clamped at the video edge leaves the lock in place. Only **Mark sound** records a check.
+**Check a different line.** Find a recognizable sound on its own. **Go to cue** jumps to a prediction and temporarily locks **Set A**, **Set B** and **Mark sound**, including when replacing a pin. Selecting another row keeps the lock. **Compare** applies the same lock on its cue side. Its sound side returns to the stored observation. The numbered demo buttons always use the known bell times. A browser seek can land a few milliseconds away, so the button treats a paused position less than 5 ms from that sound as a match. It never rounds or replaces the saved observation. Play the video or move the playhead to find the sound. The player's native scrubber unlocks marking once it settles more than 50 ms from a predicted time. Smaller changes may come from video frame rounding. Use the app slider or Shift and a nudge button for a deliberate 10 ms step. A step clamped at the video edge leaves the lock in place. Only **Mark sound** records a check.
 
 **Read the list.** A time labeled **Pin A** or **Pin B** is anchored. Rows with the same original start share the anchor. **Pin A & B** means both pins landed on that start. Undo or replace one of them before exporting. The buttons in **Manual timing** identify the exact caption you used. Each checked line shows how early or late its caption appears, or **On time**. It compares the regular export against your recorded sound. Without a valid correction it uses the original times. **Show original** only changes playback. **Excluded** keeps a check out of the report. Undoing a pin restores the previous check label. These labels never enter the SRT.
 
@@ -160,11 +169,11 @@ Open a video and a UTF-8 SRT in either order. Wait for the subtitle filename or 
 
 **Remove a mistaken tap.** Select the caption, open **Manual timing** and press **Delete check**. You can also hold **Shift** and click **Mark sound** when it is enabled. Only the selected row’s check disappears, even if you excluded it earlier. A caption with the same start cannot erase a neighbor’s check. Pin undo leaves checks alone. Use **Exclude check** to try a reversible change.
 
-**Set aside a suspect check.** Select its row and tick **Exclude check** in **Manual timing**. The report and **Export copy** update immediately. **Find gap** can suggest the missing start again. Untick the same box to restore the original observation, or mark that start again to replace it. The count of excluded checks stays visible. Neither action changes the pins, their undo history or **Export SRT**.
+**Set aside a suspect check.** Select its row and tick **Exclude check** in **Manual timing**. The report and optional downloads update immediately. **Find gap** can suggest the missing start again. Untick the same box to restore the original observation, or mark that start again to replace it. The count of excluded checks stays visible. Neither action changes the pins, their undo history or **Export SRT**.
 
 | Control | What it does |
 | --- | --- |
-| Timeline | Drag to seek. Orange shows the original ranges, green the correction, gold the pins and white the playhead |
+| Seek slider | Drag to pause and seek. Pin labels keep their times, and the selected row stays in place |
 | −100 ms / +100 ms | Pause and step. Hold Shift for 10 ms steps |
 | Cue range | View up to 50 cues at a time. Selecting a line leaves the video in place |
 | Recheck | Select a suggested pair and pause at its saved sound. Nothing is excluded, recorded or exported. |
@@ -172,7 +181,7 @@ Open a video and a UTF-8 SRT in either order. Wait for the subtitle filename or 
 | Exclude check | Set aside or restore the selected independent check without changing its time |
 | Delete check or Shift + click Mark sound | Delete the check on this row, including an excluded one. This keeps both pins. Record it again to restore it. |
 | Find nearest | Select the start closest to the playhead in the current preview |
-| Find gap | With at least one pin, select a cue far from all existing marks, across every page |
+| Find gap | With a pin or an active check, select a cue far from the measured starts across every page |
 | Undo / Reset pins | Reverse a pin edit or clear both pins. Checks stay and are recalculated. A reset can be undone |
 | Load demo | Start over with the original sample. Loading a file also clears previous pins and checks |
 
@@ -180,17 +189,19 @@ Open a video and a UTF-8 SRT in either order. Wait for the subtitle filename or 
 
 The browser must be able to play your video. The sample uses WebM with VP9 and Opus. Playback and SRT downloads were tested in Chromium and Firefox on Windows. Seeking precision depends on the video and browser.
 
-Use a UTF-8 SRT up to 4 MiB and 12,000 cues. Each cue needs a `HH:MM:SS,mmm --> HH:MM:SS,mmm` range and text. Separate cues with blank lines. Numbering is optional and overlaps are allowed. The preview displays markup as text. A line beginning with a second time range inside the dialogue is treated as a missing separator, including a mistyped range such as `0:00:03.000 -->` or `00:00:03 -> 00:00:04`. Dialogue such as `12:34:56 --> meet here` is allowed. A rejected SRT leaves the previous edit and its downloads intact.
+Use a UTF-8 SRT up to 4 MiB and 12,000 cues. Hours may have one or two digits. Use two digits for minutes and seconds, then a comma or dot and exactly three digits for milliseconds. For example, `1:02:03.004 --> 01:02:05,006` works. Exports write both clocks as `HH:MM:SS,mmm`. Each cue needs text, a positive duration and a blank line before the next cue. Numbering is optional. Overlaps are allowed. The preview displays markup as text.
+
+A second clock range inside the dialogue usually means a missing blank line. TwinCue flags common mistyped arrows such as `=>` between two clocks. Dialogue such as `12:34:56 --> meet here` is allowed. A rejected SRT leaves the previous edit and its downloads intact.
 
 A `.txt` file with SRT content works too. For example, `edit.en.TXT` becomes `edit.en.synced.srt`. Timing lines may end in up to four position fields named `X1`, `X2`, `Y1` or `Y2`, in any order. Values may be nonnegative integers or decimals. TwinCue preserves fields such as `X1:1.5 Y2:40` without applying them to the preview.
 
-**CC off · overlap** means the input has more than 32 simultaneous cues somewhere. Laying out hundreds of captions at once can stall the browser. TwinCue skips building native captions for this track and keeps the entire subtitle list, timeline and downloads. Adjacent cues that touch at a boundary do not overlap. A normal import restores the overlay.
+**CC off · overlap** means the input has more than 32 simultaneous cues somewhere. Laying out hundreds of captions at once can stall the browser. TwinCue skips building native captions for this track and keeps the entire subtitle list, seek slider and downloads. Adjacent cues that touch at a boundary do not overlap. A normal import restores the overlay.
 
 Pins must have different subtitle starts and preserve time order. Negative starts, durations that round to zero and results reaching 100 hours block export. A short video can clip a preview while the SRT retains the full range. Inserted or missing scenes may require separate corrections for each segment.
 
 ## Verify
 
-If you already have the project, run `node --test` inside its folder with Node.js 24. To check a fresh copy, start in an empty directory.
+For this build, run `node --test` inside the extracted folder with Node.js 24. To check the separately hosted version, start in an empty directory.
 
 ```sh
 git clone https://github.com/qian35867-boop/TwinCue.git
@@ -203,7 +214,7 @@ The default suite uses only Node built-ins. Its controller tests supply an in-me
 <details>
 <summary>Run the same workflow in Chromium and Firefox, offline</summary>
 
-[This optional browser test](tests/test_browser.cjs) opens the local HTML file with networking disabled. It checks rapid pinning and undo, actual playback and active native captions, Compare, a paused seek, a page reload, a failed import and three cancelled replacements. It also uses Shift and the keyboard to remove checks, then records them again. It reads the downloads from disk and checks every byte, including the BOM and mixed line endings. It also verifies that simultaneous captions remain separate in the player and the exported file.
+[This optional browser test](tests/test_browser.cjs) opens the local HTML file with networking disabled. It checks rapid pinning and undo, actual playback and active native captions, Compare, a paused seek, a page reload, a failed import and three cancelled replacements. It also uses Shift and the keyboard to remove checks, then records them again. It reads the downloads from disk and checks every byte, including the BOM and mixed line endings. It checks simultaneous captions, downloads a verified 5 ms fit and reopens that SRT.
 
 In a disposable copy, install Playwright for this test only. The app and the default suite never load it. Installation needs a connection. The two test runs work offline.
 
@@ -218,24 +229,24 @@ node tests/test_browser.cjs firefox
 
 | Area | Tests |
 | --- | --- |
-| Calculation | [SRT and calibration](tests/sync.test.js) · [Rounding and lower bounds](tests/limits.test.js) · [All pin choices and exact omission costs](tests/clock.test.js) · [Tap uncertainty](tests/uncertainty.test.js) · [One bad mark](tests/one-out.test.js) |
+| Calculation | [Multi-point speed fits](tests/refit.test.js) · [SRT and calibration](tests/sync.test.js) · [Rounding and lower bounds](tests/limits.test.js) · [All pin choices and exact omission costs](tests/clock.test.js) · [Tap uncertainty](tests/uncertainty.test.js) · [One bad mark](tests/one-out.test.js) |
 | Review | [Recheck and its counterexamples](tests/recheck.test.js) · [Decisive check](tests/review.test.js) · [Measurement guards](tests/check.test.js) · [Several checks and gap search](tests/audit.test.js) |
 | Browser and files | [Rapid input and undo](tests/pins.test.js) · [Imports and exports](tests/files.test.js) · [Playback](tests/studio.test.js) · [Packaging](tests/package.test.js) |
 
 For a quick browser check, double-click each demo pin in succession, then press **Check · 8s**. Expect A at 2 s, B at 14 s and cue 2 at 8 s. Undo once for 9 s and again for 10 s. Press near the edge of the last pin and release just outside it to check the small release margin. A click in the gap should do nothing.
 
-**Code Olympics Winter Championship 2026 · Sprint.** The [official counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .`. The counter flags five plain subtitle files for manual review. [After the bell](docs/after-bell.srt) has three cues, [four bells](docs/four-bells.srt) and both [first](docs/one-bad-mark.srt) and [second](docs/one-late-cue.srt) editions each have four, and [six bells](docs/six-bells.srt) has six. All are optional examples. No code is loaded from `docs/`.
+**Code Olympics Winter Championship 2026 · Sprint.** The [official counter](https://codeolympics.com/winter-2026/sprint_count.py) reports **300 / 300** under the [competition rules](https://codeolympics.com/winter-2026/brief/). Save the counter one directory above this folder and run `python ../sprint_count.py .`. The counter flags six plain subtitle files for manual review. [Drift](docs/drift.srt) and [After the bell](docs/after-bell.srt) have three cues each, [four bells](docs/four-bells.srt) and both [first](docs/one-bad-mark.srt) and [second](docs/one-late-cue.srt) editions each have four, and [six bells](docs/six-bells.srt) has six. All are optional examples. No code is loaded from `docs/`.
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 32 |
-| `style.css` | 34 |
-| `studio.js` | 158 |
-| `sync.js` | 76 |
+| `index.html` | 29 |
+| `style.css` | 27 |
+| `studio.js` | 160 |
+| `sync.js` | 84 |
 
 ## Read the code
 
-[Follow one sound through five expanded excerpts](docs/reading.md) from recording the tap to deciding which line to replay. The examples link to the running source and are checked against it by the default test suite.
+[Follow one sound through six expanded excerpts](docs/reading.md) from recording the tap to verifying a new download. The examples link to the running source and are checked against it by the default test suite.
 
 [sync.js](sync.js) works with integer milliseconds. [studio.js](studio.js) connects that model to the page. Follow three values through the editor.
 
@@ -245,7 +256,7 @@ For a quick browser check, double-click each demo pin in succession, then press 
 | `fit` | `update` clears the previous result before each calibration | The preview can switch back to `source`. Regular export always uses `fit`. |
 | `edit.marks` | A sound replaces the observation at that start. Exclusion changes a flag. Deletion removes only the selected row’s observation. | The report uses active checks. Undo changes the pins and keeps the observations. |
 
-Open [the data types](sync.js#L5) and [the report fields](sync.js#L160) to see what each number means. A mark pairs a zero-based cue index with a time in milliseconds. The report names both the largest measured miss (`worstAt`) and the check behind the strongest bound (`witness`). They can point to different captions.
+Open [the data types](sync.js#L5) and [the report fields](sync.js#L167) to see what each number means. A mark pairs a zero-based cue index with a time in milliseconds. The report names both the largest measured miss (`worstAt`) and the check behind the strongest bound (`witness`). They can point to different captions.
 
 **Which observations can matter?** Plot each marked start against its heard time. The upper and lower chains of the convex hull enclose the points. Scan the gap between each edge and the observations it spans. A separate scan catches backward jumps, since a clock must run forward. A pair or triple then proves the exact minimum for the full set of rounded starts. [Work through five marks where both the pin line and the outside line fall short](docs/experiments.md#the-best-error-over-all-marked-starts).
 
@@ -253,12 +264,12 @@ Open [the data types](sync.js#L5) and [the report fields](sync.js#L160) to see w
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L289) → [update](studio.js#L212) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L91) → [renderTiming](studio.js#L138) → [analyzeTiming](sync.js#L177) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [bestClock](sync.js#L119) → [Review action](studio.js#L148) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Recheck a suggested mark | [Omission costs](sync.js#L194) → [Recheck action](studio.js#L155) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
-| Compare the two searches | [Nearest and gap](studio.js#L274) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L312) → [serialize](sync.js#L66) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L281) → [update](studio.js#L198) → [calibrate](sync.js#L88) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L95) → [renderTiming](studio.js#L141) → [analyzeTiming](sync.js#L186) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [bestClock](sync.js#L121) → [Review action](studio.js#L153) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Recheck a suggested mark | [Omission costs](sync.js#L203) → [Recheck action](studio.js#L159) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
+| Compare the two searches | [Nearest and gap](studio.js#L266) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Download a track | [Download handler](studio.js#L308) → [serialize](sync.js#L66) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -291,7 +302,7 @@ const bounds = marks.map(omitted => {
 console.log(bounds, Math.min(...bounds))
 ```
 
-Expect `[ 399, 215, 231, 404 ] 215`. The [Bound calculation](sync.js#L157) helper `minimumMiss` also works on the full set. For these four marks it returns **404**. [Check all four choices independently](docs/experiments.md#one-bad-mark).
+Expect `[ 399, 215, 231, 404 ] 215`. The [Bound calculation](sync.js#L163) helper `minimumMiss` also works on the full set. For these four marks it returns **404**. [Check all four choices independently](docs/experiments.md#one-bad-mark).
 
 </details>
 
@@ -311,7 +322,8 @@ Expect `[ 399, 215, 231, 404 ] 215`. The [Bound calculation](sync.js#L157) helpe
 3. `analyzeTiming` compares each independent sound against the adjusted cue start. Positive errors mean late captions. `worstAt` indexes the checks in newest-first order. For the same absolute error, the newest check wins. The two four-mark examples open at the sound for cue 2. Their preset checks have no recording order, so cue 2 has priority until you record a new check.
 4. `bestClock` returns the smallest worst error and two or three observations that prove it. The convenience function `minimumMiss` returns just the number. A missing fit or pin gives `null` for `lowerBound`. Zero means some forward clock agrees with every rounded marked start. The current pins may still miss. For a positive result `witness` identifies an off-time member of the proof. With at least two checks, `oneOut` gives the smallest cost of a single omission. If one choice gets within 1 ms and all alternatives cost at least 2 ms, `recheck` identifies that mark and gives the exact cost of the runner-up.
 5. `copy` is either `null` or a whole-file shift, its new maximum error and the number of marks it makes worse. Before offering it, the model checks every timestamp, including cues nobody marked.
-6. `serialize` rewrites the two timestamps in a copy. Dialogue, tags, numbering, spacing, line endings and a UTF-8 byte order mark survive.
+6. `refit` holds a full set of retimed cues when the [centered line](docs/experiments.md#three-downloads-from-one-track) passes the same safety checks as a manual edit. Every included mark is checked again after rounding. A missing candidate makes no claim about other possible file-safe clocks.
+7. `serialize` rewrites the two timestamps in a copy. Dialogue, tags, numbering, spacing, line endings and a UTF-8 byte order mark survive.
 
 ### Browser controls
 
@@ -319,14 +331,14 @@ Expect `[ 399, 215, 231, 404 ] 215`. The [Bound calculation](sync.js#L157) helpe
 
 - `load` identifies each built-in track by its object identity. All examples share the sample recording. The two three-cue tracks set `edit.guided`. The `?pin` and `?four` experiments use different third cue times and the same four saved sounds. Both offer a shortcut to exclude cue 3's check. Opening a personal file with identical bytes cannot import those measurements.
 - Each pin stores a cue index and an integer video time. Undo restores a pair of pins. Every change starts from the original track. The `actions` table holds six bindings. Slot 0 or 1 edits a pin. A null slot records a check without creating an undo step. The exclusion flag stays on a check until it is restored, replaced or removed. A demo cue supplies its exact time even while an earlier seek is still in progress.
-- `select` records a sound when it receives one mark, deletes a row’s check on an empty list and leaves observations alone when navigating. `slots` lists the pin names at the original start. Only a start with no pins can be checked independently. `renderTiming` uses the report for the blue panel, lower bound and optional download. Only that second download applies the shift during `serialize`.
+- `select` uses named actions. `record` replaces a measurement at the same start, `delete` removes only the chosen row’s check, and `go` reveals a row without changing a mark. `edit` refreshes a changed timeline. `slots` lists the pin names at a given start. Only unpinned starts contribute independent checks.
 - **Find gap** scores each cue by its shortest distance in the original SRT to any pin or check. The highest score wins. Ties go to the first entry in file order. **All marked** stays visible as you move between rows until another edit reopens the search. This also tests extrapolation when both pins are near the middle.
-- `update` compares the player's current readiness with the previous `ready` state before refreshing controls. Only a transition to ready can move the sample to its opening sound. Its `locked` table spells out the input each control needs. A video error leaves a valid subtitle export available. Rebuilding the preview re-enables the text track before reading the browser’s cue list. Playback updates the clock, slider and mark button without rebuilding captions. A rejected import leaves the current track intact.
+- `update` compares the player's current readiness with the previous `ready` state before refreshing controls. Only a transition to ready can move the sample to its opening sound. A video error leaves a valid subtitle export available. Rebuilding the preview re-enables the text track before reading the browser’s cue list. Playback updates the clock, slider and mark button without rebuilding captions. A rejected import leaves the current track intact.
 
 ## AI and asset credits
 
-- **OpenAI Codex** implemented the editor and timing model, wrote the tests and technical notes, and created the original lighthouse, chimes and films. It replayed suggested actions and checked real downloads in Chromium and Firefox.
-- **Antigravity Neon Extra High** drafted the introduction and walkthrough copy, reviewed the controls and timing analysis, checked error bounds independently and contributed counterexamples involving rounding, tied omissions and reversed sounds. It wrote the replacement confirmation and the **Delete check** control, fixed a race with pending file reads and revised the timing report and control states with Codex guidance. Its reviews informed the replay suggestion, check exclusions and the two-file exercise.
+- **OpenAI Codex** implemented the editor and timing model, wrote the tests and technical notes, and created the original lighthouse, chimes and films. It integrated the interface with the Sprint line limit, tested the algorithms independently and checked actual downloads in Chromium, Firefox, Chrome and Edge.
+- **Antigravity Neon Extra High** drafted the introduction and walkthrough copy, reviewed the controls and timing analysis, checked error bounds independently and contributed counterexamples involving rounding, tied omissions and reversed sounds. It wrote the replacement confirmation and the **Delete check** control, fixed a race with pending file reads and revised the timing report and control states with Codex guidance. It extended the SRT parser, wrote the multi-point speed correction, shared download logic and simpler layout, and revised the exact rounding after a test exposed a quarter-millisecond edge case.
 - **DeepSeek** reviewed the first-use flow, suggested the three-event demonstration and provided a five-mark example where two reference lines underestimated the best possible error. AI first-use reviews were simulations. The listening decisions in a real edit belong to the user.
 
-The 18- and 20-second walkthroughs use paused browser captures with added pointers, labels, sound and charts. The expanded code tour uses Prettier for formatting and Acorn to check the excerpts against the running source. The films use the original audio for their waveforms. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. The app runs on built-in Web APIs and does no automatic audio analysis.
+The bundled 15-second tour and the two editor screenshots show this build. The other films show an earlier layout with colored timeline bars. The current editor uses a native seek slider and offers a verified speed fit. The 18- and 20-second walkthroughs use paused browser captures with added pointers, labels, sound and charts. The expanded code tour uses Prettier for formatting and Acorn to check the excerpts against the running source. The films use the original audio for their waveforms. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. The app runs on built-in Web APIs and does no automatic audio analysis.

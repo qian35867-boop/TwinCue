@@ -8,6 +8,7 @@ The examples use the same 20-second recording. Start with the [five demo steps](
 | --- | --- |
 | Why can’t a different speed fix all three lines? | [Derive the 200 ms minimum](#why-200-ms-is-unavoidable) |
 | What if I tapped early? | [Move all three marks by 50 ms](#could-the-difference-be-my-timing) |
+| Can changing the speed beat a shift? | [Compare three downloads](#three-downloads-from-one-track) |
 | Is the shifted copy always optimal? | [Check the conditions](#what-the-copy-guarantees) |
 | Could a single bad mark explain it? | [Try all four omissions](#one-bad-mark) |
 | Which sound is worth revisiting? | [Four bells and two different answers](#four-bells) |
@@ -114,6 +115,37 @@ The copy minimizes the largest absolute error on the marked starts **among whole
 - Take the earliest and latest signed errors, including zero for both pins. Center those two extremes around zero. If two integer shifts work equally well, choose the smaller move.
 - Show how many marks would move farther from their sounds. A copy is offered only for a strict improvement with valid start and end times throughout the file.
 - **Export SRT** saves `.synced.srt`. **Export copy** saves `.balanced.srt`. Both preserve dialogue and formatting. Every cue moves by the displayed amount in the second file, including both pinned cues.
+
+## Three downloads from one track
+
+In the extracted folder open `index.html`, then **4-mark test**. Leave both boxes clear and download all three files. Read the start times in a text editor. The player stays on your pinned version.
+
+| Cue | Sound | `.synced.srt` | `.balanced.srt` | `.refit.srt` |
+| --- | ---: | ---: | ---: | ---: |
+| 1 · A | 2.000 s | 2.000 s | 2.016 s | 2.404 s |
+| 2 | 8.000 s | 7.538 s | 7.554 s | 7.596 s |
+| 3 | 8.420 s | 8.849 s | 8.865 s | 8.824 s |
+| 4 · B | 14.000 s | 14.000 s | 14.016 s | 13.652 s |
+| **Largest miss** | | **462 ms** | **446 ms** | **404 ms** |
+
+A smaller peak can come at a price. Cue 1 now arrives 404 ms late. Keep the pinned file if those two sounds are essential. Keep the new speed if every sound matters equally and you trust the marks.
+
+**How the new speed is found.** The two hulls identify an edge and an observation furthest from it at the same subtitle time. Compare the vertical gaps as fractions by cross multiplication. This preserves differences that disappear when gaps are rounded to milliseconds. Move the line through the edge halfway toward the opposite observation. For these four sounds the edge joins cues 1 and 3. Its speed is 6420/7420 and the shift is about 404.313 ms.
+
+**Why round only once?** Suppose the original starts are 0, 100 and 200 ms and the sounds are 100, 200 and 321 ms. The line through the outer sounds predicts 210.5 ms for the middle. Shifting that line by −5 ms gives 205.5 ms, which rounds to 206. Centering it by exactly −5.25 ms gives 205.25 ms, which rounds to 205. The exported starts become **95, 205, 316**. The largest miss falls to **5 ms**.
+
+**What is certified?** The editor maps both ends of every cue, rejects invalid files and checks the actual rounded starts against all included observations. It offers the file only if it attains the mathematical bound and strictly improves on the available downloads. The check covers agreement with the marks. It cannot tell if you heard the right sound. A reversal, a boundary problem or a tie can leave the button hidden. The editor does not search for a separate clock for each scene.
+
+### Try it with the bells
+
+Use **Open video** for [beacon.webm](../beacon.webm) and **Open SRT** for [drift.srt](drift.srt). This exercise gives the exact sound times so you can reproduce the calculation. For your own video, listen independently for each sound.
+
+1. Select cue 1 and press **Go to cue**. Press **+100 ms**, then **−100 ms** to return to the known 2.000 s sound. Set **A**.
+2. Repeat on cue 2 and set **B** at 8.000 s.
+3. Select cue 3 and press **Go to cue**. Hold Shift and click **+100 ms** twice. At 14.000 s press **Mark sound**.
+4. Compare the three files. The first misses the last bell by **20 ms**. Shifting every cue by 10 ms halves the largest miss. The new speed yields starts of **1.995, 8.005 and 13.995 s**, within **5 ms** of every bell.
+
+[Run the export checks](../tests/refit.test.js) with `node --test tests/refit.test.js`. A separate [interval solver](../tests/test_speed_window.js) checks that no speed and offset can reach 4 ms here. The tests also check early starts, 100-hour overflows, vanishing cue lengths and output that is read back from SRT.
 
 ## One bad mark
 

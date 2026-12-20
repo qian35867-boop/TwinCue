@@ -54,29 +54,28 @@ test('the eight films and the optional SRTs are documentation only', () => {
 test('the uninitialized page has no actionable calibration controls', () => {
   assert.match(html, /<input [^>]*id="skip"[^>]*\bdisabled\b/)
   assert.match(html, /<aside\b[^>]*id="steps"[^>]*\bhidden\b/)
-  for (const id of ['a', 'b', 'save', 'balance', 'listen', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check', 'del-check', 'next']) {
+  for (const id of ['a', 'b', 'save', 'balance', 'refit', 'listen', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check', 'del-check', 'next']) {
     const tag = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'))[0]
     assert.match(tag, /\bdisabled\b/, id)
   }
 })
 
-test('reserve icon and clock space and keep a five-digit measurement button on one line', () => {
+test('reserve logo and clock space and keep a five-digit measurement button on one line', () => {
   const css = text('style.css')
   const [logo] = html.match(/<img[^>]*src="mark.svg"[^>]*>/)
   for (const key of ['width', 'height']) {
     const px = text('mark.svg').match(new RegExp(key + '="(\\d+)"'))[1]
     assert(logo.includes(key + '="' + px + '"'))
   }
-  const rule = css.match(/img\[src\^="icons\/"\]\s*\{([^}]+)}/)[1]
-  for (const [, path] of html.matchAll(/<img src="(icons\/[^"]+)"/g)) {
-    for (const key of ['width', 'height']) {
-      const px = text(path).match(new RegExp(key + '="(\\d+)"'))[1]
-      assert.match(rule, new RegExp(key + ':\\s*' + px + 'px\\b'))
-    }
-  }
+  // The logo is the only page image. The target icon is used only by the written example.
+  assert.equal(html.match(/<img\b/g).length, 1)
+  assert.deepEqual(readdirSync(file('icons')), ['locate.svg'])
+  assert.match(text('docs/experiments.md'), /\.\.\/icons\/locate\.svg/)
+  assert.match(html, /<input id="scrub" type="range" aria-label="Seek in video" disabled>/)
+  assert.match(css, /#scrub[^{]*\{[^}]*width:\s*100%/)
   assert.match(html, /id="clock" role="timer"/)
   assert.match(html, /id="rows" role="group" aria-label="Cue list"/)
-  assert.doesNotMatch(html, /\sstyle=/)
+  assert.deepEqual(html.match(/\sstyle="[^"]*"/g), [' style="float: right"'])
   // Mark sound #12000 becomes Pinned #12000 on click. A line break would move both pin targets.
   assert.match(css, /#check[^{]*\{[^}]*white-space:\s*nowrap\b/)
   assert.match(css, /#clock\s*\{[^}]*min-width:\s*12ch\b/)
@@ -87,7 +86,8 @@ test('only a held pin or demo button gets extra release space, with native click
   const release = css.match(/:is\(#pins, #steps\) button:enabled:active::after\s*\{([^}]+)}/)[1]
   assert.match(release, /position:\s*absolute/)
   assert.match(release, /inset:\s*-6px/)
-  assert.match(css, /button\s*\{[^}]*touch-action:\s*manipulation/)
+  assert.match(css, /^\*\s*\{[^}]*touch-action:\s*manipulation/m)
+  assert.match(css, /^button, header label\s*\{[^}]*position:\s*relative/m)
   assert.doesNotMatch(text('studio.js'), /pointerdown|mousedown|touchstart|setPointerCapture/i)
   for (const id of ['a', 'b', 'first', 'last', 'middle']) {
     assert.match(html, new RegExp('<button id="' + id + '"'))
@@ -96,7 +96,16 @@ test('only a held pin or demo button gets extra release space, with native click
 
 test('the two calibration buttons stay level when a five-digit cue number wraps', () => {
   const css = text('style.css')
-  assert.match(css, /^button\s*\{[^}]*align-self:\s*stretch\b/m)
+  // The flex row keeps its default stretch. Check that no alignment override breaks it.
+  assert.match(css, /#pins\s*\{[^}]*display:\s*flex\b/)
+  const rules = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  for (const [, selectors, declarations] of rules.matchAll(/([^{}]+)\{([^{}]*)}/g)) {
+    const targets = selectors.split(',').map(selector => selector.trim())
+    if (targets.includes('#pins')) assert.doesNotMatch(declarations, /align-items:/)
+    if (targets.includes('button') || targets.includes('#pins button')) {
+      assert.doesNotMatch(declarations, /align-self:/)
+    }
+  }
   assert.match(css, /#pins button\s*\{[^}]*flex:\s*1\b/)
 })
 
@@ -107,7 +116,7 @@ test('keyboard reading order matches the four labeled demo steps and exposes a n
   assert.match(html, /<details id="manual">\s*<summary>Manual timing<\/summary>/)
   const details = html.split('<details id="manual">')[1].split('</details>')[0]
   for (const id of ['a', 'b', 'next', 'check']) assert(details.includes('id="' + id + '"'))
-  for (const id of ['undo', 'reset', 'reading', 'save', 'balance']) assert(!details.includes('id="' + id + '"'))
+  for (const id of ['undo', 'reset', 'reading', 'save', 'balance', 'refit']) assert(!details.includes('id="' + id + '"'))
 })
 
 test('the live preview in the README links directly to the studio and uses a local screenshot', () => {
@@ -144,12 +153,12 @@ test('each step in the code walkthrough opens the described line', () => {
   const targets = new Map([
     ['Pin buttons', 'const actions ='],
     ['Bound calculation', 'function minimumMiss'],
-    ['Review action', "set($('limit')"],
-    ['Recheck action', "set($('listen')"],
+    ['Review action', "bind($('limit')"],
+    ['Recheck action', "bind($('listen')"],
     ['Omission costs', 'const omit ='],
     ['Pin example', "test('cue 3 misses by 494"],
     ['Nearest and gap', "$('near').onclick"],
-    ['Download handler', "$('save').onclick"],
+    ['Download handler', "function exportSrt("],
     ['SRT switch', 'for (const [box, pair]'],
     ['Interval test', 'function speedWindow('],
     ['All omissions', "test('both files"],

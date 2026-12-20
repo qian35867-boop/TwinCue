@@ -9,7 +9,7 @@
 // Page bindings
 const $ = id => document.getElementById(id), make = tag => document.createElement(tag), set = Object.assign
 const video = $('player'), raw = $('original'), track = video.addTextTrack('subtitles', 'TwinCue')
-const rows = $('rows'), page = $('page'), pageSize = 50, scrub = $('scrub'), ctx = $('bars').getContext('2d')
+const rows = $('rows'), page = $('page'), pageSize = 50, scrub = $('scrub')
 const clock = ms => stamp(ms).replace(',', '.'), signed = ms => ms > 0 ? '+' + ms : String(ms)
 
 // The samples use the regular parser and the same recording.
@@ -46,7 +46,7 @@ const now = () => Math.round(video.currentTime * 1000), startOf = i => source.cu
 const pins = () => edit.history.at(-1), preview = () => raw.checked ? source : fit || source
 // All captions starting at a pinned time share that pin, but only the checked row owns its observation.
 // An invalid edit can put both A and B at that start. Keep both names until a pin is replaced or undone.
-const slots = (i, pair = pins()) => ['A', 'B'].filter((_, k) => pair[k] && startOf(pair[k][0]) === startOf(i))
+const slots = i => ['A', 'B'].filter((_, k) => pins()[k] && startOf(pins()[k][0]) === startOf(i))
 
 // Playback
 // A pause without a seek leaves the prediction guard alone. Only an independent time unlocks a manual pin or check.
@@ -67,6 +67,10 @@ function pauseAt(ms, predicted, prior = now()) {
 const showTime = video.onplaying = video.ontimeupdate = video.onemptied = video.onseeked = video.onpause = e => {
   if (!video.paused || (e?.type === 'seeked' && Math.abs(now() - edit.target) > 50)) edit.target = null
   // A range can clamp its thumb. Display the actual time.
+  // Metadata and edits call showTime directly. Playback events only move the thumb.
+  // If the movie has no finite duration, derive its span from the original and adjusted ends.
+  const ms = Math.round(video.duration * 1000), lastEnd = f => f?.cues.reduce((t, c) => Math.max(t, c.end), 1) || 1
+  if (!e) scrub.max = ms > 0 && isFinite(ms) ? ms : Math.max(lastEnd(source), lastEnd(fit))
   $('clock').textContent = clock(scrub.value = now())
   // Guard all three manual measurements together. The numbered demo controls supply known bell times.
   // Empty slots short-circuit inside slots(), even when there is no subtitle file yet.
@@ -85,13 +89,14 @@ const offset = (ms, off) => off ? 'Excluded' : ms ? Math.abs(ms) + (ms < 0 ? ' m
 // Exclude check toggles that same observation without losing it.
 /**
  * @param {number} index Zero-based cue index across all pages.
- * @param {Mark[] | null} [add] One check records a sound. An empty list removes it. Omit for plain navigation.
- * @param {'edit' | 'reveal'} [action] Invalidate a gap search on edits. Scroll only on navigation requests.
+ * @param {'record' | 'delete' | 'edit' | 'go'} [mode] Omit for ordinary navigation.
+ * @param {number} [ms] A sound time, only supplied when recording.
  */
-function select(index, add, action) {
+function select(index, mode, ms) {
   selected = index; showTime()
 
-  if (add) edit.marks = add.concat(edit.marks.filter(([i]) => add.length ? startOf(i) !== startOf(index) : i !== index))
+  if (mode === 'record') edit.marks = [[index, ms], ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))]
+  if (mode === 'delete') edit.marks = edit.marks.filter(([i]) => i !== index)
 
   const base = index - (index % pageSize), list = source?.cues.slice(base, base + pageSize) || [], [a, b] = pins()
   const kept = edit.marks.filter(m => !m.skip), count = edit.marks.length - kept.length, demo = edit.guided && ready
@@ -99,15 +104,15 @@ function select(index, add, action) {
   // Rebind on selection. Check that a mark exists before querying the hidden third row on shorter files.
   const byRow = new Map(edit.marks.map(m => [m[0], m])), hint = i => (demo ? ` · Bell at ${bells[i] / 1000}s` : '')
   for (const [box, m] of [[$('skip'), byRow.get(index)], [$('third'), byRow.get(2)]]) set(box, { checked: !!m?.skip,
-    disabled: !m || slots(m[0]).length > 0, onchange() { m.skip = box.checked; select(m[0], null, 'edit') } })
-  set($('del-check'), { disabled: $('skip').disabled, onclick() { select(index, []) } })
+    disabled: !m || slots(m[0]).length > 0, onchange() { m.skip = box.checked; select(m[0], 'edit') } })
+  set($('del-check'), { disabled: $('skip').disabled, onclick: () => select(index, 'delete') })
 
   // A downloaded SRT has no pins or listening notes. Protect manual work even after requesting an export.
   // Only attach the handler while there is something to lose. The browser decides whether to show a dialog.
   globalThis.onbeforeunload = !edit.builtIn && (a || b || edit.marks.length) ? e => e.preventDefault() : null
   $('reading').textContent = (count ? count + ' excluded · ' : '') + renderTiming(kept)
   // Keep All marked visible when moving between rows or listening to a stored check.
-  if (action === 'edit' || add) set($('next'), { disabled: !ready || !(a || b), textContent: 'Find gap' })
+  if (mode && mode !== 'go') set($('next'), { disabled: !ready || !(a || b || kept.length), textContent: 'Find gap' })
 
   // Suggest the next step, even if the user started with B.
   set($('steps'), { hidden: !demo, className: !a ? 'A' : !b ? 'B' : index === 1 ? 'cut' : 'check' })
@@ -125,40 +130,40 @@ function select(index, add, action) {
     time.textContent = clock(start) + (fit ? ' → ' : ' – ') + clock(t ?? end) + tag(i, t ?? start, slots(i).join(' & '))
     set(rows.children[j], { ariaPressed: String(i === index), onclick: () => select(i) }).replaceChildren(label, time)
   }
-  if (action === 'reveal') rows.children[index - base].scrollIntoView({ block: 'nearest' })
+  if (mode === 'go') rows.children[index - base].scrollIntoView({ block: 'nearest' })
 }
 
 // The primary export always keeps the pins. An optional copy can trade pin accuracy for a smaller peak.
 /**
  * @param {Observation[]} kept Non-excluded observations, including any that now share a pin.
- * @param {Observation[]} [checks] Only unpinned starts contribute independent evidence.
- * @param {Cue[]} [cues] Original cues, absent before a file is selected.
  * @returns {string} Latest reading for the live region. Also updates the review and export controls.
  */
-function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cues = source?.cues) {
-  const { errors, worstAt, witness, lowerBound, oneOut, recheck, copy } = analyzeTiming(cues, fit?.cues, pins(), checks)
+function renderTiming(kept) {
+  const checks = kept.filter(([i]) => !slots(i).length), report = analyzeTiming(source?.cues, fit?.cues, pins(), checks)
+  const { errors, worstAt, witness, lowerBound: bound, oneOut, recheck, copy, refit } = report
   // Prefer the stronger claim if it survives losing any single mark, including a pin.
   // Otherwise show what survives if all observations are within 50 ms of the true sounds.
-  const stress = oneOut ? `\nIf any 1 mark is left out, one speed misses ≥${oneOut} ms` :
-    lowerBound > 50 ? `\nIf all marks are within ±50 ms, ≥${lowerBound - 50} ms remains` : ''
+  const note = oneOut ? `\nIf any 1 mark is left out, one speed misses ≥${oneOut} ms` :
+    bound > 50 ? `\nIf all marks are within ±50 ms, ≥${bound - 50} ms remains` : ''
   // Compare visits the strongest piece of evidence. Recheck may point at a different row, including a pin.
   // Compare alternates between the sound and the caption. Never record the predicted time as a mark.
   // The report keeps the original mark objects. Two matching audio times can identify different captions.
   const [row, sound] = witness || [], mark = recheck?.mark, pin = [' (Pin A)', ' (Pin B)'][pins().indexOf(mark)] || ''
-  set($('limit'), { hidden: !witness, disabled: !witness || !ready, onclick(event, cue = preview().cues[row].start) {
-    // Tolerate half a nudge. Show original can put the cue on the known sound. Only lock a distinct prediction.
-    const time = selected === row && video.paused && edit.target == null && Math.abs(now() - sound) < 5 ? cue : sound
-    pauseAt(time, time !== sound); select(row, null, 'reveal')
-  }, textContent: witness ? `Compare #${row + 1} sound ↔ cue · Any speed misses ≥${lowerBound} ms${stress}` : '' })
+  // Allow less than half a 10 ms nudge. Reading a prediction must never record a sound.
+  bind($('limit'), witness ? `Compare #${row + 1} sound ↔ cue · Any speed misses ≥${bound} ms${note}` : '', () => {
+    const atSound = selected === row && video.paused && edit.target == null && Math.abs(now() - sound) < 5
+    const time = atSound ? preview().cues[row].start : sound
+    pauseAt(time, time !== sound); select(row, 'go')
+  }, !ready)
 
-  // Pass no measured time to select. Replaying a mark must never replace it.
-  set($('listen'), { hidden: !recheck, disabled: !recheck || !ready,
-    textContent: mark ? `Recheck #${mark[0] + 1}${pin} · Without it ${oneOut} ms · Others ≥${recheck.floor} ms` : '',
-    onclick() { pauseAt(mark[1], false); select(mark[0], null, 'reveal') } })
+  bind($('listen'), mark ? `Recheck #${mark[0] + 1}${pin} · Without it ${oneOut} ms · Others ≥${recheck.floor} ms` : '',
+    () => { pauseAt(mark[1], false); select(mark[0], 'go') }, !ready)
 
-  const textContent = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +
-    `${copy.max === lowerBound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
-  set($('balance'), { hidden: !copy, disabled: !copy, value: copy?.delta ?? '', textContent })
+  const copyText = copy ? `Export copy · Shift ${signed(copy.delta)} ms · Max ${copy.max} ms` +
+    `${copy.max === bound ? ' (limit met)' : ''} · ${copy.worsened}/${errors.length + 2} worse` : ''
+  bind($('balance'), copyText, () => exportSrt(fit.cues, 'balanced', copy.delta))
+
+  bind($('refit'), refit ? `Export best fit · ±${bound} ms · May move pins` : '', () => exportSrt(refit, 'refit'))
 
   // The experiment and the general editor share the same fit, including user edits to the presets.
   const worst = errors[worstAt], fallback = checks.length ? 'On time so far' : 'No active checks'
@@ -170,31 +175,12 @@ function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cue
   return head + `Cue #${i + 1} check at ${clock(t)}\n${offset(startOf(i) - t)}${fit ? ' → ' + offset(errors[0]) : ''}`
 }
 
-// Timeline and native subtitles
-// Redraw on edits or when a recording acquires a finite duration. Playback moves only the range thumb.
-function drawTimeline(ms = Math.round(video.duration * 1000), width = ctx.canvas.width, files = [source, fit]) {
-  ctx.clearRect(0, 0, width, ctx.canvas.height)
-
-  // Some recordings have no duration metadata. In that case use the subtitle span.
-  // A full track and its correction can have 24,000 ends. Never pass that many arguments to Math.max.
-  scrub.max = ms > 0 && isFinite(ms) ? ms : files.flatMap(f => f?.cues || []).reduce((t, c) => Math.max(t, c.end), 1)
-
-  const scale = width / scrub.max, bar = (fillStyle, ...r) => set(ctx, { fillStyle }).fillRect(...r)
-  // Draw fractional widths. A one-pixel minimum could falsely merge short, separate captions in a long movie.
-  for (const [file, y, ink] of [[source, 6, '#ffb189'], [fit, 30, '#67e3cf']])
-    for (const c of file?.cues || []) bar(ink, c.start * scale, y, (c.end - c.start) * scale, 12)
-
-  // White marks are known demo events. Gold marks are user pins, including pins made on a different page.
-  if (edit.guided) for (const t of bells) bar('#ffffff96', t * scale, 1, 3, 46)
-  for (const pin of pins()) if (pin) bar('#ffe066', Math.min(pin[1] * scale, width - 6), 25, 6, 22)
-}
-
 // Use native cues for full screen. Leave room for the playback controls.
 function previewTrack(cues = source?.crowded ? [] : preview()?.cues || []) {
   if (cues[1] && edit.guided) $('proof').textContent = cues[1].start / 1000 + 's'
   // Browsers expose a null cue list when the viewer has turned captions off.
   // Hidden tracks still expose their cue list for cleanup. A crowded SRT needs no native cues at all.
-  // Its full list, preview times, timeline and downloads still come from the same model.
+  // The full list, slider and downloads still use every cue.
   track.mode = source?.crowded ? 'hidden' : 'showing'
   for (const cue of Array.from(track.cues).reverse()) track.removeCue(cue)
 
@@ -214,7 +200,7 @@ function update(index = selected, mediaChanged = false) {
   const [a, b] = pins(), playable = !!video.readyState && video.duration > 0 && !video.error, off = !playable || !source
 
   // Metadata events may repeat. Only the transition to ready positions the demo and builds captions.
-  if (mediaChanged && !video.error && playable === ready) { drawTimeline(); return showTime() }
+  if (mediaChanged && !video.error && playable === ready) return showTime()
   if (playable && !ready && edit.builtIn) pauseAt(edit.guided ? bells[0] : bells[1], false)
 
   // Invalidate the previous export. Video failures leave a valid subtitle download available.
@@ -235,16 +221,20 @@ function update(index = selected, mediaChanged = false) {
   $('count').textContent = source ? `${source.crowded ? 'CC off · overlap' : source.name} · ${source.cues.length}` : ''
 
   // Refresh the list, timeline and native track together, once per edit.
-  // Set the new range before select() synchronizes the playhead. Updating the range can clamp its thumb.
-  drawTimeline(); select(index, null, 'edit'); previewTrack(ready ? undefined : [])
+  // Select refreshes the playhead range before we rebuild the native track.
+  select(index, 'edit'); previewTrack(ready ? undefined : [])
 }
 
 // File lifecycle
 // Identify a sample by object identity. Even a byte-identical upload starts with no pins or checks.
 // Opening a new SRT keeps the user's video. Leaving a sample detaches the bundled clip.
-function load(srt, file, guided = demos.includes(srt), four = trials.includes(srt), builtIn = guided || four) {
+function load(srt, file) {
   if (globalThis.onbeforeunload && !confirm('Discard pins and checks?')) return false
+  const guided = demos.includes(srt), four = trials.includes(srt), builtIn = guided || four
   $('challenge').hidden = !four; $('manual').open = !guided
+  // Reset both switches on file replacement. Switching editions later keeps the marks and player.
+  for (const [box, pair] of [[$('cut'), demos], [$('variant'), trials]])
+    set(box, { checked: false, onchange() { source = pair[Number(box.checked)]; update() } })
 
   // Detach captions before releasing the old video. The previous edit still identifies its owner.
   if (file || builtIn || edit?.builtIn) {
@@ -254,13 +244,15 @@ function load(srt, file, guided = demos.includes(srt), four = trials.includes(sr
 
   // Preset checks have no entry history. Show cue 2 first because the player opens on its sound.
   // Every later measurement goes to the front, including a replacement at a preset start.
-  edit = { builtIn, guided, target: null, history: [[null, null]], marks: guided ? [[1, bells[1]]] : [] }
-  if (four) { edit.marks = [[1, 8000], [2, 8420]]; edit.history.push([[0, 2000], [3, 14000]]) }
+  edit = { builtIn, guided, target: null, history: four ? [[null, null], [[0, 2000], [3, 14000]]] : [[null, null]],
+    marks: four ? [[1, 8000], [2, 8420]] : guided ? [[1, bells[1]]] : [] }
   // Create one option per page and install them with one DOM update.
   const n = srt?.cues.length || 0, range = i => new Option(`${i + 1}–${Math.min(i + pageSize, n)}`, i)
   page.replaceChildren(...Array.from({ length: Math.ceil(n / pageSize) }, (_, i) => range(i * pageSize)))
   // Replacing the video keeps the selected subtitle and its scroll position. A new track starts at the top.
-  source = srt; rows.scrollTop = file ? rows.scrollTop : 0; update(file && srt ? selected : four ? 1 : 0); return true
+  source = srt
+  if (!file) rows.scrollTop = 0
+  update(file && srt ? selected : four ? 1 : 0)
 }
 
 // Navigation and pin commands
@@ -276,7 +268,7 @@ $('near').onclick = $('next').onclick = ({ currentTarget: button }) => {
   const known = near ? [now()] : [...pins(), ...edit.marks].filter(m => m && !m.skip).map(([i]) => startOf(i))
   const gaps = cues.map(c => known.reduce((d, t) => Math.min(d, Math.abs(c.start - t)), Infinity))
   if (!near && !gaps.some(Boolean)) return set(button, { disabled: true, textContent: 'All marked' })
-  select(gaps.indexOf(gaps.reduce((a, b) => near ? Math.min(a, b) : Math.max(a, b))), null, 'reveal')
+  select(gaps.indexOf(gaps.reduce((a, b) => near ? Math.min(a, b) : Math.max(a, b))), 'go')
 }
 page.onchange = () => { rows.scrollTop = 0; select(Number(page.value)) }
 
@@ -289,39 +281,39 @@ $('reset').onclick = () => { edit.history.push([null, null]); update() }
 const actions = [['a', 0], ['b', 1], ['check', null], ['first', 0, 0], ['last', 1, 2], ['middle', null, 1]]
 // Shift applies only to the manual Mark sound button. It never deletes a pin or a numbered demo cue.
 for (const [id, slot, cue] of actions) $(id).onclick = e => {
-  const erase = id === 'check' && e.shiftKey; pauseAt(bells[cue], cue == null ? undefined : false)
-  const i = cue ?? selected, ms = bells[cue] ?? now(), prior = pins()[slot], isCheck = slot === null
-  // Neither a check nor an unchanged pin needs an undo step. Only pin edits enter the history.
-  if (isCheck || (prior?.[0] === i && prior[1] === ms)) return select(i, erase ? [] : isCheck ? [[i, ms]] : null)
+  pauseAt(bells[cue], cue == null ? undefined : false)
+  const i = cue ?? selected, ms = bells[cue] ?? now(), prior = pins()[slot]
+  if (slot === null) return select(i, id === 'check' && e.shiftKey ? 'delete' : 'record', ms)
+  if (prior?.[0] === i && prior[1] === ms) return select(i)
   edit.history.push(pins().with(slot, [i, ms])); update(i)
 }
 
 // File commands
 // A late file read must never overwrite a newer choice.
-$('file').onchange = $('media').onchange = async ({ target }, file = target.files[0]) => {
+$('file').onchange = $('media').onchange = async function ({ target: { files: [file] } }) {
   // Clearing the input lets the same file be chosen again after a failed import.
-  if (file) { last = file; target.value = '' } else return
-  if (target === $('media')) return load(edit.builtIn ? null : source, file)
+  if (file) { last = file; this.value = '' } else return
+  if (this === $('media')) return load(edit.builtIn ? null : source, file)
   try { if (file.size > 4 * 1024 * 1024) throw Error('Choose an SRT up to 4 MiB.')
     // Preserve the byte order mark as text. Only the video branch supplies a second argument to load().
-    const bytes = await file.arrayBuffer(), utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-    if (last === file) load(readSrt(utf8.decode(bytes), file.name))
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer())
+    if (last === file) load(readSrt(text, file.name))
   } catch (e) { if (file === last) show(`${e.name === 'TypeError' ? 'Use UTF-8.' : e.message} Track unchanged.`, true) }
 }
 
-$('save').onclick = $('balance').onclick = ({ currentTarget: { value } }) => {
-  // Only the optional copy has a nonempty shift value. The normal button yields Number('') = 0.
-  const file = new Blob([serialize(source.lines, fit.cues, Number(value))], { type: 'application/x-subrip' })
-  const href = URL.createObjectURL(file), base = source.name.replace(/(?:\.(synced|balanced))?\.(srt|txt)$/i, '')
-  set(make('a'), { href, download: base + (value ? '.balanced.srt' : '.synced.srt') }).click()
+// Empty text hides an action. A video error only disables playback actions, never a valid download.
+const bind = (el, text, onclick, off) => set(el, { hidden: !text, disabled: off || !text, textContent: text, onclick })
+
+// Each button supplies the track it actually promises. Only the fixed-speed copy needs an extra shift.
+function exportSrt(cues, tag, shift = 0) {
+  const href = URL.createObjectURL(new Blob([serialize(source.lines, cues, shift)], { type: 'application/x-subrip' }))
+  const base = source.name.replace(/(?:\.(?:synced|balanced|refit))*\.(?:srt|txt)$/i, '')
+  set(make('a'), { href, download: `${base}.${tag}.srt` }).click()
   setTimeout(() => URL.revokeObjectURL(href), 30000)
 }
+$('save').onclick = () => exportSrt(fit.cues, 'synced')
 
-// Demo commands
-// Each switch replaces just the SRT. The marks, pins, undo history and player stay put.
-for (const [box, pair] of [[$('cut'), demos], [$('variant'), trials]])
-  set(box, { checked: false, onchange() { source = pair[Number(box.checked)]; update() } })
-$('demo').onclick = () => { last = null; if (load(demos[0])) $('cut').checked = $('variant').checked = false }
+$('demo').onclick = () => { last = null; load(demos[0]) }
 
 // Only ?pin and ?four select an alternate example. User files and times never enter a URL.
 // Keep the viewport still during a reload so an early second click hits the intended button.

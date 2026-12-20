@@ -48,19 +48,6 @@ function studio(search = '', math = Math, restored = [], confirm = () => true) {
   for (const [, tag, id] of html.matchAll(/<(\w+)[^>]*\bid="([^"]+)"/g)) nodes[id] = node(tag)
   for (const [, id, value] of html.matchAll(/<button id="([^"]+)" value="([^"]+)"/g)) nodes[id].value = value
 
-  // Inspect the rectangles in canvas coordinates without comparing pixels.
-  const paint = {
-    canvas: nodes.bars, rectangles: [],
-    fillRect(...args) { this.rectangles.push([this.fillStyle, ...args]) },
-    clearRect() { this.rectangles.length = 0 }
-  }
-  nodes.bars.width = Number(html.match(/<canvas[^>]*width="(\d+)"/)[1])
-  nodes.bars.height = Number(html.match(/<canvas[^>]*height="(\d+)"/)[1])
-  nodes.bars.getContext = type => {
-    assert.equal(type, '2d')
-    return paint
-  }
-
   // Tests can deliver media events out of order, independently of player.load().
   const track = {
     cues: [],
@@ -121,7 +108,7 @@ function studio(search = '', math = Math, restored = [], confirm = () => true) {
     player.currentTime = [2, 8, 14][index]
     player.ontimeupdate()
   }
-  return { ...nodes, history, flash, ready, choose, wouldWarn, track, downloads, blobs, cleanup, paint }
+  return { ...nodes, history, flash, ready, choose, wouldWarn, track, downloads, blobs, cleanup }
 }
 
 module.exports = { studio, captions, clip, srt, spans }

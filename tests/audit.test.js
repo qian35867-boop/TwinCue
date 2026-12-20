@@ -67,6 +67,25 @@ async function exportText(ui) {
   return ui.downloads.at(-1).blob.text()
 }
 
+test('one independent check can guide gap search before the first pin', async () => {
+  const ui = await open()
+  assert.ok(ui.next.disabled)
+  act(ui, 2, 'check')
+  suggest(ui, 6)
+  assert.equal(ui.save.disabled, true)
+  assert.equal(ui.undo.disabled, true)
+  ui.rows.children[1].click()
+  ui.skip.checked = true
+  ui.skip.onchange()
+  assert.equal(ui.next.disabled, true)
+  ui.skip.checked = false
+  ui.skip.onchange()
+  suggest(ui, 6)
+  ui.rows.children[1].click()
+  ui['del-check'].click()
+  assert.equal(ui.next.disabled, true)
+})
+
 test('two clean checks can miss a local timing error, and the next clean check cannot hide it', async () => {
   const ui = await open()
   assert.ok(ui.next.disabled, 'an empty timeline has no reference marks')
@@ -585,5 +604,6 @@ test('a completed gap search survives navigation and opens again when evidence c
   finished()
   ui.undo.click()
   assert.equal(ui.next.textContent, 'Find gap')
-  assert.equal(ui.next.disabled, true)
+  // Undo removes the pins, leaving a 6.00 s gap at the start and a 6.58 s gap at the end.
+  suggest(ui, 4)
 })

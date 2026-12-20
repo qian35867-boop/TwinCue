@@ -263,8 +263,50 @@ test('a five-millisecond extrapolation can beat a ten-millisecond shift, so the 
   assert.doesNotMatch(ui.balance.textContent, /limit|best/i)
   const copy = await download(ui, 'balance')
   assert.deepEqual(copy.times.map(pair => pair[0]), [110, 210, 310])
-  // A different speed with offset 95 gives a 5 ms peak, illustrating the distinction.
-  assert.deepEqual([0, 100, 200].map(t => t * 11 / 10 + 95), [95, 205, 315])
+  const normal = await download(ui, 'save')
+  assert.deepEqual(normal.times.map(pair => pair[0]), [100, 200, 300])
+  assert.equal(ui.refit.hidden, false)
+  assert.match(ui.refit.textContent, /5 ms/)
+  const better = await download(ui, 'refit')
+  assert.equal(better.name, 'trial.refit.srt')
+  assert.deepEqual(better.times, [[95, 150], [205, 260], [315, 370]])
+  assert.equal((await download(ui, 'save')).text, normal.text)
+  assert.equal((await download(ui, 'balance')).text, copy.text)
+})
+
+test('a verified refit is invalidated on exclusion, deletion, undo or replacement, never by downloads', async () => {
+  const ui = await open([0, 100, 200], 50)
+  const unavailable = () => {
+    const saved = ui.downloads.length
+    assert.equal(ui.refit.hidden, true)
+    assert.equal(ui.refit.disabled, true)
+    ui.refit.click()
+    assert.equal(ui.downloads.length, saved)
+  }
+  unavailable()
+  mark(ui, 0, 'a', 100)
+  mark(ui, 1, 'b', 200)
+  unavailable()
+  mark(ui, 2, 'check', 320)
+  const best = await download(ui, 'refit')
+  const normal = await download(ui, 'save')
+  ui.skip.checked = true
+  ui.skip.onchange()
+  unavailable()
+  ui.skip.checked = false
+  ui.skip.onchange()
+  assert.equal((await download(ui, 'refit')).text, best.text)
+  ui['del-check'].click()
+  unavailable()
+  mark(ui, 2, 'check', 280)
+  assert.deepEqual((await download(ui, 'refit')).times, [[105, 150], [195, 240], [285, 330]])
+  ui.undo.click()
+  unavailable()
+  mark(ui, 1, 'b', 200)
+  assert.equal((await download(ui, 'save')).text, normal.text)
+  await ui.choose(ui.file, srt(best.text))
+  unavailable()
+  assert.equal(ui.rows.children.length, 3)
 })
 
 test('an integer shift after rounding and a fractional shift before rounding can have different maxima', async () => {
@@ -470,12 +512,15 @@ test('unmarked cues control copy safety, including the exact zero and 100 hour e
   }
 })
 
-test('a hidden copy has neither a stale label nor a shift value', () => {
+test('undo removes the shifted offer and cannot trigger the previous download', async () => {
   const ui = studio()
   const empty = () => {
+    const previous = ui.downloads.length
     assert.ok(ui.balance.hidden && ui.balance.disabled)
     assert.equal(ui.balance.textContent, '')
     assert.equal(ui.balance.value, '')
+    ui.balance.click()
+    assert.equal(ui.downloads.length, previous)
   }
   ui.ready()
   empty()
@@ -485,7 +530,9 @@ test('a hidden copy has neither a stale label nor a shift value', () => {
   empty()
   ui.cut.checked = true
   ui.cut.onchange()
-  assert.equal(Number(ui.balance.value), -200)
+  const pinned = await download(ui, 'save')
+  const moved = await download(ui, 'balance')
+  assert.deepEqual(moved.times, pinned.times.map(pair => pair.map(t => t - 200)))
   ui.undo.click()
   empty()
 })

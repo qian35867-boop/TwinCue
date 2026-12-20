@@ -276,22 +276,19 @@ test('cue range is hidden for exactly 50 items and pagination has no phantom pag
   }
 })
 
-test('the timeline uses actual video length and both endpoints of every cue', () => {
+test('the slider follows the video while both previews use the exact cue endpoints', () => {
   const ui = studio()
   ui.ready(20)
   ui.first.click()
   ui.last.click()
   assert.equal(Number(ui.scrub.max), 20000)
   assert.equal(ui.scrub.disabled, false)
-  const bars = ui.paint.rectangles.filter(([, , , width, height]) => width < ui.bars.width && height === 12)
-  const ms = x => Math.round(20000 * x / ui.bars.width)
-  const times = bars.map(([, left, , width]) => [ms(left), ms(left + width)])
-  assert.deepEqual(times, [
-    [3000, 5100], [10000, 12100], [17000, 19100],
-    [2000, 3800], [8000, 9800], [14000, 15800]
-  ])
-  assert.notEqual(bars[0][0], bars[3][0])
-  assert.notEqual(bars[0][2], bars[3][2])
+  const ranges = () => ui.track.cues.map(c => [Math.round(c.startTime * 1000), Math.round(c.endTime * 1000)])
+  assert.deepEqual(ranges(), [[2000, 3800], [8000, 9800], [14000, 15800]])
+  ui.original.checked = true
+  ui.original.onchange()
+  assert.deepEqual(ranges(), [[3000, 5100], [10000, 12100], [17000, 19100]])
+  assert.equal(Number(ui.scrub.max), 20000)
 })
 
 test('scrubbing pauses the film without changing the selected cue or either pin', () => {
@@ -343,21 +340,24 @@ test('nudges stop at both ends and still work for video with unknown duration', 
   assert(Number.isFinite(Number(ui.scrub.max)))
 })
 
-test('only the sample has flash markers, cleared on switching away and restored once on reload', async () => {
+test('only the sample has three bell hints, cleared on switching away and restored once on reload', async () => {
   const ui = studio()
-  const flashes = () => ui.paint.rectangles.filter(([, , , , h]) => h > ui.bars.height / 2)
+  const hints = () => ui.rows.children.flatMap(row => {
+    const match = row.children[0].match(/Bell at (\d+)s/)
+    return match ? [Number(match[1]) * 1000] : []
+  })
   ui.ready()
   ui.first.click()
   ui.last.click()
-  assert.deepEqual(flashes().map(([, x]) => Math.round(x * ui.scrub.max / ui.bars.width)), [2000, 8000, 14000])
+  assert.deepEqual(hints(), [2000, 8000, 14000])
   await ui.choose(ui.media, clip)
   ui.ready()
-  assert.equal(flashes().length, 0)
+  assert.equal(hints().length, 0)
   await ui.choose(ui.file, srt())
-  assert.equal(flashes().length, 0)
+  assert.equal(hints().length, 0)
   ui.demo.click()
   ui.ready()
-  assert.equal(flashes().length, 3)
+  assert.equal(hints().length, 3)
 })
 
 test('a short cue in a long movie keeps its actual duration instead of spreading across adjacent cues', async () => {
@@ -365,14 +365,19 @@ test('a short cue in a long movie keeps its actual duration instead of spreading
   await ui.choose(ui.media, clip)
   ui.ready(7200)
   await ui.choose(ui.file, srt(captions.replace('04,000', '03,100')))
-  const bar = ui.paint.rectangles.find(([, , , width]) => width < ui.bars.width)
-  assert.equal(Math.round(7200000 * bar[3] / ui.bars.width), 100)
+  const first = ui.track.cues[0]
+  assert.equal(Math.round(1000 * (first.endTime - first.startTime)), 100)
+  assert.equal(Number(ui.scrub.max), 7200000)
 })
 
-test('timeline pins show actual video positions on both demo and personal tracks', async () => {
+test('pin controls show actual video positions on both demo and personal tracks', async () => {
   const ui = studio()
-  const markers = () => ui.paint.rectangles.filter(([ink]) => ink === '#ffe066')
-  const positions = () => markers().map(([, x]) => Math.round(x * ui.scrub.max / ui.bars.width))
+  const positions = () => [ui.a, ui.b].flatMap(button => {
+    const match = button.textContent.match(/(\d+):(\d+):(\d+)\.(\d+)/)
+    if (!match) return []
+    const [, hour, minute, second, ms] = match.map(Number)
+    return [((hour * 60 + minute) * 60 + second) * 1000 + ms]
+  })
   ui.ready()
   assert.deepEqual(positions(), [])
   ui.first.click()
@@ -396,13 +401,13 @@ test('timeline pins show actual video positions on both demo and personal tracks
   assert.deepEqual(positions(), [1250, 13125])
   ui.player.currentTime = 40
   ui.b.click()
-  const [, x, , w] = markers()[1]
-  assert.equal(x + w, ui.bars.width)
+  assert.deepEqual(positions(), [1250, 40000])
+  assert.equal(Number(ui.scrub.max), 40000)
   ui.reset.click()
   assert.deepEqual(positions(), [])
 })
 
-test('zero or missing duration cannot seek to an invalid time or produce non-finite geometry', () => {
+test('zero or missing duration cannot seek to an invalid time or produce a non-finite slider range', () => {
   for (const length of [0, NaN]) {
     const ui = studio()
     ui.ready(length)
@@ -411,7 +416,7 @@ test('zero or missing duration cannot seek to an invalid time or produce non-fin
     assert.equal(ui.steps.hidden, true)
     assert.equal(ui.a.disabled, true)
     assert.ok(Number(ui.scrub.max) >= 1)
-    for (const [, ...coords] of ui.paint.rectangles) assert.ok(coords.every(Number.isFinite))
+    assert.ok(Number.isFinite(Number(ui.scrub.max)))
     ui.ready(20)
     assert.equal(ui.scrub.disabled, false)
     assert.equal(ui.player.currentTime, 2)
@@ -425,7 +430,7 @@ test('when duration is unknown the scale includes the full original and correcte
   ui.a.click()
   assert.equal(Number(ui.scrub.max), 22100)
   assert.equal(ui.track.cues.at(-1).endTime, 22.1)
-  for (const [, x, , w] of ui.paint.rectangles) assert.ok(x + w <= ui.bars.width + 1e-8)
+  for (const cue of ui.track.cues) assert.ok(cue.endTime * 1000 <= Number(ui.scrub.max) + 1e-8)
   ui.player.currentTime = 1
   ui.a.click()
   assert.equal(Number(ui.scrub.max), 19100)

@@ -125,14 +125,12 @@ function bestClock(src, marks) {
   /** @param {number} a @param {number} b @param {number} c */
   const turn = (a, b, c) => (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a])
   /** @type {Mark[]} */
-  let via = [], cost = 0, peak = list[0]
-  /** @type {{a: Mark, c: Mark, side: bigint, num: bigint, den: bigint} | null} */
-  let span = null
+  let via = [], cost = 0, peak = list[0], span = null
 
   // A forward clock never reverses two starts. A drop of D ms needs a correction of at least ceil(D / 2).
-  // Keep both observations. If they win, only removing one of these two can reduce the bound.
+  // Update the bound and its supporting marks together. Only removing one of these marks can reduce the bound.
   for (const m of list) if (m[1] >= peak[1]) peak = m
-  else if (peak[1] - m[1] > 2 * cost) { cost = Math.ceil((peak[1] - m[1]) / 2); via = [peak, m] }
+  else if (peak[1] - m[1] > 2 * cost) [cost, via] = [Math.ceil((peak[1] - m[1]) / 2), [peak, m]]
 
   // Build the lower and upper convex hulls in turn. Each stack holds indices in subtitle order.
   // Pop until we turn counterclockwise on the lower chain or clockwise on the upper, then push the new index.
@@ -151,7 +149,7 @@ function bestClock(src, marks) {
     for (let j = 1; j < hull.length; j++) for (let b = hull[j - 1] + 1; b < hull[j]; b++) {
       const a = hull[j - 1], c = hull[j], dx = x[c] - x[a], gap = -side * turn(a, b, c)
       const miss = dx > 0n ? Number((dx + gap) / (2n * dx)) : 0
-      if (miss > cost) { cost = miss; via = [list[b], list[c], list[a]] }
+      if (miss > cost) [cost, via] = [miss, [list[b], list[c], list[a]]]
       // Track the widest continuous hull gap so ties in rounded cost still pick the Chebyshev-optimal edge.
       if (dx > 0n && gap > 0n && (!span || gap * span.den > span.num * dx))
         span = { a: list[a], c: list[c], side, num: gap, den: dx }
@@ -193,12 +191,10 @@ function analyzeTiming(src, fit, [a, b], checks) {
   const [low, high] = errors.reduce(([lo, hi], e) => [Math.min(lo, e), Math.max(hi, e)], [0, 0])
 
   // Compare needs a genuine miss. Skip either pin and any check that is already on time.
-  const all = fit && a && b ? [...checks, a, b] : []
-  const { cost, via, span } = bestClock(src, all)
-  const worst = Math.max(-low, high), worstAt = misses.indexOf(worst)
-  const witness = via.find(([i, t]) => track[i].start !== t) || null
+  const all = fit && a && b ? [...checks, a, b] : [], { cost, via, span } = bestClock(src, all)
+  const worst = Math.max(-low, high), witness = via.find(([i, t]) => track[i].start !== t) || null
   /** @type {TimingReport<T>} */
-  const report = { errors, worstAt, lowerBound: all.length ? cost : null, witness, copy: null }
+  const report = { errors, worstAt: misses.indexOf(worst), lowerBound: all.length ? cost : null, witness, copy: null }
 
   // A winning pair or triple proves cost on its own. Removing a mark outside it leaves the optimum unchanged.
   // Removing a member cannot raise the optimum. Thus these two or three trials also give the two best costs.
@@ -221,9 +217,7 @@ function analyzeTiming(src, fit, [a, b], checks) {
   if (via.length !== 2 && span && cost < (report.copy ? report.copy.max : worst)) try {
     const cues = calibrate(src, [span.a, span.c], span.side * span.num).cues
     if (all.every(([i, t]) => Math.abs(cues[i].start - t) <= cost)) report.refit = cues
-  } catch {
-    // Skip candidates with a non-increasing hull edge, out-of-range times, or a cue rounded below 1 ms.
-  }
+  } catch { /* The slope or a file boundary is invalid, or a cue would round to zero duration. */ }
 
   return report
 }
