@@ -54,7 +54,7 @@ test('the eight films and the optional SRTs are documentation only', () => {
 test('the uninitialized page has no actionable calibration controls', () => {
   assert.match(html, /<input [^>]*id="skip"[^>]*\bdisabled\b/)
   assert.match(html, /<aside\b[^>]*id="steps"[^>]*\bhidden\b/)
-  for (const id of ['a', 'b', 'save', 'balance', 'listen', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check', 'next']) {
+  for (const id of ['a', 'b', 'save', 'balance', 'listen', 'undo', 'reset', 'back', 'ahead', 'jump', 'near', 'check', 'del-check', 'next']) {
     const tag = html.match(new RegExp('<button[^>]*id="' + id + '"[^>]*>'))[0]
     assert.match(tag, /\bdisabled\b/, id)
   }

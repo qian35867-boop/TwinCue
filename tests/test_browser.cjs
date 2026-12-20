@@ -189,7 +189,15 @@ async function run() {
     await click('check')
     assert.equal(await control('balance').isVisible(), true)
     await download('balance', 'edit.en.balanced.srt', balanced)
-    console.log(engine, 'clear, restore and re-export a single observation passed')
+    const remove = page.getByRole('button', { name: 'Delete check', exact: true })
+    await remove.focus()
+    await page.keyboard.press('Enter')
+    assert.equal(await remove.isDisabled(), true)
+    assert.equal(await control('balance').isVisible(), false)
+    await download('save', 'edit.en.synced.srt', raw)
+    await click('check')
+    await download('balance', 'edit.en.balanced.srt', balanced)
+    console.log(engine, 'Shift and keyboard deletion, restore and re-export passed')
     // Two languages often share the full interval. They must remain separate native and exported cues.
     const timing = '00:00:01,000 --> 00:00:02,000'
     const simultaneous = '1\n' + timing + '\nHello\n\n2\n' + timing + '\nBonjour'

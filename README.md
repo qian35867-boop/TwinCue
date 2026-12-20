@@ -79,8 +79,8 @@ From the project folder, run `node --test tests/proof.test.js` with Node.js 24. 
 | Try it | Expected result | Evidence |
 | --- | --- | --- |
 | Press **Recheck #4 (Pin B)** in the [pin example](https://qian35867-boop.github.io/TwinCue/?pin) | The player selects cue 4 and pauses at 14 s. Both downloads remain byte-for-byte identical. | [Pin example](tests/proof.test.js#L178) |
-| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L147) |
-| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L323) · [analyzeTiming](sync.js#L177) |
+| Press **Compare** twice in a fresh [4-mark test](https://qian35867-boop.github.io/TwinCue/?four) | The paused player alternates between the caption at 7.538 s and the sound at 8.000 s. Press play to listen. | [Review action](studio.js#L148) |
+| Exclude cue 3’s check in each edition | With the pins fixed, one file still misses by 462 ms. The other fits the remaining marks exactly. | [SRT switch](studio.js#L322) · [analyzeTiming](sync.js#L177) |
 | Use **Export SRT** before and after excluding that check | Within each edition, the two files are identical, all four captions included. **Export copy** can change. | [Export check](tests/proof.test.js#L103) |
 | Allow any one observation to be wrong, then refit | The independent test finds **215 ms** and **0 ms** as the two best possible worst errors. | [All omissions](tests/proof.test.js#L61) · [Interval test](tests/test_speed_window.js#L18) |
 
@@ -158,7 +158,7 @@ Open a video and a UTF-8 SRT in either order. Wait for the subtitle filename or 
 
 **Read the blue panel.** It compares the original and corrected times against the latest independent mark. With several checks it also reports the largest absolute error and its direction. **Find gap** suggests a start far from the ones you have sampled. Cues that share an original start count once. Pinning that start excludes it from the checks until the pin is removed.
 
-**Remove a mistaken tap.** Select its row and hold **Shift** while clicking **Mark sound**. The check disappears, even if it was excluded. A caption with the same start cannot erase its neighbor’s observation. Pin undo leaves checks alone, so use **Exclude check** for a reversible comparison.
+**Remove a mistaken tap.** Select the caption, open **Manual timing** and press **Delete check**. You can also hold **Shift** and click **Mark sound** when it is enabled. Only the selected row’s check disappears, even if you excluded it earlier. A caption with the same start cannot erase a neighbor’s check. Pin undo leaves checks alone. Use **Exclude check** to try a reversible change.
 
 **Set aside a suspect check.** Select its row and tick **Exclude check** in **Manual timing**. The report and **Export copy** update immediately. **Find gap** can suggest the missing start again. Untick the same box to restore the original observation, or mark that start again to replace it. The count of excluded checks stays visible. Neither action changes the pins, their undo history or **Export SRT**.
 
@@ -170,7 +170,7 @@ Open a video and a UTF-8 SRT in either order. Wait for the subtitle filename or 
 | Recheck | Select a suggested pair and pause at its saved sound. Nothing is excluded, recorded or exported. |
 | Compare sound ↔ cue | From anywhere, select the check behind the limit. At that sound, jump to its caption in the current preview. Press again to return. |
 | Exclude check | Set aside or restore the selected independent check without changing its time |
-| Shift + click Mark sound | Delete the check on this row, including an excluded one. This keeps both pins. Record it again to restore it. |
+| Delete check or Shift + click Mark sound | Delete the check on this row, including an excluded one. This keeps both pins. Record it again to restore it. |
 | Find nearest | Select the start closest to the playhead in the current preview |
 | Find gap | With at least one pin, select a cue far from all existing marks, across every page |
 | Undo / Reset pins | Reverse a pin edit or clear both pins. Checks stay and are recalculated. A reset can be undone |
@@ -203,7 +203,7 @@ The default suite uses only Node built-ins. Its controller tests supply an in-me
 <details>
 <summary>Run the same workflow in Chromium and Firefox, offline</summary>
 
-[This optional browser test](tests/test_browser.cjs) opens the local HTML file with networking disabled. It checks rapid pinning and undo, actual playback and active native captions, Compare, a paused seek, a page reload, a failed import and three cancelled replacements. It also deletes one excluded check and records it again. It reads the downloads from disk and checks every byte, including the BOM and mixed line endings. It also verifies that simultaneous captions remain separate in the player and the exported file.
+[This optional browser test](tests/test_browser.cjs) opens the local HTML file with networking disabled. It checks rapid pinning and undo, actual playback and active native captions, Compare, a paused seek, a page reload, a failed import and three cancelled replacements. It also uses Shift and the keyboard to remove checks, then records them again. It reads the downloads from disk and checks every byte, including the BOM and mixed line endings. It also verifies that simultaneous captions remain separate in the player and the exported file.
 
 In a disposable copy, install Playwright for this test only. The app and the default suite never load it. Installation needs a connection. The two test runs work offline.
 
@@ -228,9 +228,9 @@ For a quick browser check, double-click each demo pin in succession, then press 
 
 | Source | Counted lines |
 | --- | ---: |
-| `index.html` | 31 |
+| `index.html` | 32 |
 | `style.css` | 34 |
-| `studio.js` | 159 |
+| `studio.js` | 158 |
 | `sync.js` | 76 |
 
 ## Read the code
@@ -253,12 +253,12 @@ Open [the data types](sync.js#L5) and [the report fields](sync.js#L160) to see w
 
 | Action | Follow the code | What must stay true |
 | --- | --- | --- |
-| Pin A or B | [Pin buttons](studio.js#L290) → [update](studio.js#L212) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
-| Listen for a different sound | [select](studio.js#L91) → [renderTiming](studio.js#L137) → [analyzeTiming](sync.js#L177) | Selecting a row by itself cannot create a measurement. |
-| Review a sound | [bestClock](sync.js#L119) → [Review action](studio.js#L147) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
-| Recheck a suggested mark | [Omission costs](sync.js#L194) → [Recheck action](studio.js#L154) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
-| Compare the two searches | [Nearest and gap](studio.js#L275) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
-| Export either file | [Download handler](studio.js#L313) → [serialize](sync.js#L66) | Only the clock fields change. The input, preview and undo stack survive. |
+| Pin A or B | [Pin buttons](studio.js#L289) → [update](studio.js#L212) → [calibrate](sync.js#L87) | Both buttons use the original cue times. Two fast clicks record two independent pins. |
+| Listen for a different sound | [select](studio.js#L91) → [renderTiming](studio.js#L138) → [analyzeTiming](sync.js#L177) | Selecting a row by itself cannot create a measurement. |
+| Review a sound | [bestClock](sync.js#L119) → [Review action](studio.js#L148) | The returned `witness` is the observation behind a positive bound. Reviewing it never records a new sound. |
+| Recheck a suggested mark | [Omission costs](sync.js#L194) → [Recheck action](studio.js#L155) | The selected mark can be a pin. The action pauses without changing the calibration or exports. |
+| Compare the two searches | [Nearest and gap](studio.js#L274) | Both measure distance. Nearest takes the minimum, gap takes the maximum. |
+| Export either file | [Download handler](studio.js#L312) → [serialize](sync.js#L66) | Only the clock fields change. The input, preview and undo stack survive. |
 
 **Follow the 400 ms miss.** From this folder, start Node.js 24 with `node` and paste these lines. The browser calls the same two functions.
 
@@ -326,7 +326,7 @@ Expect `[ 399, 215, 231, 404 ] 215`. The [Bound calculation](sync.js#L157) helpe
 ## AI and asset credits
 
 - **OpenAI Codex** implemented the editor and timing model, wrote the tests and technical notes, and created the original lighthouse, chimes and films. It replayed suggested actions and checked real downloads in Chromium and Firefox.
-- **Antigravity Neon Extra High** drafted the introduction and walkthrough copy, reviewed the controls and timing analysis, checked error bounds independently and contributed counterexamples involving rounding, tied omissions and reversed sounds. It implemented confirmation before replacing a personal track and fixed a race between loading the demo and a pending subtitle read. Its reviews informed the replay suggestion, check exclusions and the two-file exercise.
+- **Antigravity Neon Extra High** drafted the introduction and walkthrough copy, reviewed the controls and timing analysis, checked error bounds independently and contributed counterexamples involving rounding, tied omissions and reversed sounds. It wrote the replacement confirmation and the **Delete check** control, fixed a race with pending file reads and revised the timing report and control states with Codex guidance. Its reviews informed the replay suggestion, check exclusions and the two-file exercise.
 - **DeepSeek** reviewed the first-use flow, suggested the three-event demonstration and provided a five-mark example where two reference lines underestimated the best possible error. AI first-use reviews were simulations. The listening decisions in a real edit belong to the user.
 
 The 18- and 20-second walkthroughs use paused browser captures with added pointers, labels, sound and charts. The expanded code tour uses Prettier for formatting and Acorn to check the excerpts against the running source. The films use the original audio for their waveforms. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. The app runs on built-in Web APIs and does no automatic audio analysis.

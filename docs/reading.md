@@ -8,7 +8,7 @@ Start with [the four saved sounds](experiments.md#which-mark-should-i-recheck). 
 
 Every command names its button, pin slot and optional demo cue. A demo uses its known time even if the previous seek has not finished. A second click at an unchanged time leaves undo history alone. A check changes the evidence without moving a pin. Shift on the manual button passes an empty list to remove a check.
 
-[studio.js · lines 290–298](../studio.js#L290-L298)
+[studio.js · lines 289–297](../studio.js#L289-L297)
 
 ~~~js
 const actions = [
@@ -36,9 +36,9 @@ for (const [id, slot, cue] of actions)
 
 ## 2. Decide which checks count
 
-The index identifies the caption. Its original start identifies the sound being checked. A new mark at the same start replaces the old one, while only the exact recorded row can exclude or remove it. Both checkboxes look up that same observation.
+The index identifies the caption. Its original start identifies the sound being checked. A new mark at the same start replaces the old one, while only the exact recorded row can exclude or remove it. Both checkboxes look up that same observation. **Delete check** uses the same permission as **Exclude check**. It stays available on a predicted frame because removing evidence never records a new sound.
 
-[studio.js · lines 94–102](../studio.js#L94-L102)
+[studio.js · lines 94–103](../studio.js#L94-L103)
 
 ~~~js
 if (add)
@@ -68,6 +68,11 @@ for (const [box, m] of [
       select(m[0], null, 'edit')
     }
   })
+
+set($('del-check'), {
+  disabled: $('skip').disabled,
+  onclick() { select(index, []) }
+})
 ~~~
 
 ## 3. Find the best possible error
