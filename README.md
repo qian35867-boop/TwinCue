@@ -140,7 +140,9 @@ Open the exported `Beacon Bay.synced.srt` with `beacon.webm`. Without setting an
 
 ## Use your own files
 
-**Keep your work.** Export before replacing either file or choosing **Load demo**. Those actions start a new session. With pins or sound checks on a personal track, TwinCue asks the browser to warn on reload or exit. Browsers may skip the prompt. Downloading an SRT preserves the corrected subtitles but leaves your observations and undo history in this tab only.
+**Keep your work.** With pins or checks on a personal track, TwinCue asks before replacing either file or loading the demo. Cancel to keep editing. Invalid subtitles leave the current track in place. Resetting the pins and removing every check also ends this protection, even if you can still undo the reset.
+
+Export before leaving the page. Your browser may skip its exit warning. An SRT saves the corrected captions. Pins, checks and undo history live only in this tab.
 
 To work locally, choose **Code → Download ZIP** on GitHub and extract the whole folder. Keep `beacon.webm` beside `index.html` to use the example. Video and subtitle files stay in the browser.
 
@@ -201,7 +203,7 @@ The default suite uses only Node built-ins. Its controller tests supply an in-me
 <details>
 <summary>Run the same workflow in Chromium and Firefox, offline</summary>
 
-[This optional browser test](tests/test_browser.cjs) opens the local HTML file with networking disabled. It checks rapid pinning and undo, actual playback and active native captions, Compare, a paused seek, a page reload and a failed import. It also deletes one excluded check and records it again. It reads the downloads from disk and checks every byte, including the BOM and mixed line endings. It also verifies that simultaneous captions remain separate in the player and the exported file.
+[This optional browser test](tests/test_browser.cjs) opens the local HTML file with networking disabled. It checks rapid pinning and undo, actual playback and active native captions, Compare, a paused seek, a page reload, a failed import and three cancelled replacements. It also deletes one excluded check and records it again. It reads the downloads from disk and checks every byte, including the BOM and mixed line endings. It also verifies that simultaneous captions remain separate in the player and the exported file.
 
 In a disposable copy, install Playwright for this test only. The app and the default suite never load it. Installation needs a connection. The two test runs work offline.
 
@@ -324,7 +326,7 @@ Expect `[ 399, 215, 231, 404 ] 215`. The [Bound calculation](sync.js#L157) helpe
 ## AI and asset credits
 
 - **OpenAI Codex** implemented the editor and timing model, wrote the tests and technical notes, and created the original lighthouse, chimes and films. It replayed suggested actions and checked real downloads in Chromium and Firefox.
-- **Antigravity Neon Extra High** drafted the introduction and walkthrough copy, reviewed the controls and timing analysis, checked error bounds independently and contributed counterexamples involving rounding, tied omissions and reversed sounds. Its reviews informed the replay suggestion, check exclusions and the two-file exercise.
+- **Antigravity Neon Extra High** drafted the introduction and walkthrough copy, reviewed the controls and timing analysis, checked error bounds independently and contributed counterexamples involving rounding, tied omissions and reversed sounds. It implemented confirmation before replacing a personal track and fixed a race between loading the demo and a pending subtitle read. Its reviews informed the replay suggestion, check exclusions and the two-file exercise.
 - **DeepSeek** reviewed the first-use flow, suggested the three-event demonstration and provided a five-mark example where two reference lines underestimated the best possible error. AI first-use reviews were simulations. The listening decisions in a real edit belong to the user.
 
 The 18- and 20-second walkthroughs use paused browser captures with added pointers, labels, sound and charts. The expanded code tour uses Prettier for formatting and Acorn to check the excerpts against the running source. The films use the original audio for their waveforms. Asset production used custom offline scripts, Pillow, NumPy, Canvas via `@napi-rs/canvas` and FFmpeg. The app runs on built-in Web APIs and does no automatic audio analysis.

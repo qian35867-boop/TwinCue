@@ -159,6 +159,25 @@ async function run() {
     await download('save', 'edit.en.synced.srt', raw)
     await download('balance', 'edit.en.balanced.srt', balanced)
 
+    // Handle one expected confirmation per action, before the upload or click can trigger it.
+    async function replace(choose, accept) {
+      const answer = page.waitForEvent('dialog').then(async dialog => {
+        const type = dialog.type()
+        if (accept && type === 'confirm') await dialog.accept()
+        else await dialog.dismiss()
+        assert.equal(type, 'confirm')
+      })
+      await Promise.all([answer, choose()])
+    }
+    await replace(() => click('demo'), false)
+    await replace(() => control('media').setInputFiles(join(root, 'beacon.webm')), false)
+    await replace(() => upload('replacement.srt', raw), false)
+    assert.match(await text('count'), /edit\.en\.TXT/)
+    assert.equal(await control('undo').isDisabled(), false)
+    await download('save', 'edit.en.synced.srt', raw)
+    await download('balance', 'edit.en.balanced.srt', balanced)
+    console.log(engine, 'cancelled replacements preserved both downloads and pin history')
+
     // Forgetting one observation after a rejected import cannot change the user's pinned result.
     await click('skip')
     assert.match(await text('reading'), /1 excluded/)
@@ -174,7 +193,7 @@ async function run() {
     // Two languages often share the full interval. They must remain separate native and exported cues.
     const timing = '00:00:01,000 --> 00:00:02,000'
     const simultaneous = '1\n' + timing + '\nHello\n\n2\n' + timing + '\nBonjour'
-    await upload('together.srt', simultaneous)
+    await replace(() => upload('together.srt', simultaneous), true)
     await page.waitForFunction(() => document.querySelector('#count').textContent.includes('together.srt'))
     await ready()
     assert.equal(await page.locator('#rows button').count(), 2)
@@ -187,7 +206,7 @@ async function run() {
     assert.equal(await video.evaluate(v => v.textTracks[0].cues.length), 2)
     const shifted = simultaneous.replaceAll(timing, '00:00:01,500 --> 00:00:02,500')
     await download('save', 'together.synced.srt', shifted)
-    await control('media').setInputFiles(join(root, 'beacon.webm'))
+    await replace(() => control('media').setInputFiles(join(root, 'beacon.webm')), true)
     await ready()
     assert.equal(await video.evaluate(v => v.textTracks[0].cues.length), 2)
     assert.equal(await control('save').isDisabled(), true)
