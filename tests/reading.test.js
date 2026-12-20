@@ -14,9 +14,9 @@ function compact(code) {
   return code.replace(tokens, token => /^[;\s]/.test(token) ? '' : token)
 }
 
-test('the six expanded readings match their linked lines in the running program', () => {
+test('the twelve expanded readings match their linked lines in the running program', () => {
   const blocks = Array.from(guide.matchAll(snippets))
-  assert.equal(blocks.length, 6)
+  assert.equal(blocks.length, 12)
   for (const [, file, first, last, excerpt] of blocks) {
     assert.ok(['sync.js', 'studio.js'].includes(file))
     const raw = source(file).split('\n').slice(first - 1, Number(last))

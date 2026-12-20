@@ -12,8 +12,8 @@
 // Each input clock captures 1-2 hour digits, minutes, seconds and dot/comma milliseconds.
 // Treat up to four X1/X2/Y1/Y2 fields as opaque metadata. Noncapturing groups keep the eight clock fields stable.
 // For export, match only the validated clock pair. Keep the exact spaces and arrow captured between them.
-const clockPart = /(\d{1,2}):([0-5]\d):([0-5]\d)[.,](\d{3})/.source, clockPair = /\S{11,12}(\s*-->\s*)\S{11,12}/
-const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s+[XY][12]:\d+(?:\.\d+)?){0,4}$`)
+const clockPart = /(\d{1,2}):([0-5]\d):([0-5]\d)[.,](\d{3})/.source, clocks = /\S+?(\s*-->\s*)\S+/
+const timing = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s+[XY][12]:\d+(?:\.\d+)?){0,4}$`)
 
 // Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
 /**
@@ -22,23 +22,26 @@ const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s
  */
 function readSrt(raw, name) {
   /** @type {Cue[]} */
-  const cues = [], lines = raw.split(/(\r\n?|\n)/), runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*(?:[-=]+>|[→⇒])\s*(?:\d+:|$)/
+  const cues = [], lines = raw.split(/(\r\n?|\n)/)
+  const runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*(?:(?:[-=]\s*)+>|[-=]*[→⇒])\s*(?:\d+:|$)/
   // Even indices are content lines. Each nonempty block starts with an optional number, then the time range.
   for (let i = 0; i < lines.length; i += 2) if (lines[i].trim()) {
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
 
     // Keep the timing line for export. The two four-number groups are the start and end clocks.
     // Convert both in the same order, including hours beyond midnight.
-    const line = i, where = `SRT line ${i / 2 + 1}`, pair = lines[i]?.trim().match(timingLine)?.slice(1).map(Number)
+    const line = i, where = `SRT line ${i / 2 + 1}`, pair = lines[i]?.trim().match(timing)?.slice(1).map(Number)
     if (!pair) throw Error(where + ' needs HH:MM:SS,mmm.')
-    const [start, end] = [pair.slice(0, 4), pair.slice(4)].map(([h, m, s, ms]) => ((h * 60 + m) * 60 + s) * 1000 + ms)
+    // Destructuring reads only the first four components of each slice.
+    const [start, end] = [pair, pair.slice(4)].map(([h, m, s, ms]) => ((h * 60 + m) * 60 + s) * 1000 + ms)
     if (end <= start) throw Error(where + ' must end after it starts.')
 
     // A second timing line usually means two blocks ran together. Catch near misses too.
     // Look for a second clock or a dangling arrow. A clock and an arrow followed by words can be dialogue.
     // Advance over one preserved separator at a time. Leave i on the blank line or past the file.
-    while (lines[i += 2]?.trim()) if (runOn.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1))
-    if (i === line + 2) throw Error('Missing subtitle text after ' + where)
+    while (lines[i += 2]?.trim())
+      if (runOn.test(lines[i])) throw Error('Missing blank before line ' + (i / 2 + 1) + '.')
+    if (i === line + 2) throw Error('Missing subtitle text after ' + where + '.')
     if (cues.length >= 12000) throw Error('Use a track with at most 12,000 subtitles.')
     cues.push({ line, start, end, text: lines.slice(line + 2, i - 1).join('') })
   }
@@ -64,7 +67,7 @@ const stamp = t => `${pad(t / 3600000)}:${pad(t / 60000 % 60)}:${pad(t / 1000 % 
  * @param {number} [ms] Extra shift for the optional copy.
  */
 function serialize([...copy], cues, ms = 0) {
-  for (const c of cues) copy[c.line] = copy[c.line].replace(clockPair, stamp(c.start + ms) + '$1' + stamp(c.end + ms))
+  for (const c of cues) copy[c.line] = copy[c.line].replace(clocks, stamp(c.start + ms) + '$1' + stamp(c.end + ms))
   return copy.join('')
 }
 
@@ -92,7 +95,7 @@ function calibrate(cues, pins, bias = 0n) {
 
   // video time = t0 + ((subtitle time - s0) * videoSpan + bias) / subtitleSpan
   // Double both spans so half-gap refit biases share one exact denominator without intermediate rounding.
-  // Keep one exact denominator. Products can exceed the safe integer range well before the 100-hour limit.
+  // Products can exceed the safe integer range well before the 100-hour limit.
   const subtitleSpan = 2n * BigInt(s1 - s0), videoSpan = 2n * BigInt(t1 - t0)
   /** @param {number} time */
   const numerator = time => BigInt(t0) * subtitleSpan + BigInt(time - s0) * videoSpan + bias
@@ -120,7 +123,7 @@ function calibrate(cues, pins, bias = 0n) {
  */
 function bestClock(src, marks) {
   // At a shared start both predictions must agree. Visit the later sound first so the reversal scan covers both.
-  const list = marks.toSorted(([i, t], [j, u]) => src[i].start - src[j].start || u - t)
+  const list = [...marks].sort(([i, t], [j, u]) => src[i].start - src[j].start || u - t)
   const x = list.map(([i]) => BigInt(src[i].start)), y = list.map(([, t]) => BigInt(t))
   /** @param {number} a @param {number} b @param {number} c */
   const turn = (a, b, c) => (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a])
@@ -138,29 +141,27 @@ function bestClock(src, marks) {
   for (const side of [1n, -1n]) {
     /** @type {number[]} */
     const hull = []
-    for (let i = 0; i < list.length; hull.push(i++))
-      while (hull.length > 1 && side * turn(hull[hull.length - 2], hull[hull.length - 1], i) <= 0n) hull.pop()
+    for (const i of list.keys()) {
+      while (hull.length >= 2 && side * turn(hull[hull.length - 2], hull[hull.length - 1], i) <= 0n) hull.pop()
+      hull.push(i)
+    }
 
     // Between adjacent hull vertices a and c, test each interior mark b exactly once on this side.
     // -side * turn is its nonnegative vertical distance from the edge times dx, the edge's horizontal span.
     // A rounded error of at most E is possible when the distance is strictly less than 2E + 1.
     // Integer division gives the smallest such E. See the experiments guide for the proof over all marks.
     // A vertical edge has dx = 0n. Its whole spread was already tested as a reversal. Skip division in that case.
-    for (let j = 1; j < hull.length; j++) for (let b = hull[j - 1] + 1; b < hull[j]; b++) {
-      const a = hull[j - 1], c = hull[j], dx = x[c] - x[a], gap = -side * turn(a, b, c)
-      const miss = dx > 0n ? Number((dx + gap) / (2n * dx)) : 0
-      if (miss > cost) [cost, via] = [miss, [list[b], list[c], list[a]]]
-      // Track the widest continuous hull gap so ties in rounded cost still pick the Chebyshev-optimal edge.
-      if (dx > 0n && gap > 0n && (!span || gap * span.den > span.num * dx))
-        span = { a: list[a], c: list[c], side, num: gap, den: dx }
-    }
+    for (let j = 1; j < hull.length; j++)
+      for (let b = hull[j - 1] + 1; b < hull[j]; b++) {
+        const a = hull[j - 1], c = hull[j], dx = x[c] - x[a], gap = -side * turn(a, b, c)
+        const miss = dx ? Number((dx + gap) / (2n * dx)) : 0
+        if (miss > cost) [cost, via] = [miss, [list[b], list[c], list[a]]]
+        if (gap > 0n && (!span || gap * span.den > span.num * dx))
+          span = { a: list[a], c: list[c], side, num: gap, den: dx }
+      }
   }
   return { cost, via, span }
 }
-
-// Scalar convenience for comparing a handful of independent observations, including the README examples.
-/** @param {{start:number}[]} cues @param {...Mark} marks */
-function minimumMiss(cues, ...marks) { return bestClock(cues, marks).cost }
 
 /**
  * @template {Span} [T=Span]
@@ -190,7 +191,7 @@ function analyzeTiming(src, fit, [a, b], checks) {
   // Pins contribute zero. Fold long tracks instead of passing thousands of arguments to Math.min and Math.max.
   const [low, high] = errors.reduce(([lo, hi], e) => [Math.min(lo, e), Math.max(hi, e)], [0, 0])
 
-  // Compare needs a genuine miss. Skip either pin and any check that is already on time.
+  // The witness is a check whose observed time conflicts with the pinned fit. Exact pins cannot be that check.
   const all = fit && a && b ? [...checks, a, b] : [], { cost, via, span } = bestClock(src, all)
   const worst = Math.max(-low, high), witness = via.find(([i, t]) => track[i].start !== t) || null
   /** @type {TimingReport<T>} */
@@ -206,15 +207,15 @@ function analyzeTiming(src, fit, [a, b], checks) {
   if (pick && pick.cost <= 1 && next.cost > 1) report.recheck = { mark: pick.mark, floor: next.cost }
 
   // Center the extremes, breaking half-millisecond ties toward the smaller shift.
-  const delta = -Math.trunc((high + low) / 2), losses = errors.filter((e, i) => Math.abs(e + delta) > misses[i])
-  // A shift preserves duration. Check the file boundaries even for cues with no mark.
-  // A nonzero shift always makes both pins worse, in addition to the checks above.
-  if (delta && all.length && !track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta))
-    report.copy = { delta, max: Math.ceil((high - low) / 2), worsened: losses.length + 2 }
+  const ideal = all.length && -Math.trunc((high + low) / 2)
+  // Each line limits how far we can shift. Clamp to that interval, including unmarked captions.
+  const delta = ideal && track.reduce((d, c) => Math.max(-c.start, Math.min(d, MAX_SRT_MS - 1 - c.end)), ideal)
+  const worse = errors.filter((e, i) => Math.abs(e + delta) > misses[i]).length
+  if (delta) report.copy = { delta, max: Math.max(high + delta, -low - delta), worsened: worse + 2 }
 
   // Offset the winning hull edge by half its exact vertical gap, rounding once over the full track.
   // Expose refit only when calibration is legal, every mark stays within cost, and it beats fit and copy.
-  if (via.length !== 2 && span && cost < (report.copy ? report.copy.max : worst)) try {
+  if (via.length !== 2 && span && cost < (report.copy?.max ?? worst)) try {
     const cues = calibrate(src, [span.a, span.c], span.side * span.num).cues
     if (all.every(([i, t]) => Math.abs(cues[i].start - t) <= cost)) report.refit = cues
   } catch { /* The slope or a file boundary is invalid, or a cue would round to zero duration. */ }
@@ -223,4 +224,4 @@ function analyzeTiming(src, fit, [a, b], checks) {
 }
 
 // Classic scripts share these names in the browser. Node tests use the same functions via CommonJS.
-if (typeof module === 'object') module.exports = {pad, readSrt, calibrate, minimumMiss, analyzeTiming, stamp, serialize}
+if (typeof module === 'object') module.exports = { stamp, readSrt, serialize, calibrate, bestClock, analyzeTiming }

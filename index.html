@@ -1,39 +1,22 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><title>TwinCue SRT Sync</title><link rel="icon" href="mark.svg">
 <meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="style.css">
-
-<header><h1><img src="mark.svg" width="40" height="40" alt="">TwinCue</h1><span>Fix subtitle drift</span>
-  <button id="demo">Load demo</button><label>Open video<input type="file" id="media" accept="video/*"></label>
-  <label>Open SRT<input type="file" id="file" accept=".srt,.txt"></label></header>
-
-<section aria-label="Timing"><video id="player" controls playsinline preload="auto" aria-label="Preview"></video>
-
-  <aside id="steps" hidden><div><button id="first">1. Pin A · 2s</button><button id="last">2. Pin B · 14s</button>
-    <button id="middle">3. Check · 8s</button></div><div>Bell 8s · Cue 2 at <output id="proof"></output>
-    <label><input type="checkbox" id="cut" autocomplete="off">4. Try a 1s cut</label></div></aside>
-
-  <!-- A fresh load always starts with the first SRT. Ignore saved checkbox values from a different visit. -->
-  <aside id="challenge" hidden>Could one bad tap explain the drift?<h2><output id="peak"></output></h2><div id="pair">
-    <label><input type="checkbox" id="variant" autocomplete="off">Switch SRT · cue 4 from 15s to 14s</label>
-    <label><input type="checkbox" id="third" autocomplete="off">Exclude cue 3’s check</label></div></aside>
-
-  <input id="scrub" type="range" aria-label="Seek in video" disabled><button id="listen" hidden disabled></button>
-  <nav aria-label="Playhead"><button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button>
-    <span id="clock" role="timer"></span><button id="ahead" value="1" title="Shift = 10 ms" disabled>+100 ms</button>
-    <div><button id="jump" disabled>Go to cue</button><button id="near" disabled>Find nearest</button></div></nav>
-  <footer><i id="film"></i><label><input type="checkbox" id="original" disabled>Show original</label></footer></section>
-
-<main><div class="bar"><h2>Captions</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></div>
-  <output id="reading"></output><div id="rows" role="group" aria-label="Cue list"></div><div><div style="float: right">
-    <button id="undo" disabled>Undo</button> <button id="reset" disabled>Reset pins</button></div><details id="manual">
-    <summary>Manual timing</summary><div class="bar"><button id="check" disabled title="Shift+click to delete"></button>
-      <button id="del-check" disabled>Delete check</button>
-      <label><input type="checkbox" id="skip" disabled>Exclude check</label><button id="next" disabled></button></div>
-      <div id="pins"><button id="a" disabled>Set A</button><button id="b" disabled>Set B</button></div></details></div>
-
-  <output id="status"></output><button id="limit" hidden></button><button id="balance" hidden disabled></button>
-  <button id="refit" hidden disabled></button><button id="save" disabled>Export SRT</button></main>
-
-<footer>No uploads<a href="?pin" target="_blank">Pin example</a><a href="?four" target="_blank">4-mark test</a>
-  <a href="docs/tour.mp4" target="_blank">15s sync demo</a></footer>
-
-<script src="sync.js"></script><script src="studio.js"></script>
+<header><img src="mark.svg" width="40" height="40" alt=""><h1>TwinCue</h1><nav><button id="demo">Demo</button>
+ <a href="?four" target="_blank">Compare 3</a><label>Open video<input type="file" id="media" accept="video/*"></label>
+  <label>Open SRT<input type="file" id="file" accept=".srt,.txt"></label></nav></header>
+<section aria-label="Preview"><video id="player" controls playsinline preload="auto"></video>
+  <aside id="steps" hidden><button id="first">1. Pin A · 2s</button><button id="last">2. Pin B · 14s</button>
+    <button id="middle">3. Check · 8s</button><label><input id="cut" type="checkbox">Try 1s cut</label></aside>
+  <nav aria-label="Live preview" id="mix"></nav><button id="replay" hidden></button><button id="listen" hidden></button>
+  <aside id="challenge" hidden><label><input id="variant" type="checkbox">Switch SRT · cue 4 to 14s</label></aside>
+  <nav><button id="back" value="-1" title="Shift = 10 ms" disabled>−100 ms</button><span id="clock" role="timer"></span>
+    <button id="ahead" value="1" disabled>+100 ms</button><button id="jump" disabled>Go to cue</button>
+    <button id="near" disabled>Find nearest</button></nav></section>
+<main><header><h2>Captions</h2><span id="count"></span><select id="page" aria-label="Cue range"></select></header>
+  <output id="reading"></output><div id="rows" role="group" aria-label="Cue list"></div><nav>
+    <button id="check" disabled></button><button id="del-check" disabled>Delete check</button><label>
+    <input type="checkbox" id="skip" disabled>Exclude</label><button id="undo" disabled>Undo</button>
+    <button id="reset" disabled>Reset pins</button></nav><div id="pins"><button id="a" disabled>Set A</button>
+    <button id="b" disabled>Set B</button></div><output id="status"></output><button id="balance" hidden disabled>
+  </button><button id="refit" hidden disabled></button><button id="save" disabled>Export pinned SRT</button></main>
+<footer>Offline · No uploads <a href="?pin" target="_blank">Can one bad pin explain the drift?</a></footer>
+<script src="sync.js"></script><script src="examples.js"></script><script src="studio.js"></script>

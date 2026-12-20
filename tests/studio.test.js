@@ -18,75 +18,63 @@ test('demo pauses at the first sound and starts with the original captions', () 
   assert.equal(ui.save.disabled, true)
 })
 
-test('the guided demo highlights the next action but never gates a valid single-pin export', () => {
+test('the lesson exposes two quick pins and a real check without putting anything on disk', () => {
   const ui = studio()
-  const state = () => [ui.steps.className, ui.proof.textContent, ui.save.disabled, ui.manual.open]
+  assert.ok(ui.steps.hidden)
   ui.ready()
-  assert.deepEqual(state(), ['A', '10s', true, false])
-  assert.equal(ui.rows.children[0].attributes['aria-pressed'], 'true')
-  assert.match(ui.reading.textContent, /^Cue #2 check .*2000 ms late$/s)
+  assert.ok(!ui.steps.hidden && ui.save.disabled)
+  assert.match(ui.reading.textContent, /Worst #2 · 2000 ms late/)
   ui.first.click()
-  assert.deepEqual(state(), ['B', '9s', false, false])
+  assert.ok(ui.tab('Pinned') && ui.tab('Original'))
   ui.last.click()
-  assert.deepEqual(state(), ['check', '8s', false, false])
+  assert.equal(ui.reading.textContent, 'On time')
   ui.middle.click()
-  assert.deepEqual(state(), ['cut', '8s', false, false])
   ui.cut.checked = true
   ui.cut.onchange()
-  assert.deepEqual(state(), ['cut', '8.4s', false, false])
-  assert.match(ui.reading.textContent, /400 ms late$/)
-  ui.undo.click()
-  assert.deepEqual(state(), ['B', '10s', false, false])
-  ui.reset.click()
-  assert.deepEqual(state(), ['A', '11s', true, false])
+  assert.ok(ui.tab('Shift'))
+  assert.match(ui.reading.textContent, /400 ms late/)
+  assert.equal(ui.downloads.length, 0)
 })
 
-test('B can still go first and browsing the demo preserves the manual disclosure', () => {
+test('B can go first and exploring the demo does not change either mark', () => {
   const ui = studio()
   ui.ready()
-  ui.manual.open = true
   ui.last.click()
-  assert.equal(ui.steps.className, 'A')
+  assert.equal(ui.a.textContent, 'Set A')
+  assert.match(ui.b.textContent, /#3/)
   ui.first.click()
-  assert.equal(ui.steps.className, 'check')
   ui.middle.click()
-  assert.equal(ui.steps.className, 'cut')
-  ui.flash(0)
-  ui.a.click()
-  assert.equal(ui.manual.open, true)
-  assert.equal(ui.proof.textContent, '8s')
+  ui.rows.children[0].click()
+  ui.rows.children[2].click()
+  assert.equal(ui.track.cues[1].startTime, 8)
   ui.undo.click()
-  assert.equal(ui.proof.textContent, '7s')
+  assert.equal(ui.track.cues[1].startTime, 7)
 })
 
-test('opening either kind of file reveals manual controls and the demo restores the guided view', async () => {
-  for (const videoFirst of [true, false]) {
+test('opening either kind of file removes all guided shortcuts and reveals an empty timeline', async () => {
+  for (const [key, file] of [['media', clip], ['file', srt()]]) {
     const ui = studio()
     ui.ready()
-    const video = [ui.media, clip], subtitle = [ui.file, srt()]
-    for (const item of videoFirst ? [video, subtitle] : [subtitle, video]) {
-      await ui.choose(...item)
-      assert.ok(ui.steps.hidden && ui.manual.open)
-    }
-    ui.ready()
-    assert.equal(ui.a.disabled, false)
-    assert.equal(ui.b.disabled, false)
+    await ui.choose(ui[key], file)
+    assert.ok(ui.steps.hidden && ui.challenge.hidden)
+    assert.ok(ui.check.disabled && ui.save.disabled)
+    assert.equal(ui.track.cues.length, 0)
     ui.demo.click()
     ui.ready()
-    assert.ok(!ui.steps.hidden && !ui.manual.open)
+    assert.ok(!ui.steps.hidden && ui.challenge.hidden)
+    assert.equal(ui.track.cues.length, 3)
   }
 })
 
-test('a rejected file leaves both guide position and manual preference alone', async () => {
+test('a rejected file leaves both guide position and the chosen preview alone', async () => {
   const ui = studio()
   ui.ready()
   ui.first.click()
-  ui.manual.open = true
-  await ui.choose(ui.file, srt('invalid'))
-  assert.equal(ui.steps.className, 'B')
-  assert.ok(!ui.steps.hidden && ui.manual.open)
-  assert.equal(ui.proof.textContent, '9s')
-  assert.equal(ui.save.disabled, false)
+  const first = ui.track.cues[1]
+  await ui.choose(ui.file, srt('Invalid'))
+  assert.ok(!ui.steps.hidden && !ui.save.disabled)
+  assert.equal(ui.track.cues[1], first)
+  assert.equal(first.startTime, 9)
 })
 
 test('the untouched middle cue lands at 8s, with an 1800ms duration, in preview and download', async () => {
@@ -101,8 +89,7 @@ test('the untouched middle cue lands at 8s, with an 1800ms duration, in preview 
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 14])
   assert.deepEqual(ui.track.cues.map(c => c.endTime), [3.8, 9.8, 15.8])
   assert.match(ui.rows.children[1].lastChild.textContent, /10\.000.*08\.000/)
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 10, 17])
   ui.save.click()
   ui.save.click()
@@ -115,7 +102,7 @@ test('the untouched middle cue lands at 8s, with an 1800ms duration, in preview 
   assert.equal(ui.blobs.size, 0)
   ui.reset.click()
   assert.equal(ui.save.disabled, true)
-  assert.equal(ui.original.checked, false)
+  assert.equal(ui.tab('Original').attributes['aria-pressed'], 'true')
 })
 
 test('the three demo shortcuts use only two anchors and match a manual export byte for byte', async () => {
@@ -148,28 +135,27 @@ test('the three demo shortcuts use only two anchors and match a manual export by
 test('the demo readout always follows the visible cue, including manual tweaks and comparison', async () => {
   const ui = studio()
   ui.ready()
-  assert.equal(ui.proof.textContent, '10s')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
   ui.first.click()
-  assert.equal(ui.proof.textContent, '9s')
-  assert.match(ui.status.textContent, /Shift -1000 ms.*Set B/)
+  assert.equal(ui.track.cues[1].startTime + 's', '9s')
+  assert.match(ui.status.textContent, /Shift -1000 ms/)
+  assert.equal(ui.b.textContent, 'Set B')
   ui.last.click()
-  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.track.cues[1].startTime + 's', '8s')
   assert.match(ui.status.textContent, /Time scale 0\.857143×/)
   ui.back.click()
   ui.b.click()
-  assert.equal(ui.proof.textContent, '7.95s')
   assert.equal(ui.track.cues[1].startTime, 7.95)
   assert.match(ui.status.textContent, /0\.850000×/)
-  ui.original.checked = true
-  ui.original.onchange()
-  assert.equal(ui.proof.textContent, '10s')
+  ui.audition('Original')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
   ui.save.click()
   const exported = readSrt(await ui.downloads[0].blob.text())
   assert.equal(exported.cues[1].start, 7950)
   ui.undo.click()
-  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.track.cues[1].startTime + 's', '8s')
   ui.reset.click()
-  assert.equal(ui.proof.textContent, '10s')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
 })
 
 test('selection keeps the playhead still; jump respects the chosen preview and nudge pauses', () => {
@@ -181,8 +167,7 @@ test('selection keeps the playhead still; jump respects the chosen preview and n
   assert.equal(ui.rows.children[2].attributes['aria-pressed'], 'true')
   ui.jump.click()
   assert.equal(ui.player.currentTime, 16)
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   ui.jump.click()
   assert.equal(ui.player.currentTime, 17)
   ui.player.paused = false
@@ -207,8 +192,7 @@ test('Find nearest follows the preview switch, keeps the time and chooses the fi
   ui.near.click()
   assert.equal(ui.check.textContent, 'Pinned #3')
   assert.equal(ui.rows.children[2].scrolled, 'nearest')
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   ui.near.click()
   assert.equal(ui.check.textContent, 'Mark sound #2')
   assert.equal(ui.player.currentTime, 12)
@@ -233,7 +217,7 @@ test('a partial last page uses global cue numbers and keeps both pins when brows
   ui.rows.scrollTop = 850
   ui.page.value = '50'
   ui.page.onchange()
-  assert.equal(ui.rows.scrollTop, 0)
+  assert.equal(ui.rows.children[0].scrolled, 'nearest')
   assert.equal(ui.rows.children[0].children[0], '51\u2003Note 51')
   assert.equal(ui.rows.children.length, 3)
   assert.equal(ui.check.textContent, 'Mark sound #51')
@@ -276,31 +260,30 @@ test('cue range is hidden for exactly 50 items and pagination has no phantom pag
   }
 })
 
-test('the slider follows the video while both previews use the exact cue endpoints', () => {
+test('the native timeline follows the video while both previews use the exact cue endpoints', () => {
   const ui = studio()
   ui.ready(20)
   ui.first.click()
   ui.last.click()
-  assert.equal(Number(ui.scrub.max), 20000)
-  assert.equal(ui.scrub.disabled, false)
+  assert.equal(ui.player.duration, 20)
+  assert.equal(ui.ahead.disabled, false)
   const ranges = () => ui.track.cues.map(c => [Math.round(c.startTime * 1000), Math.round(c.endTime * 1000)])
   assert.deepEqual(ranges(), [[2000, 3800], [8000, 9800], [14000, 15800]])
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   assert.deepEqual(ranges(), [[3000, 5100], [10000, 12100], [17000, 19100]])
-  assert.equal(Number(ui.scrub.max), 20000)
+  assert.equal(ui.player.duration, 20)
 })
 
-test('scrubbing pauses the film without changing the selected cue or either pin', () => {
+test('seeking in native controls can keep the film playing without changing the selected cue or either pin', () => {
   const ui = studio()
   ui.ready()
   ui.first.click()
   ui.last.click()
   const pins = [ui.a.textContent, ui.b.textContent]
   ui.player.paused = false
-  ui.scrub.value = '8123'
-  ui.scrub.oninput()
-  assert.equal(ui.player.paused, true)
+  ui.player.currentTime = 8.123
+  ui.player.onseeked({ type: 'seeked' })
+  assert.equal(ui.player.paused, false)
   assert.equal(ui.player.currentTime, 8.123)
   assert.equal(ui.check.textContent, 'Pinned #3')
   assert.deepEqual([ui.a.textContent, ui.b.textContent], pins)
@@ -317,7 +300,6 @@ test('the playhead and clock refresh on pause, seek completion and video release
     ui.player.currentTime = value
     ui.player['on' + type]({ type })
     assert.equal(ui.clock.textContent, '00:00:' + label)
-    assert.equal(Number(ui.scrub.value), Math.round(value * 1000))
   }
 })
 
@@ -337,27 +319,25 @@ test('nudges stop at both ends and still work for video with unknown duration', 
   ui.rows.children[2].click()
   ui.jump.click()
   assert.equal(ui.player.currentTime, 17)
-  assert(Number.isFinite(Number(ui.scrub.max)))
 })
 
-test('only the sample has three bell hints, cleared on switching away and restored once on reload', async () => {
+test('the three shortcuts seek the three real bells and disappear on a personal track', async () => {
   const ui = studio()
-  const hints = () => ui.rows.children.flatMap(row => {
-    const match = row.children[0].match(/Bell at (\d+)s/)
-    return match ? [Number(match[1]) * 1000] : []
-  })
   ui.ready()
-  ui.first.click()
-  ui.last.click()
-  assert.deepEqual(hints(), [2000, 8000, 14000])
+  for (const [id, time] of [['first', 2], ['middle', 8], ['last', 14]]) {
+    ui[id].click()
+    assert.equal(ui.player.currentTime, time)
+    assert.equal(ui.player.paused, true)
+    assert.ok(!ui.steps.hidden)
+  }
+  await ui.choose(ui.file, srt())
+  assert.ok(ui.steps.hidden)
   await ui.choose(ui.media, clip)
   ui.ready()
-  assert.equal(hints().length, 0)
-  await ui.choose(ui.file, srt())
-  assert.equal(hints().length, 0)
+  assert.ok(ui.steps.hidden)
   ui.demo.click()
   ui.ready()
-  assert.equal(hints().length, 3)
+  assert.equal(ui.steps.hidden, false)
 })
 
 test('a short cue in a long movie keeps its actual duration instead of spreading across adjacent cues', async () => {
@@ -367,7 +347,7 @@ test('a short cue in a long movie keeps its actual duration instead of spreading
   await ui.choose(ui.file, srt(captions.replace('04,000', '03,100')))
   const first = ui.track.cues[0]
   assert.equal(Math.round(1000 * (first.endTime - first.startTime)), 100)
-  assert.equal(Number(ui.scrub.max), 7200000)
+  assert.equal(ui.player.duration, 7200)
 })
 
 test('pin controls show actual video positions on both demo and personal tracks', async () => {
@@ -402,38 +382,36 @@ test('pin controls show actual video positions on both demo and personal tracks'
   ui.player.currentTime = 40
   ui.b.click()
   assert.deepEqual(positions(), [1250, 40000])
-  assert.equal(Number(ui.scrub.max), 40000)
+  assert.equal(ui.player.duration, 40)
   ui.reset.click()
   assert.deepEqual(positions(), [])
 })
 
-test('zero or missing duration cannot seek to an invalid time or produce a non-finite slider range', () => {
+test('zero or missing duration keeps invalid playback disabled', () => {
   for (const length of [0, NaN]) {
     const ui = studio()
     ui.ready(length)
     assert.equal(ui.player.currentTime, 0)
-    assert.equal(ui.scrub.disabled, true)
+    assert.equal(ui.ahead.disabled, true)
     assert.equal(ui.steps.hidden, true)
     assert.equal(ui.a.disabled, true)
-    assert.ok(Number(ui.scrub.max) >= 1)
-    assert.ok(Number.isFinite(Number(ui.scrub.max)))
     ui.ready(20)
-    assert.equal(ui.scrub.disabled, false)
+    assert.equal(ui.ahead.disabled, false)
     assert.equal(ui.player.currentTime, 2)
   }
 })
 
-test('when duration is unknown the scale includes the full original and corrected tracks', () => {
+test('an unknown duration never clips either the original or the corrected track', () => {
   const ui = studio()
   ui.ready(Infinity)
   ui.player.currentTime = 6
   ui.a.click()
-  assert.equal(Number(ui.scrub.max), 22100)
+  assert.equal(ui.player.duration, Infinity)
   assert.equal(ui.track.cues.at(-1).endTime, 22.1)
-  for (const cue of ui.track.cues) assert.ok(cue.endTime * 1000 <= Number(ui.scrub.max) + 1e-8)
+  for (const cue of ui.track.cues) assert.ok(cue.endTime > cue.startTime)
   ui.player.currentTime = 1
   ui.a.click()
-  assert.equal(Number(ui.scrub.max), 19100)
+  assert.equal(ui.player.duration, Infinity)
   assert.equal(ui.track.cues.at(-1).endTime, 17.1)
 })
 
@@ -443,13 +421,12 @@ test('late video duration updates rescale the timeline without disturbing pins o
   ui.first.click()
   ui.last.click()
   ui.middle.click()
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   ui.player.duration = 20.008
   ui.player.ondurationchange({ type: 'durationchange' })
-  assert.equal(Number(ui.scrub.max), 20008)
+  assert.equal(Math.round(ui.player.duration * 1000), 20008)
   assert.equal(ui.player.currentTime, 8)
-  assert.equal(ui.original.checked, true)
+  assert.equal(ui.tab('Original')?.attributes['aria-pressed'] === 'true', true)
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [3, 10, 17])
   assert.equal(ui.check.textContent, 'Mark sound #2')
   assert.equal(ui.save.disabled, false)
@@ -466,9 +443,9 @@ test('duration arriving after metadata unlocks editing without another metadata 
     assert.equal(ui.a.disabled, true)
     ui.player.duration = 27
     ui.player.ondurationchange({ type: 'durationchange' })
-    assert.equal(ui.scrub.disabled, false)
+    assert.equal(ui.ahead.disabled, false)
     assert.equal(ui.a.disabled, false)
-    assert.equal(Number(ui.scrub.max), 27000)
+    assert.equal(ui.player.duration, 27)
     assert.equal(ui.track.cues.length, 2)
     ui.player.currentTime = 4
     ui.a.click()
@@ -476,29 +453,21 @@ test('duration arriving after metadata unlocks editing without another metadata 
   }
 })
 
-test('expanding the range restores a playhead previously clamped at the last subtitle', async () => {
+test('a native playhead beyond the last subtitle is not clamped to a guessed timeline', async () => {
   const ui = studio()
-  await ui.choose(ui.media, clip)
   await ui.choose(ui.file, srt())
+  await ui.choose(ui.media, clip)
   ui.ready(Infinity)
-  let value = 0
-  Object.defineProperty(ui.scrub, 'value', {
-    get() { return value },
-    set(v) { value = Math.max(0, Math.min(this.max, Number(v))) }
-  })
   ui.player.currentTime = 25
   ui.player.ontimeupdate()
-  assert.equal(value, 12000)
+  assert.equal(ui.clock.textContent, '00:00:25.000')
   ui.a.click()
-  assert.equal(Number(ui.scrub.max), 34000)
-  assert.equal(value, 25000)
+  assert.equal(ui.track.cues.at(-1).endTime, 34)
   ui.player.currentTime = 45
-  ui.player.onpause()
-  assert.equal(value, 34000)
   ui.player.duration = 60
-  ui.player.ondurationchange({ type: 'durationchange' })
-  assert.equal(value, 45000)
+  ui.player.ondurationchange()
   assert.equal(ui.clock.textContent, '00:00:45.000')
+  assert.equal(ui.track.cues.at(-1).endTime, 34)
 })
 
 test('late duration opens the demo at the first sound exactly once across either metadata order', () => {
@@ -508,16 +477,15 @@ test('late duration opens the demo at the first sound exactly once across either
     ui.player.duration = 20
     ui.player.ondurationchange({ type: 'durationchange' })
     assert.equal(ui.player.currentTime, 2)
-    assert.equal(ui.proof.textContent, '10s')
+    assert.equal(ui.track.cues[1].startTime + 's', '10s')
     ui.first.click()
     ui.middle.click()
-    ui.original.checked = true
-    ui.original.onchange()
+    ui.audition('Original')
     const first = ui.track.cues[0]
     ui.player.onloadedmetadata({ type: 'loadedmetadata' })
     assert.equal(ui.track.cues[0], first)
     assert.equal(ui.player.currentTime, 8)
-    assert.ok(ui.original.checked)
+    assert.ok(ui.tab('Original')?.attributes['aria-pressed'] === 'true')
   }
 })
 
@@ -534,14 +502,14 @@ test('a file with duration before metadata builds the text track just once', asy
   assert.equal(ui.player.currentTime, 0)
 })
 
-test('the visible bell prompts belong only to the guide and never change exported text', async () => {
+test('button hints and errors never become exported subtitle text', async () => {
   const ui = studio()
   ui.ready()
   const prompts = () => ui.rows.children.map(row => row.children.slice(0, -1).join(''))
   assert.deepEqual(prompts(), [
-    '01\u2003[One low chime] · Bell at 2s',
-    '02\u2003[Two rising notes] · Bell at 8s',
-    '03\u2003[Three bright bells] · Bell at 14s'
+    '01\u2003[One low chime]',
+    '02\u2003[Two rising notes]',
+    '03\u2003[Three bright bells]'
   ])
   const guided = prompts()
   assert.match(ui.status.textContent, /Export with one pin/)
@@ -561,7 +529,7 @@ test('the visible bell prompts belong only to the guide and never change exporte
   assert.deepEqual(prompts(), ['01\u2003First', '02\u2003Last'])
 })
 
-test('nearest resolves a tie in the preview while gap still knows every demo start is covered', () => {
+test('nearest resolves a tie using the preview even when all starts are marked', () => {
   const ui = studio()
   ui.ready()
   ui.first.click()
@@ -572,12 +540,10 @@ test('nearest resolves a tie in the preview while gap still knows every demo sta
   ui.player.currentTime = 11.001
   ui.near.click()
   assert.equal(ui.rows.children[2].attributes['aria-pressed'], 'true')
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   ui.near.click()
   assert.equal(ui.rows.children[1].attributes['aria-pressed'], 'true')
-  ui.next.click()
-  assert.equal(ui.next.textContent, 'All marked')
+  assert.equal(ui.replay.disabled, false)
   assert.equal(ui.player.currentTime, 11.001)
   assert.equal(ui.downloads.length, 0)
 })
@@ -585,9 +551,9 @@ test('nearest resolves a tie in the preview while gap still knows every demo sta
 // A file can be usable even without a playable clip. Exercise every control group in one session.
 test('media refreshes and pin edits unlock only the controls that have usable inputs', async () => {
   const ui = studio()
-  const controls = ['scrub', 'back', 'ahead', 'near', 'jump', 'a', 'b', 'undo', 'reset', 'save']
-  const transport = controls.slice(0, 3)
-  const timing = controls.slice(0, 7)
+  const controls = ['back', 'ahead', 'near', 'jump', 'a', 'b', 'undo', 'reset', 'save']
+  const transport = controls.slice(0, 2)
+  const timing = controls.slice(0, 6)
   const enabled = (...ids) => assert.deepEqual(controls.filter(id => !ui[id].disabled), ids)
 
   enabled()
@@ -646,35 +612,34 @@ test('the native player can disable cues between edits or just before loading an
 test('media readiness belongs to the recording, even when form state is restored independently', () => {
   for (const [search, sound] of [['', 2], ['?four', 8]]) {
     const ui = studio(search)
-    // A browser can restore a form control before it delivers metadata. Never infer a seek from the slider.
-    ui.scrub.disabled = false
+    // A browser can restore a form control before it delivers metadata. Never infer media readiness from a control.
+    ui.a.disabled = false
     ui.ready()
     assert.equal(ui.player.currentTime, sound)
     assert.equal(ui.track.cues.length, search ? 4 : 3)
 
     const originalCue = ui.track.cues[0]
     ui.player.currentTime = 12.375
-    ui.scrub.disabled = true
+    ui.a.disabled = true
     ui.player.ondurationchange({ type: 'durationchange' })
     assert.equal(ui.player.currentTime, 12.375)
     assert.equal(ui.track.cues[0], originalCue)
-    assert.equal(ui.scrub.max, 20000)
+    assert.equal(ui.a.disabled, false)
   }
 })
 
 test('each edit starts with a fresh output and a failed replacement never exports old times', async () => {
   const ui = studio('?four')
   ui.ready()
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   const before = ui.track.cues.map(cue => cue.startTime)
   assert.deepEqual(before, [2, 8, 9.42, 15])
 
   // Replacing B with the start of A makes the two-pin clock undefined.
   ui.rows.children[0].click()
   ui.b.click()
-  assert.equal(ui.original.checked, false)
-  assert.equal(ui.original.disabled, true)
+  assert.equal(ui.tab('Original').attributes['aria-pressed'], 'true')
+  assert.equal(ui.mix.children.length, 1)
   assert.equal(ui.save.disabled, true)
   assert.equal(ui.balance.disabled, true)
   ui.save.click()

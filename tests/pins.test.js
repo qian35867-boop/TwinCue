@@ -21,12 +21,12 @@ test('a bad pair disables saving, retains the original preview and can be fixed 
   assert.equal(ui.track.cues[1].startTime, 8)
 })
 
-test('B may come first; the hint offers A and the calculation is independent of click order', () => {
+test('B may come first, the other control offers A and the calculation is independent of click order', () => {
   const ui = studio()
   ui.ready()
   ui.flash(2)
   ui.b.click()
-  assert.match(ui.status.textContent, /\bset A\b/i)
+  assert.equal(ui.a.textContent, 'Set A')
   ui.flash(0)
   ui.a.click()
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 14])
@@ -46,7 +46,7 @@ test('a manual pin during playback reads the paused time without triggering a se
   assert.equal(seeks, 0)
   assert.equal(ui.player.paused, true)
   assert.equal(ui.clock.textContent, '00:00:02.377')
-  assert.equal(Number(ui.scrub.value), 2377)
+  assert.match(ui.a.textContent, /02\.377/)
   assert.equal(ui.track.cues[0].startTime, 2.377)
 })
 
@@ -57,7 +57,8 @@ test('a single subtitle can be shifted and exported without suggesting a second 
   ui.ready()
   ui.player.currentTime = 0
   ui.b.click()
-  assert.match(ui.status.textContent, /ready to export/i)
+  assert.doesNotMatch(ui.status.textContent, /second pin/i)
+  assert.equal(ui.save.disabled, false)
   ui.save.click()
   assert.deepEqual(spans(readSrt(await ui.downloads[0].blob.text()).cues), [[0, 1000]])
 })
@@ -71,7 +72,8 @@ test('the shift includes its direction and millisecond precision in either pin s
     for (const [t, shift] of [[3, '0'], [3.25, '+250'], [2.999, '-1']]) {
       ui.player.currentTime = t
       ui[key].click()
-      assert.equal(ui.status.textContent, 'Shift ' + shift + ' ms · Set ' + (key === 'a' ? 'B' : 'A') + ' for drift.')
+      assert.equal(ui.status.textContent, 'Shift ' + shift + ' ms')
+      assert.equal(ui[key === 'a' ? 'b' : 'a'].textContent, key === 'a' ? 'Set B' : 'Set A')
       assert.equal(ui.track.cues[0].startTime, t)
     }
     ui.reset.click()
@@ -87,14 +89,14 @@ test('pinning in reverse order gives the same scale and an invalid pair clears s
   ui.flash(0)
   ui.b.click()
   assert.match(ui.status.textContent, /0\.857143×/)
-  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.track.cues[1].startTime + 's', '8s')
   ui.a.click()
   assert.match(ui.status.textContent, /different start/)
   assert.doesNotMatch(ui.status.textContent, /Time scale/)
-  assert.equal(ui.proof.textContent, '10s')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
   assert.ok(ui.save.disabled)
   ui.undo.click()
-  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.track.cues[1].startTime + 's', '8s')
   assert.match(ui.status.textContent, /0\.857143×/)
 })
 
@@ -138,12 +140,11 @@ test('reset can be undone, and browsing, comparing and saving never consume an u
   ui.undo.click()
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 14])
   ui.middle.click()
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   ui.near.click()
   ui.save.click()
   ui.undo.click()
-  assert.equal(ui.original.checked, false)
+  assert.equal(ui.tab('Original')?.attributes['aria-pressed'] === 'true', false)
   assert.equal(ui.a.textContent, 'Set A')
   assert.match(ui.b.textContent, /#3/)
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [0, 7, 14])
@@ -190,7 +191,7 @@ test('repeated pin clicks keep one undo step without rebuilding the native previ
   assert.equal(ui.player.currentTime, 14)
   assert.equal(ui.check.textContent, 'Pinned #3')
   ui.undo.click()
-  assert.equal(ui.proof.textContent, '9s')
+  assert.equal(ui.track.cues[1].startTime + 's', '9s')
   ui.undo.click()
   assert.ok(ui.undo.disabled)
   assert.ok(ui.save.disabled)
@@ -201,18 +202,17 @@ test('an unchanged pin preserves an explicit comparison and adds no undo step', 
   ui.ready()
   ui.first.click()
   ui.last.click()
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   ui.first.click()
-  assert.ok(ui.original.checked)
-  assert.equal(ui.proof.textContent, '10s')
-  assert.match(ui.status.textContent, /Export SRT keeps both pins/)
+  assert.ok(ui.tab('Original')?.attributes['aria-pressed'] === 'true')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
+  assert.ok(ui.tab('Pinned') && !ui.save.disabled)
   ui.save.click()
   const exported = readSrt(await ui.downloads[0].blob.text())
   assert.equal(exported.cues[1].start, 8000)
   ui.undo.click()
-  assert.equal(ui.proof.textContent, '9s')
-  assert.equal(ui.original.checked, false)
+  assert.equal(ui.track.cues[1].startTime + 's', '9s')
+  assert.equal(ui.tab('Original')?.attributes['aria-pressed'] === 'true', false)
   assert.equal(ui.b.textContent, 'Set B')
 })
 
@@ -223,14 +223,14 @@ test('pin identity includes both the chosen line and the exact playhead millisec
   ui.a.click()
   ui.rows.children[1].click()
   ui.a.click()
-  assert.equal(ui.proof.textContent, '10s')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
   ui.player.currentTime = 10.001
   ui.a.click()
-  assert.equal(ui.proof.textContent, '10.001s')
+  assert.equal(ui.track.cues[1].startTime + 's', '10.001s')
   ui.undo.click()
-  assert.equal(ui.proof.textContent, '10s')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
   ui.undo.click()
-  assert.equal(ui.proof.textContent, '17s')
+  assert.equal(ui.track.cues[1].startTime + 's', '17s')
   assert.equal(ui.player.currentTime, 10.001)
 })
 
@@ -255,7 +255,7 @@ test('back-to-back demo commands commit both pins even before any seek has finis
   ui.middle.click()
   assert.equal(ui.player.currentTime, 8)
   assert.equal(ui.check.textContent, 'Mark sound #2')
-  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.track.cues[1].startTime + 's', '8s')
   assert.equal(ui.a.textContent, 'Replace A #1 · 00:00:02.000')
   assert.equal(ui.b.textContent, 'Replace B #3 · 00:00:14.000')
   assert.match(ui.status.textContent, /0\.857143×/)
@@ -265,10 +265,10 @@ test('back-to-back demo commands commit both pins even before any seek has finis
   ui.player.seeking = false
   ui.player.onseeked()
   ui.undo.click()
-  assert.equal(ui.proof.textContent, '9s')
+  assert.equal(ui.track.cues[1].startTime + 's', '9s')
   ui.undo.click()
   assert.ok(ui.undo.disabled)
-  assert.equal(ui.proof.textContent, '10s')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
 })
 
 test('media callbacks between rapid actions cannot replace a pin or add phantom edits', () => {
@@ -282,10 +282,10 @@ test('media callbacks between rapid actions cannot replace a pin or add phantom 
     ui.last.click()
     ui.player['on' + b]({ type: b })
     ui.middle.click()
-    assert.equal(ui.proof.textContent, '8s', a + ', ' + b)
+    assert.equal(ui.track.cues[1].startTime + 's', '8s', a + ', ' + b)
     assert.equal(ui.track.cues[1].startTime, 8)
     ui.undo.click()
-    assert.equal(ui.proof.textContent, '9s')
+    assert.equal(ui.track.cues[1].startTime + 's', '9s')
     ui.undo.click()
     assert.ok(ui.undo.disabled)
   }
@@ -300,14 +300,14 @@ test('checking the middle cue with one pin never invents the missing pin', () =>
     ui.middle.click()
     const first = key === 'first'
     assert.equal(ui.player.currentTime, 8)
-    assert.equal(ui.proof.textContent, first ? '9s' : '7s')
+    assert.equal(ui.track.cues[1].startTime + 's', first ? '9s' : '7s')
     assert.equal(first ? ui.b.textContent : ui.a.textContent, first ? 'Set B' : 'Set A')
     ui.undo.click()
     assert.ok(ui.undo.disabled)
   }
 })
 
-test('the clock and thumb report every fast seek before playback events arrive', () => {
+test('the clock and native playhead report every fast seek before playback events arrive', () => {
   const ui = studio()
   ui.ready()
   const inputs = [
@@ -318,14 +318,13 @@ test('the clock and thumb report every fast seek before playback events arrive',
     ui[action].click()
     const expected = stamp(target).replace(',', '.')
     assert.equal(ui.clock.textContent, expected, action)
-    assert.equal(Number(ui.scrub.value), target, action)
     assert.equal(ui.player.currentTime, target / 1000)
   }
   ui.player.currentTime = 2.007
   ui.player.onseeked()
   assert.equal(ui.clock.textContent, '00:00:02.007')
-  assert.equal(Number(ui.scrub.value), 2007)
-  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.player.currentTime, 2.007)
+  assert.equal(ui.track.cues[1].startTime + 's', '8s')
 })
 
 test('rapid combinations of repeat pins and checks match an independent two-slot history', () => {
@@ -345,7 +344,7 @@ test('rapid combinations of repeat pins and checks match an independent two-slot
     if (action === 'first' && !(prior & 1)) history.push(prior | 1)
     if (action === 'last' && !(prior & 2)) history.push(prior | 2)
     const expected = history.at(-1)
-    assert.equal(ui.proof.textContent, middle[expected], 'step ' + i + ', ' + action)
+    assert.equal(ui.track.cues[1].startTime + 's', middle[expected], 'step ' + i + ', ' + action)
     assert.equal(ui.a.textContent, expected & 1 ? 'Replace A #1 · 00:00:02.000' : 'Set A')
     assert.equal(ui.b.textContent, expected & 2 ? 'Replace B #3 · 00:00:14.000' : 'Set B')
     assert.equal(ui.save.disabled, !expected)
@@ -370,10 +369,10 @@ test('alternating manual and preset pins in either order produces identical byte
     ui.save.click()
     files.push(await ui.downloads[0].blob.text())
     ui.undo.click()
-    assert.equal(ui.proof.textContent, order[0] === 'first' ? '9s' : '7s')
+    assert.equal(ui.track.cues[1].startTime + 's', order[0] === 'first' ? '9s' : '7s')
     ui.undo.click()
     assert.ok(ui.undo.disabled)
-    assert.equal(ui.proof.textContent, '10s')
+    assert.equal(ui.track.cues[1].startTime + 's', '10s')
     assert.equal(ui.player.currentTime, 8)
   }
   assert.equal(files[0], files[1])
@@ -385,12 +384,12 @@ test('a rapid seek followed by a manual pin uses the current video time', async 
   await ui.choose(ui.file, srt())
   await ui.choose(ui.media, clip)
   ui.ready()
-  ui.scrub.value = 2250
-  ui.scrub.oninput()
+  ui.player.currentTime = 2.25
+  ui.player.onseeked({ type: 'seeked' })
   ui.a.click()
   ui.rows.children[1].click()
-  ui.scrub.value = 8250
-  ui.scrub.oninput()
+  ui.player.currentTime = 8.25
+  ui.player.onseeked({ type: 'seeked' })
   ui.b.click()
   ui.b.click()
   assert.equal(ui.clock.textContent, '00:00:08.250')

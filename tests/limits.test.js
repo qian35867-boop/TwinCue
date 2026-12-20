@@ -1,6 +1,6 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { minimumMiss, analyzeTiming, stamp, calibrate, readSrt } = require('../sync')
+const { bestClock, analyzeTiming, stamp, calibrate, readSrt } = require('../sync')
 const { studio, clip, srt, spans } = require('./test_fixture')
 
 // Independent feasibility test. For a slope to work, the three allowed intervals for the offset
@@ -20,7 +20,7 @@ function attainable(starts, times, tolerance) {
 
 function compare(starts, times) {
   const input = starts.map(start => ({ start })), marks = times.map((t, i) => [i, t])
-  const got = minimumMiss(input, ...marks)
+  const got = bestClock(input, marks).cost
   assert.ok(Number.isSafeInteger(got) && got >= 0)
   assert.equal(attainable(starts, times, got - 1), false)
   assert.equal(attainable(starts, times, got), true)
@@ -68,7 +68,7 @@ test('which two of the same three marks are pins cannot change their lower bound
   const marks = [[0, 8000], [1, 14000], [2, 2000]]
   for (const a of marks) for (const b of marks) if (a !== b) {
     const c = marks.find(p => p !== a && p !== b)
-    assert.equal(minimumMiss(cues, a, b, c), 200)
+    assert.equal(bestClock(cues, [a, b, c]).cost, 200)
   }
 })
 
@@ -102,30 +102,29 @@ function mark(ui, i, button, ms) {
 
 test('only valid pairs with an incompatible third mark can show a positive bound', () => {
   const ui = demo(false)
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
   ui.cut.checked = true
   ui.cut.onchange()
-  assert.match(ui.limit.textContent, /≥200 ms/)
-  assert.match(ui.reading.textContent, /400 ms late$/)
-  const proof = ui.limit.textContent
-  ui.original.checked = true
-  ui.original.onchange()
-  assert.equal(ui.limit.textContent, proof)
+  assert.match(ui.reading.textContent, /≥200 ms/)
+  assert.match(ui.reading.textContent, /400 ms late/)
+  const proof = ui.reading.textContent
+  ui.audition('Original')
+  assert.equal(ui.reading.textContent, proof)
   ui.undo.click()
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
   ui.last.click()
-  assert.equal(ui.limit.textContent, proof)
+  assert.equal(ui.reading.textContent, proof)
   ui.reset.click()
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
   ui.undo.click()
-  assert.equal(ui.limit.textContent, proof)
+  assert.equal(ui.reading.textContent, proof)
   mark(ui, 0, 'b', 2200)
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
   assert.ok(ui.save.disabled)
   ui.undo.click()
-  assert.equal(ui.limit.textContent, proof)
+  assert.equal(ui.reading.textContent, proof)
   ui.demo.click()
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
 })
 
 test('extrapolating across nine pin spans never turns an outside miss of 400 ms into a claim of 200 ms', async () => {
@@ -133,10 +132,10 @@ test('extrapolating across nine pin spans never turns an outside miss of 400 ms 
   mark(ui, 2, 'b', 3000)
   mark(ui, 1, 'a', 2000)
   mark(ui, 0, 'check', 10600)
-  assert.match(ui.reading.textContent, /400 ms late$/)
-  assert.match(ui.limit.textContent, /≥22 ms/)
+  assert.match(ui.reading.textContent, /400 ms late/)
+  assert.match(ui.reading.textContent, /≥22 ms/)
   mark(ui, 0, 'check', 11000)
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
 })
 
 test('an interior check raises the exact minimum from 200 to 209 ms until repaired', async () => {
@@ -147,11 +146,11 @@ test('an interior check raises the exact minimum from 200 to 209 ms until repair
   mark(ui, 3, 'check', 11600)
   mark(ui, 4, 'check', 14000)
   assert.match(ui.reading.textContent, /Worst #4 · 400 ms late/)
-  assert.match(ui.limit.textContent, /Compare #4.*≥209 ms/)
+  assert.match(ui.reading.textContent, /≥209 ms/)
   mark(ui, 1, 'check', 2500)
-  assert.match(ui.limit.textContent, /Compare #4.*≥200 ms/)
+  assert.match(ui.reading.textContent, /≥200 ms/)
   mark(ui, 3, 'check', 12000)
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
 })
 
 test('a check sharing a pin start is excluded, then recovered on undo', async () => {
@@ -159,11 +158,11 @@ test('a check sharing a pin start is excluded, then recovered on undo', async ()
   mark(ui, 0, 'a', 2000)
   mark(ui, 3, 'b', 14000)
   mark(ui, 1, 'check', 8000)
-  assert.match(ui.limit.textContent, /≥200 ms/)
+  assert.match(ui.reading.textContent, /≥200 ms/)
   mark(ui, 2, 'b', 8000)
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
   ui.undo.click()
-  assert.match(ui.limit.textContent, /≥200 ms/)
+  assert.match(ui.reading.textContent, /≥200 ms/)
 })
 
 test('neither clipping nor ties-to-even can be substituted in the timing proof', () => {
@@ -200,13 +199,12 @@ test('a second download reaches the proof and leaves the preview, original expor
   const normal = await download(ui, 'save')
   assert.equal(normal.name, 'Beacon Cut.synced.srt')
   assert.deepEqual(normal.times, [[2000, 3680], [8400, 10080], [14000, 15680]])
-  const state = () => [ui.player.currentTime, ui.a.textContent, ui.b.textContent, ui.limit.textContent,
-    ui.reading.textContent, ui.proof.textContent, ui.original.checked, ui.status.textContent, ui.track.cues.slice()]
-  assert.match(ui.status.textContent, /keeps both pins/)
-  assert.match(ui.balance.textContent, /-200 ms.*Max 200 ms \(limit met\).*2\/3 worse/)
+  const state = () => [ui.player.currentTime, ui.a.textContent, ui.b.textContent, ui.reading.textContent,
+    ui.replay.textContent, ui.rows.children[1].lastChild.textContent, ui.tab('Original')?.attributes['aria-pressed'] === 'true', ui.status.textContent, ui.track.cues.slice()]
+  assert.match(ui.status.textContent, /Time scale 0.800000/)
+  assert.match(ui.balance.textContent, /-200 ms.*2\/3 worse/)
   assert.equal(ui.balance.hidden, false)
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   const before = state(), cue = ui.track.cues[0]
   const copy = await download(ui, 'balance')
   assert.equal(copy.name, 'Beacon Cut.balanced.srt')
@@ -258,8 +256,8 @@ test('a five-millisecond extrapolation can beat a ten-millisecond shift, so the 
   mark(ui, 0, 'a', 100)
   mark(ui, 1, 'b', 200)
   mark(ui, 2, 'check', 320)
-  assert.match(ui.limit.textContent, /≥5 ms/)
-  assert.match(ui.balance.textContent, /\+10 ms.*Max 10 ms.*2\/3 worse/)
+  assert.match(ui.reading.textContent, /≥5 ms/)
+  assert.match(ui.balance.textContent, /\+10 ms.*2\/3 worse/)
   assert.doesNotMatch(ui.balance.textContent, /limit|best/i)
   const copy = await download(ui, 'balance')
   assert.deepEqual(copy.times.map(pair => pair[0]), [110, 210, 310])
@@ -296,7 +294,7 @@ test('a verified refit is invalidated on exclusion, deletion, undo or replacemen
   ui.skip.checked = false
   ui.skip.onchange()
   assert.equal((await download(ui, 'refit')).text, best.text)
-  ui['del-check'].click()
+  ui.check.onclick({ shiftKey: true })
   unavailable()
   mark(ui, 2, 'check', 280)
   assert.deepEqual((await download(ui, 'refit')).times, [[105, 150], [195, 240], [285, 330]])
@@ -314,8 +312,8 @@ test('an integer shift after rounding and a fractional shift before rounding can
   mark(ui, 0, 'a', 10)
   mark(ui, 2, 'b', 35)
   mark(ui, 1, 'check', 20)
-  assert.match(ui.limit.textContent, /≥1 ms/)
-  assert.match(ui.balance.textContent, /-1 ms.*Max 2 ms/)
+  assert.match(ui.reading.textContent, /≥1 ms/)
+  assert.match(ui.balance.textContent, /-1 ms/)
   assert.doesNotMatch(ui.balance.textContent, /limit|best/i)
   assert.deepEqual((await download(ui, 'balance')).times.map(pair => pair[0]), [9, 22, 34])
   assert.deepEqual([10, 22.5, 35].map(t => Math.round(t - 1.25)), [9, 21, 34])
@@ -326,8 +324,8 @@ test('a zero optimum at a different speed does not mask a useful shift of the pi
   mark(ui, 0, 'a', 1000)
   mark(ui, 1, 'b', 1100)
   mark(ui, 2, 'check', 10980)
-  assert.equal(ui.limit.textContent, '')
-  assert.match(ui.balance.textContent, /-10 ms.*Max 10 ms/)
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
+  assert.match(ui.balance.textContent, /-10 ms/)
   assert.doesNotMatch(ui.balance.textContent, /limit|best/i)
   assert.equal((await download(ui, 'balance')).times[2][0], 10990)
 })
@@ -348,18 +346,21 @@ test('one millisecond on either side and symmetric misses never cause a needless
 })
 
 test('inspect every start and end, including unmarked cues, and never clip to a file boundary', async () => {
-  for (const [extra, allowed] of [[199, false], [200, true], [359999550, false], [359999549, true]]) {
+  for (const [extra, legal] of [[0, 0], [199, -199], [200, -200], [359999550, 199], [359999549, 200], [359999749, 0]]) {
     const ui = await open([1000, extra, 2000, 3000])
     const shift = extra < 1000 ? -200 : 200
     mark(ui, 0, 'a', 1000)
     mark(ui, 3, 'b', 3000)
     mark(ui, 2, 'check', 2000 + shift * 2)
-    assert.match(ui.limit.textContent, /≥200 ms/)
+    assert.match(ui.reading.textContent, /≥200 ms/)
     assert.equal(ui.save.disabled, false)
-    if (!allowed) noCopy(ui)
+    if (!legal) noCopy(ui)
     else {
       const copy = await download(ui, 'balance')
-      assert.deepEqual(copy.times[1], [extra + shift, extra + 250 + shift])
+      assert.deepEqual(copy.times[1], [extra + legal, extra + 250 + legal])
+      assert.equal(copy.times[0][0], 1000 + legal)
+      assert.equal(copy.times[3][1], 3250 + legal)
+      assert.equal(ui.tab('Shift').textContent, 'Shift · ' + (400 - Math.abs(legal)) + ' ms')
     }
   }
 })
@@ -403,7 +404,7 @@ test('the six-bell copy reaches the limit but makes five marks worse, including 
     mark(ui, i, 'check', heard[i])
     if (i === 1 || i === 5) noCopy(ui)
   }
-  assert.match(ui.balance.textContent, /-200 ms.*200 ms \(limit met\).*5\/6 worse/)
+  assert.match(ui.balance.textContent, /-200 ms.*5\/6 worse/)
   assert.equal((await download(ui, 'save')).text, before.text)
   const copy = await download(ui, 'balance')
   assert.deepEqual(copy.times.map(([t], i) => t - heard[i]), [-200, -200, 200, -200, -200, -200])
@@ -430,10 +431,10 @@ test('all 625 signed error pairs agree with brute force over 49 offsets, ties an
     assert.deepEqual(copy.times, [1000, 2000, 3000, 4000].map(t => [t + best, t + best + 250]))
     const worse = prior.filter(e => Math.abs(e + best) > Math.abs(e)).length
     assert.ok(ui.balance.textContent.includes(worse + '/4 worse'))
-    assert.ok(ui.balance.textContent.includes('Max ' + peak(best) + ' ms'))
-    const limit = Number(ui.limit.textContent.match(/≥(\d+)/)?.[1] || 0)
+    assert.equal(ui.tab('Shift').textContent, 'Shift · ' + peak(best) + ' ms')
+    const limit = Number(ui.reading.textContent.match(/≥(\d+)/)?.[1] || 0)
     assert.ok(limit <= peak(best))
-    assert.equal(ui.balance.textContent.includes('limit met'), limit === peak(best))
+    assert.ok(limit <= peak(best), 'A legal shift cannot beat the theoretical limit')
   }
 })
 
@@ -503,8 +504,8 @@ test('a distant check can give a zero bound and still allow a useful nonzero shi
 })
 
 test('unmarked cues control copy safety, including the exact zero and 100 hour edges', () => {
-  for (const [extra, heard, delta] of [[50, 1899, -50], [49, 1899, null],
-    [359999849, 2101, 50], [359999850, 2101, null]]) {
+  for (const [extra, heard, delta] of [[50, 1899, -50], [49, 1899, -49],
+    [359999849, 2101, 50], [359999850, 2101, 49]]) {
     const cues = starts.concat(cue(extra))
     const report = analyzeTiming(cues, cues, endpoints, [[1, heard]])
     assert.equal(report.lowerBound, 51)
@@ -558,12 +559,13 @@ test('12,000 cues with unknown duration never expand a full track into a functio
   await ui.choose(ui.file, srt(data.join('\n\n')))
   await ui.choose(ui.media, clip)
   ui.ready(Infinity)
-  assert.equal(Number(ui.scrub.max), 11999800)
+  assert.equal(Math.round(ui.track.cues.at(-1).endTime * 1000), 11999800)
   ui.player.currentTime = 0.25
   ui.a.click()
-  assert.equal(Number(ui.scrub.max), 12000050)
+  assert.equal(Math.round(ui.track.cues.at(-1).endTime * 1000), 12000050)
   assert.equal(ui.save.disabled, false)
-  ui.next.click()
+  ui.player.currentTime = 12000
+  ui.near.click()
   assert.equal(Number(ui.page.value), 11950)
   assert.equal(ui.rows.children[49].attributes['aria-pressed'], 'true')
   ui.player.currentTime = 100.75 // Equidistant from adjusted starts 100.25 and 101.25.
@@ -572,7 +574,8 @@ test('12,000 cues with unknown duration never expand a full track into a functio
   assert.equal(ui.rows.children[0].attributes['aria-pressed'], 'true')
   ui.player.duration = 42
   ui.player.ondurationchange()
-  assert.equal(Number(ui.scrub.max), 42000)
+  assert.equal(ui.save.disabled, false)
+  assert.equal(ui.track.cues.length, 12000)
 })
 
 test('analyzeTiming needs only small function calls for 12,000 checks, empty data and reversals', () => {
@@ -608,4 +611,27 @@ test('analyzeTiming needs only small function calls for 12,000 checks, empty dat
   const crossing = verify(five, [[0, 0], [2, 100]], [[1, 110], [3, 10099], [4, 10000]])
   assert.equal(crossing.oneOut, 30)
   assert.equal(crossing.recheck, undefined)
+})
+
+test('a smaller safe shift improves a file where centering would push a pin before zero', () => {
+  const cues = [100, 1100, 2100].map(cue)
+  const report = analyzeTiming(cues, cues, [[0, 100], [2, 2100]], [[1, 700]])
+  assert.deepEqual(report.copy, { delta: -100, max: 300, worsened: 2 })
+})
+
+test('file-constrained copies match an exhaustive search over legal shifts at both boundaries', () => {
+  const pins = [[0, 1000], [3, 4000]]
+  for (const edge of [0, 1, 2, 4, 11, 16]) {
+    const cues = [1000, 2000, 3000, 4000, edge, 359999899 - edge].map(cue)
+    for (let x = -30; x <= 30; x += 2) {
+      for (let y = -29; y <= 30; y += 3) {
+        const loss = d => Math.max(Math.abs(d), Math.abs(x + d), Math.abs(y + d))
+        const shifts = Array.from({ length: 2 * edge + 1 }, (_, i) => i - edge)
+        shifts.sort((a, b) => loss(a) - loss(b) || Math.abs(a) - Math.abs(b))
+        const { copy } = analyzeTiming(cues, cues, pins, [[1, 2000 - x], [2, 3000 - y]])
+        assert.equal(copy?.delta ?? 0, shifts[0])
+        assert.equal(copy?.max ?? loss(0), loss(shifts[0]))
+      }
+    }
+  }
 })

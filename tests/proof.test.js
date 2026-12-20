@@ -4,7 +4,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
-const { readSrt, calibrate, analyzeTiming, minimumMiss } = require('../sync')
+const { readSrt, calibrate, analyzeTiming, bestClock } = require('../sync')
 const { studio } = require('./test_fixture')
 const { fits, speedWindow } = require('./test_speed_window')
 
@@ -75,7 +75,7 @@ test('both files, every omission, one independent clock for each attainable resu
     assert.deepEqual(minima, example.exact)
 
     // Only now ask the application. Check all four triples as well as the combined claim.
-    const appBounds = marks.map(omitted => minimumMiss(cues, ...marks.filter(mark => mark !== omitted)))
+    const appBounds = marks.map(omitted => bestClock(cues, marks.filter(mark => mark !== omitted)).cost)
     assert.deepEqual(appBounds, minima)
     const adjusted = calibrate(cues, pins).cues
     const result = analyzeTiming(cues, adjusted, pins, checks)
@@ -108,9 +108,10 @@ test('the report changes while each regular SRT retains the same bytes and all f
     ui.variant.onchange()
     const before = await exportBytes(ui)
     const copy = await exportBytes(ui, ui.balance)
-    const peak = ui.peak.textContent
-    ui.third.checked = true
-    ui.third.onchange()
+    const peak = ui.reading.textContent
+    ui.rows.children[2].click()
+    ui.skip.checked = true
+    ui.skip.onchange()
     const after = await exportBytes(ui)
     assert.deepEqual(after, before)
     const lines = after.toString('utf8').split(/\r?\n/)
@@ -123,32 +124,33 @@ test('the report changes while each regular SRT retains the same bytes and all f
       assert.equal(ui.balance.hidden, true)
       assert.equal(ui.balance.disabled, true)
     }
-    assert.equal(ui.peak.textContent, index ? 'On time so far' : 'Worst #2 · 462 ms early')
-    t.diagnostic(example.name + '   ' + peak + ' -> ' + ui.peak.textContent)
+    assert.match(ui.reading.textContent, index ? /^On time$/ : /Worst #2 · 462 ms early/)
+    t.diagnostic(example.name + '   ' + peak + ' -> ' + ui.reading.textContent)
     t.diagnostic('Export SRT   ' + before.length + ' identical bytes   4 captions')
-    ui.third.checked = false
-    ui.third.onchange()
+    ui.skip.checked = false
+    ui.skip.onchange()
   }
 })
 
 test('switch back while cue three is excluded, then restore the full four-mark claim', () => {
   const ui = studio('?four')
   ui.ready()
-  assert.match(ui.limit.textContent, /≥215 ms/)
+  assert.match(ui.reading.textContent, /≥215 ms/)
   ui.variant.checked = true
   ui.variant.onchange()
-  assert.match(ui.peak.textContent, /1000 ms late/)
-  ui.third.checked = true
-  ui.third.onchange()
-  assert.equal(ui.peak.textContent, 'On time so far')
+  assert.match(ui.reading.textContent, /1000 ms late/)
+  ui.rows.children[2].click()
+  ui.skip.checked = true
+  ui.skip.onchange()
+  assert.equal(ui.reading.textContent, 'On time')
   ui.variant.checked = false
   ui.variant.onchange()
-  assert.match(ui.peak.textContent, /462 ms early/)
-  assert.match(ui.limit.textContent, /≥231 ms/)
-  assert.doesNotMatch(ui.limit.textContent, /≥215 ms/)
-  ui.third.checked = false
-  ui.third.onchange()
-  assert.match(ui.limit.textContent, /≥215 ms/)
+  assert.match(ui.reading.textContent, /462 ms early/)
+  assert.match(ui.reading.textContent, /≥231 ms/)
+  assert.doesNotMatch(ui.reading.textContent, /≥215 ms/)
+  ui.skip.checked = false
+  ui.skip.onchange()
+  assert.match(ui.reading.textContent, /≥215 ms/)
 })
 
 test('a single common speed at two touching open endpoints is infeasible', () => {
@@ -200,15 +202,17 @@ test('cue 3 misses by 494 ms, yet pin B is the only single observation worth rep
 test('replaying pin B leaves every byte unchanged and switching the last subtitle fixes both checks', async t => {
   const ui = studio('?pin')
   ui.ready()
-  assert.match(ui.peak.textContent, /Worst #3 · 494 ms early/)
-  assert.match(ui.limit.textContent, /Compare #3.*≥247 ms/)
+  assert.match(ui.reading.textContent, /Worst #3 · 494 ms early/)
+  assert.match(ui.reading.textContent, /≥247 ms/)
   assert.match(ui.listen.textContent, /Recheck #4 \(Pin B\).*≥30 ms/)
   const regular = await exportBytes(ui)
   const copy = await exportBytes(ui, ui.balance)
   const pins = [ui.a.textContent, ui.b.textContent]
-  ui.limit.click()
-  assert.equal(ui.player.currentTime, 8.42)
-  ui.limit.click()
+  ui.rows.children[2].click()
+  ui.replay.click()
+  assert.match(ui.replay.textContent, /08.420/)
+  assert.equal(ui.player.currentTime, 7.42)
+  ui.jump.click()
   assert.equal(ui.player.currentTime, 7.926)
   ui.listen.click()
   assert.equal(ui.player.currentTime, 14)
@@ -220,9 +224,9 @@ test('replaying pin B leaves every byte unchanged and switching the last subtitl
   assert.deepEqual(await exportBytes(ui, ui.balance), copy)
   ui.variant.checked = true
   ui.variant.onchange()
-  assert.equal(ui.peak.textContent, 'On time so far')
+  assert.equal(ui.reading.textContent, 'On time')
   assert.equal(ui.listen.hidden, true)
-  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.reading.textContent.includes('≥'), false)
   assert.equal(ui.balance.hidden, true)
   assert.deepEqual(ui.track.cues.map(cue => cue.startTime), [2, 8, 8.42, 14])
   t.diagnostic('Recheck #4   Paused at 14 s   Both downloads unchanged   Switch SRT   0 ms')

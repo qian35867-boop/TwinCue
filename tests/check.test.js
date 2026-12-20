@@ -22,17 +22,17 @@ test('the middle sound is measured before either pin and follows each change of 
   const ui = studio()
   assert.ok(ui.check.disabled)
   ui.ready()
-  assert.match(ui.reading.textContent, /#2.*08\.000\n2000 ms late$/)
+  assert.match(ui.reading.textContent, /2000 ms late/)
   ui.last.click()
-  assert.match(ui.reading.textContent, /2000 ms late → 1000 ms early$/)
+  assert.match(ui.reading.textContent, /1000 ms early/)
   ui.first.click()
-  assert.match(ui.reading.textContent, /2000 ms late → On time$/)
+  assert.match(ui.reading.textContent, /On time/)
   ui.undo.click()
-  assert.match(ui.reading.textContent, /1000 ms early$/)
+  assert.match(ui.reading.textContent, /1000 ms early/)
   ui.reset.click()
-  assert.match(ui.reading.textContent, /\n2000 ms late$/)
+  assert.match(ui.reading.textContent, /2000 ms late/)
   ui.undo.click()
-  assert.match(ui.reading.textContent, /1000 ms early$/)
+  assert.match(ui.reading.textContent, /1000 ms early/)
 })
 
 test('one extra second after the first sound defeats two perfect endpoints', async () => {
@@ -46,8 +46,8 @@ test('one extra second after the first sound defeats two perfect endpoints', asy
   const loads = ui.player.leftOnLoad.length
   for (let i = 0; i < 3; i++) {
     withCut(ui, true)
-    assert.equal(ui.proof.textContent, '8.4s')
-    assert.match(ui.reading.textContent, /3000 ms late → 400 ms late$/)
+    assert.equal(ui.track.cues[1].startTime + 's', '8.4s')
+    assert.match(ui.reading.textContent, /400 ms late/)
     assert.deepEqual([ui.a.textContent, ui.b.textContent], pins)
     assert.equal(ui.player.currentTime, 8)
     assert.equal(ui.check.textContent, 'Mark sound #2')
@@ -72,17 +72,16 @@ test('cut mode may be enabled before calibration and resets on a fresh demo', ()
   assert.ok(ui.save.disabled && ui.undo.disabled)
   ui.last.click()
   ui.first.click()
-  assert.match(ui.reading.textContent, /400 ms late$/)
-  ui.original.checked = true
-  ui.original.onchange()
-  assert.equal(ui.proof.textContent, '11s')
-  assert.match(ui.reading.textContent, /400 ms late$/)
+  assert.match(ui.reading.textContent, /400 ms late/)
+  ui.audition('Original')
+  assert.equal(ui.track.cues[1].startTime + 's', '11s')
+  assert.match(ui.reading.textContent, /400 ms late/)
   ui.demo.click()
   ui.ready()
   assert.equal(ui.cut.checked, false)
-  assert.equal(ui.proof.textContent, '10s')
+  assert.equal(ui.track.cues[1].startTime + 's', '10s')
   assert.ok(ui.save.disabled && ui.undo.disabled)
-  assert.match(ui.reading.textContent, /2000 ms late$/)
+  assert.match(ui.reading.textContent, /2000 ms late/)
 })
 
 test('a check uses the paused sound and never seeks, overwrites pins or changes the download', async () => {
@@ -91,8 +90,7 @@ test('a check uses the paused sound and never seeks, overwrites pins or changes 
   ui.first.click()
   ui.last.click()
   const bytes = await savedBytes(ui)
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   ui.rows.children[1].click()
   ui.player.paused = false
   let at = 8.135
@@ -102,18 +100,19 @@ test('a check uses the paused sound and never seeks, overwrites pins or changes 
   })
   const track = ui.track.cues.slice()
   ui.check.click()
-  assert.ok(ui.player.paused && ui.original.checked)
-  assert.match(ui.reading.textContent, /08\.135\n1865 ms late → 135 ms early$/)
-  assert.equal(ui.track.cues[1], track[1])
+  assert.ok(ui.player.paused && ui.tab('Pinned').attributes['aria-pressed'] === 'true')
+  assert.match(ui.replay.textContent, /08\.135.*135 ms early/)
+  assert.notEqual(ui.track.cues[1], track[1])
+  assert.equal(ui.track.cues[1].startTime, 8)
   assert.deepEqual(await savedBytes(ui), bytes)
   at = 7.9
   ui.player.ontimeupdate()
-  assert.match(ui.reading.textContent, /135 ms early$/)
+  assert.match(ui.reading.textContent, /135 ms early/)
   ui.check.click()
-  assert.match(ui.reading.textContent, /2100 ms late → 100 ms late$/)
+  assert.match(ui.reading.textContent, /100 ms late/)
   ui.undo.click()
   assert.equal(ui.b.textContent, 'Set B')
-  assert.match(ui.reading.textContent, /1100 ms late$/)
+  assert.match(ui.reading.textContent, /1100 ms late/)
   ui.undo.click()
   assert.ok(ui.undo.disabled)
 })
@@ -124,12 +123,12 @@ test('a perfect starting cue can get worse without non-finite error percentages'
   ui.rows.children[1].click()
   ui.player.currentTime = 10
   ui.check.click()
-  assert.match(ui.reading.textContent, /\nOn time$/)
+  assert.match(ui.reading.textContent, /On time$/)
   assert.ok(ui.undo.disabled && ui.save.disabled)
   ui.first.click()
-  assert.match(ui.reading.textContent, /On time → 1000 ms early$/)
+  assert.match(ui.reading.textContent, /1000 ms early/)
   ui.last.click()
-  assert.match(ui.reading.textContent, /On time → 2000 ms early$/)
+  assert.match(ui.reading.textContent, /2000 ms early/)
   assert.doesNotMatch(ui.reading.textContent, /Infinity|NaN/)
 })
 
@@ -145,10 +144,10 @@ test('a check with the same original timestamp as a pin cannot count as independ
   ui.check.click()
   ui.rows.children[0].click()
   ui.a.click()
-  assert.match(ui.reading.textContent, /Cue #3 shares a pin/)
+  assert.match(ui.rows.children[2].lastChild.textContent, /Pin [AB]/)
   assert.doesNotMatch(ui.reading.textContent, /On time|→/)
   ui.undo.click()
-  assert.match(ui.reading.textContent, /1000 ms late$/)
+  assert.match(ui.reading.textContent, /1000 ms late/)
 })
 
 test('invalid pin pairs hide any prior adjusted reading, and undo restores it', () => {
@@ -178,7 +177,7 @@ test('the check stays attached to a global index across pages and rejected impor
   ui.page.onchange()
   ui.player.currentTime = 50.5
   ui.check.click()
-  assert.match(ui.reading.textContent, /#51.*50\.500\n500 ms late$/)
+  assert.match(ui.replay.textContent, /#51.*50\.500.*500 ms late/)
   ui.page.value = '0'
   ui.page.onchange()
   ui.player.currentTime = 0.5
@@ -187,7 +186,7 @@ test('the check stays attached to a global index across pages and rejected impor
   ui.page.onchange()
   ui.player.currentTime = 100.6
   ui.b.click()
-  assert.match(ui.reading.textContent, /#51.*50\.500\n500 ms late → 50 ms late$/)
+  assert.match(ui.reading.textContent, /#51.*50 ms late/)
   const previous = ui.reading.textContent
   await ui.choose(ui.file, srt('broken'))
   assert.equal(ui.reading.textContent, previous)
@@ -207,9 +206,9 @@ test('a zero-time check on an imported file survives metadata refresh and become
   assert.ok(ui.check.disabled)
   await ui.choose(ui.file, srt())
   ui.check.click()
-  assert.match(ui.reading.textContent, /#1.*00\.000\n3000 ms late$/)
+  assert.match(ui.reading.textContent, /3000 ms late/)
   ui.player.ondurationchange({ type: 'durationchange' })
-  assert.match(ui.reading.textContent, /3000 ms late$/)
+  assert.match(ui.reading.textContent, /3000 ms late/)
   ui.player.error = new Error()
   ui.player.onerror({ type: 'error' })
   assert.ok(ui.check.disabled)
@@ -224,9 +223,9 @@ test('the 8-second shortcut restores the known sound after a user takes a differ
   ui.middle.click()
   ui.ahead.click()
   ui.check.click()
-  assert.match(ui.reading.textContent, /100 ms early$/)
+  assert.match(ui.reading.textContent, /100 ms early/)
   ui.middle.click()
-  assert.match(ui.reading.textContent, /08\.000\n2000 ms late → On time$/)
+  assert.match(ui.replay.textContent, /08\.000.*On time$/)
   ui.undo.click()
   assert.equal(ui.b.textContent, 'Set B')
 })
@@ -257,7 +256,7 @@ test('measuring a pinned cue is disabled without erasing an earlier independent 
   ui.back.click()
   ui.check.click()
   const previous = ui.reading.textContent
-  assert.match(previous, /100 ms late$/)
+  assert.match(previous, /100 ms late/)
   const saved = await savedBytes(ui)
 
   for (const index of [0, 2]) {
@@ -269,7 +268,7 @@ test('measuring a pinned cue is disabled without erasing an earlier independent 
   assert.deepEqual(await savedBytes(ui), saved)
   ui.undo.click()
   assert.equal(ui.check.disabled, false)
-  assert.match(ui.reading.textContent, /07\.900\n2100 ms late → 1100 ms late$/)
+  assert.match(ui.reading.textContent, /1100 ms late/)
 })
 
 test('a duplicate start cannot replace a check even on a different page', async () => {
@@ -287,7 +286,7 @@ test('a duplicate start cannot replace a check even on a different page', async 
   ui.player.currentTime = 3
   ui.check.click()
   const previous = ui.reading.textContent
-  assert.match(previous, /#2.*03\.000\n1000 ms late → On time$/)
+  assert.match(previous, /On time$/)
   ui.page.value = '50'
   ui.page.onchange()
   assert.ok(ui.check.disabled)
@@ -317,7 +316,7 @@ test('the same extra second on opposite sides of a sound produces opposite error
     ui.a.click()
     ui.flash(0)
     ui.b.click()
-    assert.ok(ui.reading.textContent.endsWith(error))
+    assert.ok(ui.reading.textContent.includes(error))
     const output = readSrt((await savedBytes(ui)).toString()).cues
     assert.deepEqual(output.map(c => c.start), [2000, expected, 14000])
     assert.equal(ui.track.cues[1].startTime, expected / 1000)
@@ -331,10 +330,9 @@ test('each edition has its own download name and timing, even with the original 
   ui.last.click()
   for (const [cut, name, expected] of [[true, 'Beacon Cut', 8400], [false, 'Beacon Bay', 8000]]) {
     withCut(ui, cut)
-    ui.original.checked = true
-    ui.original.onchange()
+    ui.audition('Original')
     assert.equal(ui.count.textContent, name + '.srt · 3')
-    assert.equal(ui.proof.textContent, cut ? '11s' : '10s')
+    assert.equal(ui.track.cues[1].startTime + 's', cut ? '11s' : '10s')
     const bytes = await savedBytes(ui)
     assert.equal(ui.downloads.at(-1).name, name + '.synced.srt')
     const roundTrip = studio()
@@ -345,7 +343,7 @@ test('each edition has its own download name and timing, even with the original 
     assert.deepEqual(roundTrip.track.cues.map(c => c.startTime), [2, expected / 1000, 14])
     roundTrip.flash(1)
     roundTrip.check.click()
-    assert.equal(roundTrip.reading.textContent.split('\n')[1], cut ? '400 ms late' : 'On time')
+    assert.equal(roundTrip.reading.textContent, cut ? 'Worst #2 · 400 ms late' : 'On time')
   }
 })
 
@@ -357,17 +355,17 @@ test('a check is restored after the user unpins its start even when the edition 
   ui.middle.click()
   ui.a.click()
   assert.ok(ui.check.disabled)
-  assert.match(ui.reading.textContent, /Cue #2 shares a pin/)
+  assert.match(ui.rows.children[1].lastChild.textContent, /Pin [AB]/)
   withCut(ui, true)
-  assert.match(ui.reading.textContent, /Cue #2 shares a pin/)
+  assert.match(ui.rows.children[1].lastChild.textContent, /Pin [AB]/)
   ui.undo.click()
   assert.equal(ui.check.disabled, false)
-  assert.match(ui.reading.textContent, /3000 ms late → 400 ms late$/)
+  assert.match(ui.reading.textContent, /400 ms late/)
   assert.equal(ui.player.currentTime, 8)
-  assert.equal(ui.proof.textContent, '8.4s')
+  assert.equal(ui.track.cues[1].startTime + 's', '8.4s')
 })
 
-test('when the measured cue becomes a pin, the warning names it even after selecting another line', () => {
+test('when the measured cue becomes a pin, its row names it even after selecting another line', () => {
   const ui = studio()
   ui.ready()
   ui.middle.click()
@@ -376,10 +374,10 @@ test('when the measured cue becomes a pin, the warning names it even after selec
   ui.rows.children[2].click()
   assert.equal(ui.check.disabled, false)
   assert.match(ui.check.textContent, /sound #3/)
-  assert.match(ui.reading.textContent, /^Cue #2 shares a pin/)
+  assert.match(ui.rows.children[1].lastChild.textContent, /Pin [AB]/)
   ui.flash(2)
   ui.check.click()
-  assert.match(ui.reading.textContent, /^Cue #3.*14\.000/)
+  assert.match(ui.replay.textContent, /#3.*14\.000/)
 })
 
 test('the optional SRT reproduces an early middle caption outside demo mode', async () => {
@@ -395,7 +393,7 @@ test('the optional SRT reproduces an early middle caption outside demo mode', as
   ui.b.click()
   ui.flash(1)
   ui.check.click()
-  assert.match(ui.reading.textContent, /2000 ms late → 400 ms early$/)
+  assert.match(ui.reading.textContent, /400 ms early/)
   const output = (await savedBytes(ui)).toString()
   assert.deepEqual(spans(readSrt(output).cues), [[2000, 3680], [7600, 9280], [14000, 15680]])
   assert.equal(ui.downloads[0].name, 'after-bell.synced.srt')
@@ -410,11 +408,10 @@ test('jumping to a prediction never turns a known miss into a perfect check', as
   withCut(ui, true)
   const reading = ui.reading.textContent
   const bytes = await savedBytes(ui)
-  assert.match(reading, /400 ms late$/)
+  assert.match(reading, /400 ms late/)
 
   for (const raw of [false, true]) {
-    ui.original.checked = raw
-    ui.original.onchange()
+    ui.audition(raw ? 'Original' : 'Pinned')
     ui.jump.click()
     assert.equal(ui.player.currentTime, raw ? 11 : 8.4)
     ui.player.onseeked()
@@ -440,7 +437,7 @@ test('manual movement re-enables measurement and playback can supply a different
   assert.equal(ui.check.disabled, false)
   assert.match(ui.check.textContent, /#2/)
   ui.check.click()
-  assert.match(ui.reading.textContent, /09\.900\n100 ms late$/)
+  assert.match(ui.replay.textContent, /09\.900.*100 ms late/)
   ui.jump.click()
   ui.player.currentTime = 10.175
   ui.player.paused = false
@@ -448,7 +445,7 @@ test('manual movement re-enables measurement and playback can supply a different
   ui.player.ontimeupdate()
   assert.equal(ui.check.disabled, false)
   ui.check.click()
-  assert.match(ui.reading.textContent, /175 ms early$/)
+  assert.match(ui.reading.textContent, /175 ms early/)
 })
 
 test('a jump to a clamped time is still a prediction, but a new file starts clean', async () => {
@@ -464,16 +461,16 @@ test('a jump to a clamped time is still a prediction, but a new file starts clea
   assert.equal(ui.check.disabled, false)
   assert.match(ui.check.textContent, /#1/)
   ui.check.click()
-  assert.match(ui.reading.textContent, /#1.*05\.000/)
+  assert.match(ui.replay.textContent, /#1.*05\.000/)
 })
 
 test('a cue selection never changes the number on a previous sound check', () => {
   const ui = studio()
   ui.ready()
-  assert.match(ui.reading.textContent, /Cue #2/)
+  assert.match(ui.reading.textContent, /#2/)
   assert.equal(ui.check.textContent, 'Mark sound #1')
   ui.rows.children[2].click()
-  assert.match(ui.reading.textContent, /Cue #2/)
+  assert.match(ui.reading.textContent, /#2/)
   assert.equal(ui.check.textContent, 'Mark sound #3')
 })
 
@@ -489,8 +486,7 @@ test('a preview prediction cannot become either manual pin, even after selecting
   const bytes = await savedBytes(ui)
 
   for (const original of [true, false]) {
-    ui.original.checked = original
-    ui.original.onchange()
+    ui.audition(original ? 'Original' : 'Pinned')
     ui.rows.children[1].click()
     ui.jump.click()
     for (const index of [1, 0, 2]) {
@@ -499,7 +495,7 @@ test('a preview prediction cannot become either manual pin, even after selecting
         assert.equal(control.disabled, true)
         control.click()
       }
-      assert.equal(ui.check.textContent, index === 1 ? 'Play or nudge first' : 'Pinned #' + (index + 1))
+      assert.equal(ui.check.textContent, 'Play or nudge first')
       assert.deepEqual(pins(), before)
       assert.deepEqual(await savedBytes(ui), bytes)
     }
@@ -514,12 +510,12 @@ test('a preview prediction cannot become either manual pin, even after selecting
   assert.equal(ui.b.textContent, 'Set B')
 })
 
-test('a deliberate measurement after Compare can replace a pin and be undone', async () => {
+test('a deliberate measurement after Go to cue can replace a pin and be undone', async () => {
   const ui = studio('?pin')
   ui.ready()
   const bytes = await savedBytes(ui)
-  ui.limit.click()
-  ui.limit.click()
+  ui.rows.children[2].click()
+  ui.jump.click()
   assert.ok(ui.a.disabled && ui.b.disabled && ui.check.disabled)
   ui.player.currentTime = 8.6
   ui.player.onseeked({ type: 'seeked' })
@@ -538,7 +534,7 @@ test('numbered demo buttons supply known sound times while manual pins are locke
   assert.ok(ui.a.disabled && ui.b.disabled)
   ui.first.click()
   ui.last.click()
-  assert.equal(ui.proof.textContent, '8s')
+  assert.equal(ui.track.cues[1].startTime + 's', '8s')
   assert.equal(ui.save.disabled, false)
 })
 
@@ -566,7 +562,7 @@ test('clearing a personal sound removes its evidence and releases the last unloa
     assert.equal(ui.skip.disabled, true)
     assert.equal(ui.skip.checked, false)
     assert.doesNotMatch(ui.rows.children[0].lastChild.textContent, /Excluded|early|late/)
-    assert.equal(ui.reading.textContent, 'Check an unpinned cue by ear.')
+    assert.equal(ui.reading.textContent, 'Mark another sound')
     assert.equal(ui.undo.disabled, true)
     assert.equal(ui.player.currentTime, 3.4)
     clearCheck(ui)
@@ -589,13 +585,13 @@ test('forgetting a check keeps both pins and their exact download but retires a 
   assert.equal(ui.balance.hidden, true)
   assert.equal(ui.balance.disabled, true)
   assert.equal(ui.listen.hidden, true)
-  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.reading.textContent.includes('≥'), false)
   assert.deepEqual(await savedBytes(ui), regular)
   ui.undo.click()
   assert.equal(ui.b.textContent, 'Set B')
   assert.equal(ui.skip.disabled, true)
   ui.middle.onclick({ shiftKey: true })
-  assert.match(ui.reading.textContent, /Cue #2 check/)
+  assert.match(ui.reading.textContent, /#2/)
 })
 
 test('a shared start allows replacement by sound, but only the owner row can delete the check', async () => {
@@ -608,10 +604,10 @@ test('a shared start allows replacement by sound, but only the owner row can del
   ui.check.click()
   ui.rows.children[1].click()
   clearCheck(ui)
-  assert.match(ui.reading.textContent, /Cue #1 check/)
+  assert.match(ui.reading.textContent, /#1/)
   assert.ok(ui.wouldWarn())
   ui.check.click()
-  assert.match(ui.reading.textContent, /Cue #2 check/)
+  assert.match(ui.reading.textContent, /#2/)
   clearCheck(ui)
   assert.equal(ui.wouldWarn(), false)
 })

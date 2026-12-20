@@ -90,7 +90,7 @@ for (const example of examples) {
     const ui = await openEditor(example)
     let claim
     if (ui.listen.hidden) {
-      const floor = ui.limit.textContent.match(/If any 1 mark is left out, one speed misses ≥(\d+) ms/)
+      const floor = ui.reading.textContent.match(/Drop any one mark ≥(\d+) ms/)
       assert.ok(floor)
       assert.equal(Number(floor[1]), best)
       claim = 'At least ' + floor[1] + ' ms'

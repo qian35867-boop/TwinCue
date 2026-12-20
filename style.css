@@ -1,38 +1,24 @@
-/* Base box model, global flex/grid gap, and fast touch response. */
-* { box-sizing: border-box; margin: 0; gap: 9px; accent-color: #54d; touch-action: manipulation }
-
-/* The panels wrap as a pair. Only their contents need vertical centering. */
-body { margin: 8px auto; width: min(96%, 1120px); font: 14px system-ui; color: #20233e; background: #f5f6fb; gap: 10px }
-body, #pair, header, nav, footer, .bar, #steps div, #pins { display: flex; flex-wrap: wrap }
-header, h1, .bar, footer, nav, nav div, label { display: flex; align-items: center }
-header, video, #scrub, #listen, body > footer { width: 100% }
-
-/* Controls, focusable native file inputs, and active hit-target forgiveness. */
-button, header label, select { background: #fff; border: 1px solid #d9dbea; border-radius: 9px; cursor: pointer }
-button, header label { font: 600 13px "Segoe UI", sans-serif; padding: 8px 7px; position: relative; user-select: none }
+* { box-sizing: border-box; margin: 0; gap: 7px; accent-color: #54d; touch-action: manipulation; text-wrap: balance }
+body { margin: 8px auto; width: min(96%, 1120px); font: 14px system-ui; color: #20233e; background: #f5f6fb }
+body, header, nav, footer, aside:not([hidden]), label, #pins { display: flex; flex-wrap: wrap }
+header, video, #listen, #replay, footer { width: 100%; align-items: center }
+button, header :is(label, a), select { background: #fff; border: 1px solid #dde; border-radius: 9px; cursor: pointer }
+button, header :is(label, a) { font: 600 13px system-ui; padding: 8px 6px; position: relative; user-select: none }
 [type=file] { position: absolute; width: 1px; height: 1px; opacity: 0 }
-button:enabled:hover, header label:is(:hover, :focus-within) { outline: 2px solid #8371fa; outline-offset: -2px }
-summary, #demo, .bar button { background: none; border: 0; color: #5441c7; padding: 9px 3px; cursor: pointer }
-button:disabled { cursor: default; opacity: 0.61 }
+button:enabled:hover, a:hover, label:focus-within { outline: 2px solid #8371fa; outline-offset: -2px }
+/* Give a held pointer a little room to drift without enlarging the initial hit area. */
 :is(#pins, #steps) button:enabled:active::after { content: ""; position: absolute; inset: -6px }
-
-/* Two-panel cards, native video, playhead controls, and filename truncation. */
 section, main { background: #fff; border-radius: 18px; border: 1px solid #dedfeb; flex: 1.5 1 395px; overflow: hidden }
 video { background: #191a34; display: block; aspect-ratio: 16/9; max-height: max(112px, 100svh - 214px) }
-#scrub, nav, footer { padding: clamp(4px, 10vh - 62px, 9px) min(2vw, 18px) }
-small, #clock { display: block; min-width: 12ch; font: 14px Consolas, monospace; color: #495173 }
-#count, nav div, #demo, #check, #next, footer label, #steps label { margin-left: auto; white-space: nowrap; gap: 5px }
-footer, i, #count, header span { color: #60627c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-
-/* Guided steps, challenge panel, and manual pin buttons. */
-aside { padding: 13px min(2vw, 18px); background: #f0efff; color: #373168; font-weight: 600; line-height: 1.5 }
-aside button, #pins button { flex: 1; margin-bottom: 8px; color: #5140ce; padding: 12px 1px; border-color: #c4befa }
-
-/* Cue list (12k-safe sizing), stable four-line reading box, and status/action states. */
-main { display: flex; flex-flow: column; padding: 10px; flex: 1 295px; gap: 3px; container-type: inline-size }
-#rows { display: grid; contain: size; overflow: auto; flex: 1 0 clamp(222px, 640px - 110cqw, 286px); gap: 5px }
-#rows button { display: block; padding: 6px; text-align: left; overflow-wrap: anywhere; white-space: pre-line }
-[aria-pressed=true], #limit, #listen { background: #f0efff; border-color: #76e; color: #4e3bcc; white-space: pre-line }
-#reading { padding: 9px; background: #eaf4ff; border-radius: 9px; min-height: 4lh; white-space: pre-line }
-#status.error, label:has(:checked), .cut label { color: #783506; background: #ffe5a7; outline: 4px solid #ffe5a7 }
-#save, .A #first, .B #last, .check #middle { color: white; background: #5543da; border: 0; padding: 12px 2px }
+section nav, aside, footer, #reading { padding: 9px min(2vw, 16px); justify-content: center }
+small, #clock { display: block; min-width: 12ch; font: 14px Consolas, monospace; color: #495173; align-self: center }
+header nav, #count, #undo { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#mix button, aside button, #pins button { flex: 1; color: #5140ce; padding: 11px 3px; border-color: #c4befa }
+main { display: flex; flex-flow: column; padding: 10px; flex: 1 318px; gap: 5px; container-type: inline-size }
+/* Reserve enough height for the four example lines, even when an error label wraps. */
+#rows { display: grid; align-content: start; overflow: auto; flex: 1 0 clamp(246px, 730px - 117cqw, 286px) }
+#rows button { padding: 6px; text-align: left; overflow-wrap: anywhere; white-space: pre-line }
+[aria-pressed=true], #replay, #listen, aside { background: #f0efff; border-color: #76e; color: #4e3bcc }
+#reading { background: #eaf4ff; border-radius: 9px; min-height: 3.2lh; white-space: pre-line }
+#status.error, label:has(:checked) { color: #783506; background: #ffe5a7; outline: 4px solid #ffe5a7 }
+#save, #mix [aria-pressed=true] { color: white; background: #5543da; padding: 12px 3px }

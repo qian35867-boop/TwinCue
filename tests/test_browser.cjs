@@ -7,12 +7,13 @@ const { pathToFileURL } = require('node:url')
 const { chromium, firefox } = require('playwright')
 
 const engine = process.argv[2] || 'chromium'
-assert.ok(['chromium', 'firefox'].includes(engine), 'Choose chromium or firefox.')
+assert.ok(['chromium', 'firefox', 'chrome', 'msedge'].includes(engine))
 const root = join(__dirname, '..')
 const home = pathToFileURL(join(root, 'index.html')).href
 
 async function run() {
-  const browser = await (engine === 'firefox' ? firefox : chromium).launch()
+  const channel = ['chrome', 'msedge'].includes(engine) ? engine : undefined
+  const browser = await (engine === 'firefox' ? firefox : chromium).launch({ channel })
   try {
     const page = await browser.newPage({ offline: true, acceptDownloads: true })
     const failures = []
@@ -29,6 +30,7 @@ async function run() {
     const control = id => page.locator('#' + id)
     const click = id => control(id).click()
     const text = id => control(id).textContent()
+    const second = () => control('player').evaluate(v => v.textTracks[0].cues[1].startTime)
 
     // Two rapid presses on each pin still make exactly two edits, even while the player seeks.
     await page.goto(home)
@@ -37,12 +39,12 @@ async function run() {
     await control('last').dblclick()
     await click('middle')
     await ready()
-    assert.equal(await text('proof'), '8s')
+    assert.equal(await second(), 8)
     assert.equal(await timeMs(), 8000)
     await click('undo')
-    assert.equal(await text('proof'), '9s')
+    assert.equal(await second(), 9)
     await click('undo')
-    assert.equal(await text('proof'), '10s')
+    assert.equal(await second(), 10)
     console.log(engine, 'rapid pins and undo passed')
 
     // Inspect the active native subtitle, then watch the media clock advance through playback.
@@ -62,20 +64,21 @@ async function run() {
     await video.evaluate(v => v.play())
     await page.waitForFunction(() => document.querySelector('video').currentTime > 8.1)
     await video.evaluate(v => v.pause())
-    await click('limit')
-    await ready()
-    assert.equal(await timeMs(), 8420)
+    await page.locator('#rows button').nth(2).click()
     await selectedRow(/Second note/)
-    // With the original track visible the measured bell and the subtitle coincide.
-    await control('original').check()
+    await page.locator('#mix button', { hasText: 'Original' }).click()
+    assert.match(await text('replay'), /08.420 · On time/)
     for (let repeat = 0; repeat < 3; repeat++) {
-      await click('limit')
+      await click('jump')
       await ready()
       assert.equal(await timeMs(), 8420)
-      for (const id of ['check', 'a', 'b']) assert.equal(await control(id).isEnabled(), true)
+      for (const id of ['check', 'a', 'b']) assert.equal(await control(id).isEnabled(), false)
+      await click('replay')
+      await page.waitForFunction(() => !document.querySelector('#a').disabled)
+      await video.evaluate(v => v.pause())
     }
-    await control('original').uncheck()
-    await click('limit')
+    await page.locator('#mix button', { hasText: 'Pinned' }).click()
+    await click('jump')
     await ready()
     assert.equal(await timeMs(), 7926)
     for (const id of ['check', 'a', 'b']) assert.equal(await control(id).isDisabled(), true)
@@ -88,19 +91,19 @@ async function run() {
     assert.equal(await timeMs(), 14000)
     await selectedRow(/Final bells/)
     await click('variant')
-    assert.equal(await text('peak'), 'On time so far')
+    assert.equal(await text('reading'), 'On time')
     await page.reload()
     await ready()
     assert.equal(await control('variant').isChecked(), false)
     assert.match(await text('listen'), /#4.*Without it 0 ms.*≥30 ms/)
-    assert.match(await text('peak'), /494 ms early/)
+    assert.match(await text('reading'), /494 ms early/)
     console.log(engine, 'playback, native subtitles, seeking, comparison and reload passed')
 
     // Switching only the fourth cue changes the omission test from a guaranteed miss to a replay.
     await page.goto(home + '?four')
     await ready()
-    assert.match(await text('reading'), /Cue #2 check at 00:00:08\.000/)
-    assert.match(await text('limit'), /≥404 ms.*\n.*left out.*≥215 ms/)
+    assert.match(await text('replay'), /#2 · 00:00:08\.000/)
+    assert.match(await text('reading'), /≥404 ms.*one mark.*≥215 ms/)
     // The alternate slope can move both pins. Its download must not change the preview or next export.
     const four = readFileSync(join(root, 'docs', 'one-bad-mark.srt'), 'utf8')
     const rebalanced = four.replace('02,000 --> 00:00:02,420', '02,404 --> 00:00:02,768')
@@ -111,7 +114,7 @@ async function run() {
     assert.match(await text('refit'), /404 ms/)
     await download('refit', 'one-bad-mark.refit.srt', rebalanced)
     assert.equal(await text('rows'), shown)
-    assert.equal(await control('original').isChecked(), false)
+    assert.match(await page.locator('#mix [aria-pressed=true]').textContent(), /^Pinned/)
     await click('variant')
     assert.equal(await control('refit').isVisible(), false)
     assert.match(await text('listen'), /#3.*Without it 0 ms.*≥404 ms/)
@@ -124,9 +127,10 @@ async function run() {
     for (const width of [280, 320, 360, 390, 740, 768, 820, 900, 925, 1024, 1280]) {
       await page.setViewportSize({ width, height: 700 })
       const panel = await page.locator('main').boundingBox()
-      const gap = await control('next').boundingBox()
-      assert.ok(gap.x + gap.width <= panel.x + panel.width)
-      for (const action of [null, 'variant', 'third', 'variant', 'third']) {
+      const check = await control('check').boundingBox()
+      assert.ok(check.x + check.width <= panel.x + panel.width)
+      await page.locator('#rows button').nth(2).click()
+      for (const action of [null, 'variant', 'skip', 'variant', 'skip']) {
         if (action) await click(action)
         const rows = await control('rows').evaluate(list => ({
           count: list.children.length,
@@ -192,7 +196,7 @@ async function run() {
 
     // Forgetting one observation after a rejected import cannot change the user's pinned result.
     await click('skip')
-    assert.match(await text('reading'), /1 excluded/)
+    assert.match(await text('rows'), /Excluded/)
     await control('check').click({ modifiers: ['Shift'] })
     assert.equal(await control('skip').isDisabled(), true)
     assert.equal(await control('balance').isVisible(), false)
@@ -260,7 +264,9 @@ async function run() {
       await click(id)
     }
     await mark(2, 0.32, 'check')
-    await click('next')
+    await video.evaluate(v => { v.currentTime = 0 })
+    await ready()
+    await click('near')
     await selectedRow(/01.*A/)
     assert.equal(await control('save').isDisabled(), true)
     await mark(0, 0.1, 'a')

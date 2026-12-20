@@ -234,11 +234,11 @@ test('importing a good SRT does not hide a video error, and replacing the video 
   await ui.choose(ui.file, srt())
   assert.match(ui.status.textContent, /cannot play/i)
   assert.equal(ui.status.className === 'error', true)
-  for (const key of ['a', 'b', 'back', 'ahead', 'near', 'jump', 'scrub', 'save']) assert.ok(ui[key].disabled, key)
+  for (const key of ['a', 'b', 'back', 'ahead', 'near', 'jump', 'save']) assert.ok(ui[key].disabled, key)
   await ui.choose(ui.media, clip)
   ui.ready()
   assert.equal(ui.status.className === 'error', false)
-  assert.equal(ui.scrub.disabled, false)
+  assert.equal(ui.ahead.disabled, false)
   assert.equal(ui.rows.children.length, 2)
 })
 
@@ -250,7 +250,7 @@ test('a late playback failure protects the last valid export but disables previe
   ui.save.click()
   ui.player.error = { code: 3 }
   ui.player.onerror({ type: 'error' })
-  for (const key of ['a', 'b', 'scrub', 'original', 'near', 'jump']) assert.equal(ui[key].disabled, true, key)
+  for (const key of ['a', 'b', 'near', 'jump']) assert.equal(ui[key].disabled, true, key)
   assert.match(ui.status.textContent, /cannot play/i)
   assert.equal(ui.save.disabled, false)
   ui.save.click()
@@ -345,8 +345,7 @@ test('two hours of drift are corrected on every page, including the last two end
   assert.equal(ui.check.textContent, 'Pinned #12000')
   assert.equal(ui.rows.children.at(-1).children[0], '12000\u2003Cue 12000')
   assert.equal(ui.track.cues.length, 12000)
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   assert.equal(ui.track.cues[0].startTime, 0)
   ui.save.click()
   const result = await ui.downloads[0].blob.text()
@@ -434,8 +433,7 @@ test('heavy overlap hides only the video overlay and clears on a normal import',
   assert.equal(ui.track.cues.length, 0)
   ui.jump.click()
   assert.equal(ui.player.currentTime, 2)
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   ui.jump.click()
   assert.equal(ui.player.currentTime, 1)
   assert.equal(ui.track.cues.length, 0)
@@ -590,7 +588,7 @@ test('a slow read or error cannot disturb a replacement video or edits made on i
     if (success) resolve(await srt().arrayBuffer())
     else reject(Error('Read failed'))
     await reading
-    assert.equal(ui.film.textContent, 'new.webm')
+    assert.equal(ui.blobs.get(ui.player.src).name, 'new.webm')
     assert.equal(ui.track.cues[0].text, 'Keep this cue')
     assert.equal(ui.a.textContent, pin)
     assert.equal(ui.status.textContent, summary)
@@ -610,15 +608,15 @@ test('a malformed merged cue cannot quietly turn into dialogue or damage the cur
   ui.last.click()
   ui.save.click()
   const baseline = await ui.downloads[0].blob.text()
-  for (const arrow of ['->', '-->', '--->', '→']) {
+  for (const arrow of ['->', '-->', '--->', '→', '-- >', '- ->', '==>', '-→', '⇒']) {
     const data = '00:00:01,000 --> 00:00:02,000\nFirst\n00:00:03 ' + arrow + ' 00:00:04\nSecond'
     await ui.choose(ui.file, srt(data))
-    assert.equal(ui.status.textContent, 'Missing blank before line 3 Track unchanged.')
+    assert.equal(ui.status.textContent, 'Missing blank before line 3. Track unchanged.')
     assert.equal(ui.save.disabled, false)
     ui.save.click()
     assert.equal(await ui.downloads.at(-1).blob.text(), baseline)
   }
-  for (const words of ['00:00:03 -> start here', 'At 00:00:03 -> 00:00:04', '00:00:03 → north']) {
+  for (const words of ['00:00:03 -> start here', 'At 00:00:03 -> 00:00:04', '00:00:03 → north', '00:00:03 -- > look up']) {
     const raw = '00:00:00,000 --> 00:00:01,000\n' + words
     assert.equal(readSrt(raw).cues[0].text, words)
   }

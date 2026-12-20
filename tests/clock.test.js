@@ -2,7 +2,7 @@
 // any positive speed whose offset intervals intersect? This search never builds a convex hull.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { calibrate, analyzeTiming, minimumMiss } = require('../sync')
+const { calibrate, analyzeTiming, bestClock } = require('../sync')
 const { fits } = require('./test_speed_window')
 
 // The identity map is an attainable upper bound. A miss of -1 ms is impossible by definition.
@@ -46,7 +46,11 @@ function verify(cues, marks, pins, reference) {
     const errors = marks.map(([i, t]) => fit[i].start - t)
     const worst = shift => Math.max(...errors.map(e => Math.abs(e + shift)))
     assert.equal(copy.max, worst(copy.delta))
-    assert.ok(copy.max <= worst(copy.delta - 1) && copy.max <= worst(copy.delta + 1))
+    const legal = delta => fit.every(c => c.start + delta >= 0 && c.end + delta < 360000000)
+    assert.ok(legal(copy.delta))
+    for (const neighbor of [copy.delta - 1, copy.delta + 1]) {
+      if (legal(neighbor)) assert.ok(copy.max <= worst(neighbor))
+    }
     assert.equal(copy.worsened, errors.filter(e => Math.abs(e + copy.delta) > Math.abs(e)).length)
     assert.ok(copy.max >= reference.full)
   }
@@ -59,7 +63,7 @@ test('two internal pins and the outermost line both miss the decisive edge', () 
   const reference = independent(cues, marks)
   assert.deepEqual(reference.costs, [3, 4, 2, 3, 4])
   assert.equal(reference.full, 4)
-  const triple = (...ids) => minimumMiss(cues, ...ids.map(i => marks[i]))
+  const triple = (...ids) => bestClock(cues, ids.map(i => marks[i])).cost
   assert.equal(Math.max(triple(0, 1, 3), triple(1, 2, 3), triple(1, 3, 4)), 3)
   assert.equal(Math.max(triple(0, 1, 4), triple(0, 2, 4), triple(0, 3, 4)), 3)
   assert.equal(triple(0, 2, 3), 4)
@@ -122,7 +126,7 @@ test('an interior hull corner remains decisive near the last millisecond of a tw
     const marks = sounds.map((t, i) => [i, t])
     const expected = independent(cues, marks)
     verify(cues, marks, pins.map(i => marks[i]), expected)
-    assert.equal(minimumMiss(cues, ...marks.toReversed()), expected.full)
+    assert.equal(bestClock(cues, marks.toReversed()).cost, expected.full)
   }
 })
 
@@ -135,8 +139,8 @@ test('the scalar solver accepts repeated starts, including a fully vertical hull
     for (let sample = 0; sample < 4 ** starts.length; sample++) {
       const marks = cues.map((_, i) => [i, 3 * (Math.floor(sample / 4 ** i) % 4)])
       const expected = exactError(cues, marks)
-      assert.equal(minimumMiss(cues, ...marks), expected)
-      assert.equal(minimumMiss(cues, ...marks.toReversed()), expected)
+      assert.equal(bestClock(cues, marks).cost, expected)
+      assert.equal(bestClock(cues, marks.toReversed()).cost, expected)
       cases++
     }
   }

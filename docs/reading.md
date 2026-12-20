@@ -1,14 +1,41 @@
-# Follow one sound through TwinCue
+# Follow one subtitle through TwinCue
 
-Here are six excerpts from the running program with wider spacing. Each link goes to the exact source lines. The [test](../tests/reading.test.js) checks them against the two JavaScript files.
+[Open Compare 3](../index.html?four) and click the first row. The sound stays at **2,000 ms**. The same line starts at 2,000 ms in Pinned, 2,016 ms in Shift and 2,404 ms in Best fit. This walkthrough follows those numbers from a click to a file.
 
-Start with [the four saved sounds](experiments.md#which-mark-should-i-recheck). Cue 3 starts 494 ms early, yet the recommended replay is cue 4. To see why, follow the observations instead of the playhead.
+These excerpts wrap the running code for a narrow page. The links go to the exact source ranges. [A test](../tests/reading.test.js) compares each excerpt with its source, including strings and templates. Surrounding comments and type annotations live in the files.
 
-## 1. Record the sound once
+## What can change?
 
-Every command names its button, pin slot and optional demo cue. A demo uses its known time even if the previous seek has not finished. A second click at an unchanged time leaves undo history alone. A check changes the evidence without moving a pin. Shift on the manual button removes a check.
+| State | Owner | When it changes |
+| --- | --- | --- |
+| `source` | `load` or the example switch | The original SRT remains the basis of every export. |
+| `edit.history` | Set, replace, reset and undo | The last pair holds the A and B pins. |
+| `edit.marks` | Mark, exclude and delete | One independent check per start. A pin temporarily takes priority. |
+| `fit` | `update` | Recalibration after a pin, file or media change. |
+| `active` | `preview` | The input times or one of the computed arrays. |
+| `selected` | `select` | Which row is in focus. Navigation never changes the evidence. |
 
-[studio.js · lines 281–289](../studio.js#L281-L289)
+The browser loads [the timing model](../sync.js), [the examples](../examples.js) and [the controller](../studio.js) in that order. Native scripts work directly from a local file. The model has no DOM or audio dependencies.
+
+## 1. Record a sound
+
+A mark is a pair `[zero-based cue index, sound in milliseconds]`. Two cues with the same start must get the same predicted time. A new mark replaces an observation at that start so the two rows cannot vote twice. Deletion targets only the selected row, even if a sibling happens to begin there.
+
+[studio.js · lines 164–168](../studio.js#L164-L168)
+
+~~~js
+function record(index, ms) {
+  edit.marks = edit.marks.filter(([i]) =>
+    ms == null ? i !== index : startOf(i) !== startOf(index)
+  )
+  if (ms != null) edit.marks.unshift([index, ms])
+  review(index)
+}
+~~~
+
+Four fields matter when a button is pressed. The slot determines whether it sets a pin or a check. A demo index supplies both a row and a known recording time. Manual actions use the selected row and the paused player time. Pushing a fresh pair keeps the previous pair intact for Undo.
+
+[studio.js · lines 171–180](../studio.js#L171-L180)
 
 ~~~js
 const actions = [
@@ -21,67 +48,71 @@ const actions = [
 ]
 for (const [id, slot, cue] of actions)
   $(id).onclick = e => {
-    pauseAt(bells[cue], cue == null ? undefined : false)
+    pauseAt(bells[cue])
     const i = cue ?? selected,
       ms = bells[cue] ?? now(),
       prior = pins()[slot]
-    if (slot === null)
-      return select(i, id === 'check' && e.shiftKey ? 'delete' : 'record', ms)
+    if (slot === null) return record(i, id === 'check' && e.shiftKey ? null : ms)
     if (prior?.[0] === i && prior[1] === ms) return select(i)
-    edit.history.push(pins().with(slot, [i, ms]))
+    edit.history.push(pins().map((pin, k) => (k === slot ? [i, ms] : pin)))
     update(i)
   }
 ~~~
 
-## 2. Decide which checks count
+The demo takes its times from the recording even if a seek has not finished. That lets a second quick click record B without accidentally using A's playback time. For manual input the browser pauses first.
 
-The index identifies the caption. Its original start identifies the sound being checked. A new mark at the same start replaces the old one, while only the exact recorded row can exclude or remove it. Both checkboxes look up that same observation. **Delete check** uses the same permission as **Exclude check**. It stays available on a predicted frame because removing evidence never records a new sound.
+## 2. Protect the reference points
 
-[studio.js · lines 98–108](../studio.js#L98-L108)
+One pin keeps the rate at one. The synthetic second point advances both clocks by 1 ms. Two different pins determine the rate. Both paths map each endpoint independently from the original. A negative exact start is rejected even if it would round up to zero.
+
+[sync.js · lines 91–115](../sync.js#L91-L115)
 
 ~~~js
-if (mode === 'record')
-  edit.marks = [
-    [index, ms],
-    ...edit.marks.filter(([i]) => startOf(i) !== startOf(index))
-  ]
-if (mode === 'delete') edit.marks = edit.marks.filter(([i]) => i !== index)
+function calibrate(cues, pins, bias = 0n) {
+  const [[s0, t0] = [0, 0], [s1, t1] = [s0 + 1, t0 + 1]] = points(
+    cues,
+    pins.filter(p => p != null)
+  )
+  if (s1 === s0) throw Error('Pick two subtitles with different start times.')
+  if (t1 <= t0) throw Error('The later subtitle must be pinned to a later moment.')
 
-const base = index - (index % pageSize),
-  list = source?.cues.slice(base, base + pageSize) || [],
-  [a, b] = pins()
-const kept = edit.marks.filter(m => !m.skip),
-  count = edit.marks.length - kept.length,
-  demo = edit.guided && ready
-const byRow = new Map(edit.marks.map(m => [m[0], m])),
-  hint = i => (demo ? ` · Bell at ${bells[i] / 1000}s` : '')
-for (const [box, m] of [
-  [$('skip'), byRow.get(index)],
-  [$('third'), byRow.get(2)]
-])
-  set(box, {
-    checked: !!m?.skip,
-    disabled: !m || slots(m[0]).length > 0,
-    onchange() {
-      m.skip = box.checked
-      select(m[0], 'edit')
-    }
+  const subtitleSpan = 2n * BigInt(s1 - s0),
+    videoSpan = 2n * BigInt(t1 - t0)
+  const numerator = time =>
+    BigInt(t0) * subtitleSpan + BigInt(time - s0) * videoSpan + bias
+
+  const adjusted = cues.map((cue, index) => {
+    const label = 'Subtitle ' + (index + 1),
+      exactStart = numerator(cue.start)
+    if (exactStart < 0n) throw Error(label + ' would start before zero.')
+    const [start, end] = [exactStart, numerator(cue.end)].map(n =>
+      Number((n + subtitleSpan / 2n) / subtitleSpan)
+    )
+    if (end >= MAX_SRT_MS) throw Error(label + ' would reach 100 hours.')
+    if (start === end)
+      throw Error(label + ' would be shorter than 1 ms after rounding.')
+    return { ...cue, start, end }
   })
-set($('del-check'), {
-  disabled: $('skip').disabled,
-  onclick: () => select(index, 'delete')
-})
+
+  return {
+    cues: adjusted,
+    shift: t0 - s0 + Number(bias) / Number(subtitleSpan),
+    scale: (t1 - t0) / (s1 - s0)
+  }
+}
 ~~~
 
-## 3. Find the best possible error
+A doubled denominator lets the speed correction split a gap in half without rounding it first. Only the display ratio and summary shift use floating point. The [error derivation](experiments.md#the-error-floor) explains why that distinction matters.
 
-Plot each subtitle start against its heard time. The two chains of the convex hull enclose every mark. At a given start the most distant possible straight line through two other observations lies on one of the chains. Check each edge and each point under it or above it. Separately measure the largest backward jump, since playback must move forward. Each pass uses integer arithmetic. [See the derivation](experiments.md#the-best-error-over-all-marked-starts).
+## 3. Find what the observations force
 
-[sync.js · lines 121–159](../sync.js#L121-L159)
+The model tests backward pairs and interior points against the two convex hulls. `cost` is an integer error bound. `via` stores a small set of marks forcing it. `span` remembers the chord with the largest exact gap, which can give a candidate speed. A tie in rounded cost need not be a tie in exact gap.
+
+[sync.js · lines 124–164](../sync.js#L124-L164)
 
 ~~~js
 function bestClock(src, marks) {
-  const list = marks.toSorted(([i, t], [j, u]) => src[i].start - src[j].start || u - t)
+  const list = [...marks].sort(([i, t], [j, u]) => src[i].start - src[j].start || u - t)
   const x = list.map(([i]) => BigInt(src[i].start)),
     y = list.map(([, t]) => BigInt(t))
   const turn = (a, b, c) =>
@@ -98,12 +129,14 @@ function bestClock(src, marks) {
 
   for (const side of [1n, -1n]) {
     const hull = []
-    for (let i = 0; i < list.length; hull.push(i++))
+    for (const i of list.keys()) {
       while (
-        hull.length > 1 &&
+        hull.length >= 2 &&
         side * turn(hull[hull.length - 2], hull[hull.length - 1], i) <= 0n
       )
         hull.pop()
+      hull.push(i)
+    }
 
     for (let j = 1; j < hull.length; j++)
       for (let b = hull[j - 1] + 1; b < hull[j]; b++) {
@@ -111,9 +144,9 @@ function bestClock(src, marks) {
           c = hull[j],
           dx = x[c] - x[a],
           gap = -side * turn(a, b, c)
-        const miss = dx > 0n ? Number((dx + gap) / (2n * dx)) : 0
+        const miss = dx ? Number((dx + gap) / (2n * dx)) : 0
         if (miss > cost) [cost, via] = [miss, [list[b], list[c], list[a]]]
-        if (dx > 0n && gap > 0n && (!span || gap * span.den > span.num * dx))
+        if (gap > 0n && (!span || gap * span.den > span.num * dx))
           span = { a: list[a], c: list[c], side, num: gap, den: dx }
       }
   }
@@ -121,31 +154,9 @@ function bestClock(src, marks) {
 }
 ~~~
 
-## 4. Choose an audible comparison
+Deleting an observation outside `via` leaves the proof intact. This is why the editor can test one suspect mark without running one fit for every observation. The first two costs decide whether to show a unique replay suggestion.
 
-A pair or triple called via proves the best possible error. Any clock through the two pins already hits both of them. At least one other member of a positive proof therefore misses. Compare chooses such an observation and skips any on-time member. The largest miss in the current export can be elsewhere.
-
-[sync.js · lines 194–197](../sync.js#L194-L197)
-
-~~~js
-const all = fit && a && b ? [...checks, a, b] : [],
-  { cost, via, span } = bestClock(src, all)
-const worst = Math.max(-low, high),
-  witness = via.find(([i, t]) => track[i].start !== t) || null
-const report = {
-  errors,
-  worstAt: misses.indexOf(worst),
-  lowerBound: all.length ? cost : null,
-  witness,
-  copy: null
-}
-~~~
-
-## 5. Decide what to replay
-
-Omitting a mark outside the proof leaves the same optimum. Rerun the solver for each of the two or three marks inside it. These are enough to recover the best and second-best omission costs. Suggest a replay only if one omission gets within 1 ms and every alternative costs at least 2 ms. [See why this works](experiments.md#why-the-suggestion-is-conditional).
-
-[sync.js · lines 203–206](../sync.js#L203-L206)
+[sync.js · lines 204–207](../sync.js#L204-L207)
 
 ~~~js
 const omit = mark => ({
@@ -162,22 +173,185 @@ if (pick && pick.cost <= 1 && next.cost > 1)
   report.recheck = { mark: pick.mark, floor: next.cost }
 ~~~
 
-In this example, ignoring cue 4 permits an exact fit to the other three starts. Each alternative leaves at least 30 ms. The button only takes you to the sound. It never drops evidence or rewrites a subtitle.
+For a uniform shift, start with the midpoint of the extreme errors. Include both pins at zero. Every cue narrows the legal interval, including cues that have never been marked. The two pins count as worse for any nonzero shift.
 
-## 6. Verify a new speed before offering the file
-
-Open the [four-mark example](experiments.md#three-downloads-from-one-track) for a case where adjusting the speed beats any integer shift. The signed bias places the line halfway across the largest gap. Reuse the full calibration checks, including unmarked cues. An invalid candidate leaves the pinned file available. Check all the marked starts after rounding before offering an extra download.
-
-[sync.js · lines 217–220](../sync.js#L217-L220)
+[sync.js · lines 210–214](../sync.js#L210-L214)
 
 ~~~js
-if (via.length !== 2 && span && cost < (report.copy ? report.copy.max : worst))
-  try {
-    const cues = calibrate(src, [span.a, span.c], span.side * span.num).cues
-    if (all.every(([i, t]) => Math.abs(cues[i].start - t) <= cost)) report.refit = cues
-  } catch {
-    /* The slope or a file boundary is invalid, or a cue would round to zero duration. */
+const ideal = all.length && -Math.trunc((high + low) / 2)
+const delta =
+  ideal &&
+  track.reduce((d, c) => Math.max(-c.start, Math.min(d, MAX_SRT_MS - 1 - c.end)), ideal)
+const worse = errors.filter((e, i) => Math.abs(e + delta) > misses[i]).length
+if (delta)
+  report.copy = {
+    delta,
+    max: Math.max(high + delta, -low - delta),
+    worsened: worse + 2
   }
 ~~~
 
-[Check the result in the editor](../README.md#what-can-one-bad-mark-explain) · [Run the tests](../README.md#verify)
+The final part of [analyzeTiming](../sync.js) accepts a new speed only after calibrating the full file and checking the claimed bound against every included mark.
+
+## 4. Listen without changing the edit
+
+`review` receives the current calibration and filters the stored checks. It prepares the shifted cues once. Both the Shift button and its download close over the same array. The same is true for the fitted copy. The dedicated pinned download always reads `fit.cues`.
+
+[studio.js · lines 75–85](../studio.js#L75-L85)
+
+~~~js
+const shifted =
+  copy &&
+  fit.cues.map(c => ({ ...c, start: c.start + copy.delta, end: c.end + copy.delta }))
+bind(
+  $('balance'),
+  copy
+    ? `Export Shift ${signed(copy.delta)} ms · ${copy.worsened}/${errors.length + 2} worse`
+    : '',
+  () => exportSrt(shifted, 'balanced')
+)
+bind($('refit'), refit ? `Export best fit · ±${bound} ms · May move pins` : '', () =>
+  exportSrt(refit, 'refit')
+)
+const peak = worst
+  ? `Worst #${checks[worstAt][0] + 1} · ${offset(worst)}`
+  : checks.length
+    ? 'On time'
+    : ''
+$('reading').textContent = bound
+  ? `Pins · ${peak}\nAny fit misses ≥${bound} ms${note}`
+  : peak || 'Mark another sound'
+const choices = [
+  ['Original', source?.cues],
+  ['Pinned', fit?.cues, Math.abs(worst || 0)],
+  ['Shift', shifted, copy?.max],
+  ['Best fit', refit, bound]
+]
+$('mix').replaceChildren(
+  ...choices
+    .filter(([, cues]) => cues)
+    .map(([name, cues, ms]) =>
+      set(make('button'), {
+        cues,
+        textContent: ms ? `${name} · ${ms} ms` : name,
+        onclick: () => preview(cues)
+      })
+    )
+)
+preview(fit?.cues || source?.cues, index)
+~~~
+
+`preview` changes which array is active. The native text track belongs to the video for the entire session. Only its cues are replaced. It never calls `play`, `pause` or a seek during a switch. A weak cache reuses native cues on subsequent switches and allows obsolete choices to be collected.
+
+[studio.js · lines 91–101](../studio.js#L91-L101)
+
+~~~js
+function preview(cues, index = selected) {
+  active = cues
+  for (const b of $('mix').children) b.ariaPressed = String(b.cues === cues)
+  if (index != null) select(index)
+  track.mode = source?.crowded ? 'hidden' : 'showing'
+  for (const cue of Array.from(track.cues).reverse()) track.removeCue(cue)
+  if (!ready || source?.crowded || !cues) return
+  const cue = c =>
+    set(new VTTCue(c.start / 1000, c.end / 1000, plain(c.text)), { line: -4 })
+  if (!cache.has(cues)) cache.set(cues, cues.map(cue))
+  for (const entry of cache.get(cues)) track.addCue(entry)
+}
+~~~
+
+## 5. Replay the same second
+
+`select` redraws at most 50 rows. The reference for Replay is the recorded sound. The start used for the offset comes from the active preview. Selecting a different proposal thus keeps the lead-in fixed.
+
+[studio.js · lines 37–51](../studio.js#L37-L51)
+
+~~~js
+function select(index, reveal) {
+  selected = index
+  showTime()
+  const base = index - (index % 50),
+    list = source?.cues.slice(base, base + 50) || [],
+    m = markAt(index)
+  const sound = pins().find(p => p?.[0] === index)?.[1] ?? m?.[1]
+  const replay =
+    sound == null
+      ? ''
+      : `Replay #${index + 1} · ${clock(sound)} · ${offset(active[index].start - sound)}`
+  bind(
+    $('replay'),
+    replay,
+    () =>
+      set(video, { currentTime: Math.max(0, sound / 1000 - 1) })
+        .play()
+        .catch(() => show('Press Play to listen.')),
+    !ready
+  )
+  $('skip').checked = !!m?.skip
+  $('skip').disabled = $('del-check').disabled = !m || slots(index).length > 0
+  set(page, { value: base, hidden: page.children.length < 2 })
+  if (rows.children.length !== list.length)
+    rows.replaceChildren(...list.map(() => make('button')))
+  list.forEach((cue, j) => drawRow(rows.children[j], cue, base + j))
+  if (reveal) rows.children[index - base].scrollIntoView({ block: 'nearest' })
+}
+~~~
+
+Row labels show the difference, including any cost at the pins. For the low bell the label changes from **Pin A** to **Pin A · 404 ms late** when you select Best fit. HTML-like subtitle text is inserted as text.
+
+[studio.js · lines 54–59](../studio.js#L54-L59)
+
+~~~js
+function drawRow(row, { start, end, text }, i) {
+  const t = active[i].start,
+    pin = slots(i).join(' & '),
+    m = pins().find(p => p && startOf(p[0]) === start) || markAt(i)
+  const tag =
+    (pin ? ' · Pin ' + pin : '') +
+    (m && (!pin || t !== m[1]) ? ' · ' + offset(t - m[1], m.skip) : '')
+  const time = set(make('small'), {
+    textContent: clock(start) + (fit ? ' → ' + clock(t) : ' – ' + clock(end)) + tag
+  })
+  set(row, { ariaPressed: i === selected, onclick: () => select(i) }).replaceChildren(
+    `${pad(i + 1)} ${text}`,
+    time
+  )
+}
+~~~
+
+## 6. Download the chosen track
+
+The filename reflects the export button. Delaying URL revocation gives the browser time to start the download. Repeating the operation removes known suffixes before adding the new one.
+
+[studio.js · lines 196–201](../studio.js#L196-L201)
+
+~~~js
+function exportSrt(cues, tag) {
+  const href = URL.createObjectURL(
+    new Blob([serialize(source.lines, cues)], { type: 'application/x-subrip' })
+  )
+  const base = source.name.replace(
+    /(?:\.(?:synced|balanced|refit))*\.(?:srt|txt)$/i,
+    ''
+  )
+  set(make('a'), { href, download: `${base}.${tag}.srt` }).click()
+  setTimeout(() => URL.revokeObjectURL(href), 30000)
+}
+~~~
+
+The serializer copies the original line array, then replaces its time fields. `$1` is the original separator, including the arrow and whitespace. The optional shift is useful to model callers. The UI already materialized each choice, so it supplies only the first two arguments.
+
+[sync.js · lines 69–72](../sync.js#L69-L72)
+
+~~~js
+function serialize([...copy], cues, ms = 0) {
+  for (const c of cues)
+    copy[c.line] = copy[c.line].replace(
+      clocks,
+      stamp(c.start + ms) + '$1' + stamp(c.end + ms)
+    )
+  return copy.join('')
+}
+~~~
+
+[Live switching and real file checks](../tests/test_audition.cjs) · [Editor tests](../tests/audition.test.js) · [Return to the project](../README.md)

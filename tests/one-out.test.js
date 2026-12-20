@@ -3,7 +3,7 @@ const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
-const { readSrt, calibrate, analyzeTiming, serialize, minimumMiss } = require('../sync')
+const { readSrt, calibrate, analyzeTiming, serialize, bestClock } = require('../sync')
 const { studio, srt, clip } = require('./test_fixture')
 const { fits } = require('./test_speed_window')
 
@@ -120,7 +120,7 @@ test('independent speed intervals verify randomized deletions and nearly 100-hou
   assert.equal(checked, 5850)
 })
 
-test('the UI switches back to the tap allowance after a real exclusion, then restores the claim', async () => {
+test('the UI removes the one-out claim after a real exclusion, then restores the claim', async () => {
   const ui = studio()
   await ui.choose(ui.file, srt(text))
   await ui.choose(ui.media, clip)
@@ -130,38 +130,37 @@ test('the UI switches back to the tap allowance after a real exclusion, then res
     ui.player.currentTime = observed[i][1] / 1000
     ui[action].click()
   }
-  const read = ui.limit.textContent
-  assert.match(read, /≥404 ms.*\n.*1 mark.*≥215 ms/)
+  const read = ui.reading.textContent
+  assert.match(read, /≥404 ms.*one mark.*≥215 ms/)
   ui.skip.checked = true
   ui.skip.onchange()
-  assert.match(ui.limit.textContent, /≥215 ms.*\n.*±50 ms.*≥165 ms/)
-  assert.doesNotMatch(ui.limit.textContent, /1 mark/)
+  assert.match(ui.reading.textContent, /≥215 ms$/)
+  assert.doesNotMatch(ui.reading.textContent, /one mark/)
   ui.skip.checked = false
   ui.skip.onchange()
-  assert.equal(ui.limit.textContent, read)
+  assert.equal(ui.reading.textContent, read)
   ui.reset.click()
-  assert.equal(ui.limit.textContent, '')
+  assert.doesNotMatch(ui.reading.textContent, /≥/)
   ui.undo.click()
-  assert.equal(ui.limit.textContent, read)
+  assert.equal(ui.reading.textContent, read)
 })
 
 // A self-contained example opens in another tab. It still uses the normal editor.
 test('four-mark startup separates measured times from the native track until metadata arrives', () => {
   const ui = studio('?four')
-  assert.equal(ui.limit.disabled, true)
+  assert.equal(ui.replay.disabled, true)
   assert.equal(ui.track.cues.length, 0)
   assert.equal(ui.count.textContent, 'one-bad-mark.srt · 4')
   ui.ready()
   assert.equal(ui.player.currentTime, 8)
-  assert.equal(ui.manual.open, true)
+  assert.equal(ui.a.disabled, false)
   assert.equal(ui.steps.hidden, true)
   assert.equal(ui.rows.children[1].attributes['aria-pressed'], 'true')
-  assert.equal(ui.limit.disabled, false)
-  assert.match(ui.limit.textContent, /≥404 ms.*\n.*≥215 ms/)
+  assert.equal(ui.replay.disabled, false)
+  assert.match(ui.reading.textContent, /≥404 ms.*≥215 ms/)
   assert.match(ui.reading.textContent, /Worst #2 · 462 ms early/)
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 7.538, 8.849, 14])
-  ui.original.checked = true
-  ui.original.onchange()
+  ui.audition('Original')
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 9.42, 15])
   assert.equal(ui.player.currentTime, 8)
 })
@@ -188,8 +187,9 @@ test('one Undo removes the two preloaded pins together, leaving both independent
   assert.equal(ui.a.textContent, 'Set A')
   assert.equal(ui.b.textContent, 'Set B')
   assert.equal(ui.save.disabled, true)
-  assert.match(ui.reading.textContent, /2 raw checks/)
-  assert.equal(ui.limit.hidden, true)
+  assert.match(ui.rows.children[1].lastChild.textContent, /On time/)
+  assert.match(ui.rows.children[2].lastChild.textContent, /1000 ms late/)
+  assert.equal(ui.reading.textContent.includes('≥'), false)
   assert.equal(ui.player.currentTime, 8)
 })
 
@@ -198,16 +198,16 @@ test('reset and undo preserve an excluded observation and restore the other one'
   ui.ready()
   ui.skip.checked = true
   ui.skip.onchange()
-  const after = ui.limit.textContent
+  const after = ui.reading.textContent
   ui.reset.click()
-  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.reading.textContent.includes('≥'), false)
   ui.undo.click()
   assert.equal(ui.skip.checked, true)
-  assert.equal(ui.limit.textContent, after)
-  assert.match(after, /≥215 ms.*\n.*≥165 ms/)
+  assert.equal(ui.reading.textContent, after)
+  assert.match(after, /≥215 ms$/)
   ui.skip.checked = false
   ui.skip.onchange()
-  assert.match(ui.limit.textContent, /≥404 ms.*\n.*≥215 ms/)
+  assert.match(ui.reading.textContent, /≥404 ms.*≥215 ms/)
 })
 
 test('importing even the identical SRT starts clean and detaches the exercise video', async () => {
@@ -222,7 +222,7 @@ test('importing even the identical SRT starts clean and detaches the exercise vi
   ui.ready()
   assert.equal(ui.rows.children.length, 4)
   assert.equal(ui.skip.disabled, true)
-  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.reading.textContent.includes('≥'), false)
   assert.equal(ui.player.currentTime, 0)
   assert.deepEqual(ui.track.cues.map(c => c.startTime), [2, 8, 9.42, 15])
 })
@@ -232,12 +232,12 @@ test('a personal video never inherits exercise subtitles, pins or measurements',
   ui.ready()
   await ui.choose(ui.media, clip)
   ui.ready()
-  assert.equal(ui.film.textContent, clip.name)
+  assert.equal(ui.blobs.get(ui.player.src).name, clip.name)
   assert.equal(ui.rows.children.length, 0)
   assert.equal(ui.track.cues.length, 0)
   assert.equal(ui.skip.disabled, true)
   assert.equal(ui.save.disabled, true)
-  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.reading.textContent.includes('≥'), false)
   assert.equal(ui.undo.disabled, true)
 })
 
@@ -253,7 +253,7 @@ test('Load demo leaves the exercise and supersedes an unfinished file read', asy
   finish(await srt(text).arrayBuffer())
   await pending
   assert.equal(ui.steps.hidden, false)
-  assert.equal(ui.manual.open, false)
+  assert.equal(ui.challenge.hidden, true)
   assert.equal(ui.rows.children.length, 3)
   assert.equal(ui.player.currentTime, 2)
   assert.equal(ui.save.disabled, true)
@@ -283,7 +283,7 @@ test('the four table rows reproduce the actual SRT, preview, checks and omission
     const cells = row.split('|').slice(2, 6).map(cell => cell.trim().replaceAll('*', ''))
     const clocks = [cues[i].start, observed[i][1], adjusted[i].start].map(ms => (ms / 1000).toFixed(3) + ' s')
     const left = except(observed, i)
-    const floor = minimumMiss(cues, ...left)
+    const floor = bestClock(cues, left).cost
     assert.deepEqual(cells, [...clocks, floor + ' ms'])
   }
 })

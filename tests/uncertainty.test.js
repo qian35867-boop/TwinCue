@@ -2,14 +2,14 @@
 // These tests change the measured inputs themselves and recompute the bound from scratch.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { minimumMiss, analyzeTiming, calibrate } = require('../sync')
+const { bestClock, analyzeTiming, calibrate } = require('../sync')
 const { studio } = require('./test_fixture')
 
 const cut = [3000, 11000, 18000].map(start => ({ start, end: start + 2100 }))
 const sounds = [[0, 2000], [1, 8000], [2, 14000]]
 
 test('the cut retains 150 ms even in the most favorable of 1,030,301 integer tap combinations', () => {
-  const baseline = minimumMiss(cut, ...sounds)
+  const baseline = bestClock(cut, sounds).cost
   const marks = structuredClone(sounds)
   let smallest = Infinity, largest = 0, count = 0
   for (let x = 1950; x <= 2050; x++) {
@@ -18,7 +18,7 @@ test('the cut retains 150 ms even in the most favorable of 1,030,301 integer tap
       marks[1][1] = y
       for (let z = 13950; z <= 14050; z++) {
         marks[2][1] = z
-        const bound = minimumMiss(cut, ...marks)
+        const bound = bestClock(cut, marks).cost
         smallest = Math.min(smallest, bound)
         largest = Math.max(largest, bound)
         count++
@@ -37,10 +37,10 @@ test('inside and outside checks tolerate either sign of tap error even near the 
       const cues = [3000, interior, last].map(start => ({ start }))
       for (const y of [2001, 8000, 13999, 350000000]) {
         const observed = [[0, 2000], [1, y], [2, 14000]]
-        const floor = minimumMiss(cues, ...observed) - 50
+        const floor = bestClock(cues, observed).cost - 50
         for (let mask = 0; mask < 8; mask++) {
           const trueTimes = observed.map(([i, time]) => [i, time + (mask & (1 << i) ? 50 : -50)])
-          assert.ok(minimumMiss(cues, ...trueTimes) >= floor)
+          assert.ok(bestClock(cues, trueTimes).cost >= floor)
         }
       }
     }
@@ -59,7 +59,7 @@ test('the actual manual controls reproduce the experiment in both editions witho
   ui.middle.click()
   ui.cut.checked = true
   ui.cut.onchange()
-  assert.match(ui.limit.textContent, /≥200 ms.*\n.*±50 ms.*≥150 ms/)
+  assert.match(ui.reading.textContent, /≥200 ms/)
   ui.first.click()
   shiftFive(ui.back)
   assert.equal(ui.clock.textContent, '00:00:01.950')
@@ -74,21 +74,21 @@ test('the actual manual controls reproduce the experiment in both editions witho
   assert.equal(ui.clock.textContent, '00:00:08.050')
   assert.equal(ui.reading.textContent, prior)
   ui.check.click()
-  assert.match(ui.reading.textContent, /300 ms late$/)
-  assert.match(ui.limit.textContent, /≥150 ms.*\n.*±50 ms.*≥100 ms/)
+  assert.match(ui.reading.textContent, /300 ms late/)
+  assert.match(ui.reading.textContent, /≥150 ms/)
   ui.cut.checked = false
   ui.cut.onchange()
-  assert.match(ui.reading.textContent, /100 ms early$/)
-  assert.match(ui.limit.textContent, /≥50 ms/)
-  assert.doesNotMatch(ui.limit.textContent, /±50 ms|≥0 ms/)
+  assert.match(ui.reading.textContent, /100 ms early/)
+  assert.match(ui.reading.textContent, /≥50 ms/)
+  assert.doesNotMatch(ui.reading.textContent, /±50 ms|≥0 ms/)
   ui.demo.click()
   ui.ready()
-  assert.equal(ui.limit.hidden, true)
+  assert.equal(ui.reading.textContent.includes('≥'), false)
 })
 
 test('slipping a single mark beyond the stated tolerance can invalidate the 150 ms guarantee', () => {
   const outside = [[0, 1950], [1, 8100], [2, 13950]]
-  assert.equal(minimumMiss(cut, ...outside), 125)
+  assert.equal(bestClock(cut, outside).cost, 125)
   const predicted = [2000, 8400, 14000].map(start => ({ start, end: start + 1680 }))
   const report = analyzeTiming(cut, predicted, [sounds[0], sounds[2]], [sounds[1]])
   assert.equal(report.lowerBound, 200)

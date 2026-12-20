@@ -2,7 +2,7 @@
 // Run with node --test tests/recheck.test.js. No video, network or third-party code is needed.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { analyzeTiming, calibrate, minimumMiss, readSrt, stamp } = require('../sync')
+const { analyzeTiming, calibrate, bestClock, readSrt, stamp } = require('../sync')
 const { studio, clip, srt } = require('./test_fixture')
 const { fits } = require('./test_speed_window')
 
@@ -55,9 +55,9 @@ test('two zero alternatives stay ambiguous, even when the pins trade places', ()
 
 test('the optimal error with all four marks can exceed what the pins alone prove', () => {
   const { cues, marks, report } = scenario([100, 110, 120, 130], [100, 110, 128, 130], 0, 1)
-  const floors = marks.map(m => minimumMiss(cues, ...marks.filter(other => other !== m)))
+  const floors = marks.map(m => bestClock(cues, marks.filter(other => other !== m)).cost)
   assert.deepEqual(floors, [4, 4, 0, 2])
-  assert.equal(minimumMiss(cues, marks[0], marks[1], marks[2]), 2)
+  assert.equal(bestClock(cues, [marks[0], marks[1], marks[2]]).cost, 2)
   assert.equal(report.lowerBound, 4)
   assert.deepEqual(report.recheck, { mark: marks[2], floor: 2 })
   assert.equal(fits(cues, marks.slice(0, 3), 1), false)
@@ -141,9 +141,9 @@ test('a hull edge catches a distant speed change even with strictly increasing s
   const { cues, marks, report } = scenario(starts, sounds, 0, 2)
   // The local pair alone cannot see the last three checks disagree.
   for (const check of marks.slice(3)) {
-    assert.equal(minimumMiss(cues, marks[0], marks[2], check), 0)
+    assert.equal(bestClock(cues, [marks[0], marks[2], check]).cost, 0)
   }
-  assert.equal(minimumMiss(cues, marks[0], marks[4], marks[5]), 50)
+  assert.equal(bestClock(cues, [marks[0], marks[4], marks[5]]).cost, 50)
   assert.equal(report.oneOut, 20)
   assert.equal(report.recheck, undefined)
   for (const [i, cost] of [50, 50, 50, 50, 20, 49].entries()) {
@@ -168,15 +168,15 @@ test('a five-mark reversal appears in the editor and disappears when a far check
     ui[button].click()
   }
   assert.equal(ui.listen.hidden, true)
-  assert.match(ui.limit.textContent, /If any 1 mark is left out, one speed misses ≥30 ms/)
+  assert.match(ui.reading.textContent, /Drop any one mark ≥30 ms/)
   ui.save.click()
   const before = await ui.downloads.at(-1).blob.text()
   ui.skip.checked = true
   ui.skip.onchange()
-  assert.doesNotMatch(ui.limit.textContent, /If any 1 mark/)
+  assert.doesNotMatch(ui.reading.textContent, /Drop any one mark/)
   ui.skip.checked = false
   ui.skip.onchange()
-  assert.match(ui.limit.textContent, /If any 1 mark is left out, one speed misses ≥30 ms/)
+  assert.match(ui.reading.textContent, /Drop any one mark ≥30 ms/)
   ui.save.click()
   assert.equal(await ui.downloads.at(-1).blob.text(), before)
 })
@@ -244,31 +244,28 @@ test('the full 12,000-mark path keeps a single near-limit pin distinct from the 
   assert.ok(report.recheck.floor >= 2)
 })
 
-test('Compare stays editable when the original cue and its measured sound are the same instant', () => {
+test('replay uses the observed sound when the adjusted start is early', () => {
   const ui = studio('?pin')
   ui.ready()
-  const report = [ui.reading, ui.limit, ui.listen, ui.balance]
+  const report = [ui.reading, ui.listen, ui.balance]
   const before = report.map(node => node.textContent)
   const controls = [ui.a, ui.b, ui.check]
-  ui.original.checked = true
-  ui.original.onchange()
-
-  // First click selects the recorded sound. Neither side is a prediction at this exact instant.
+  ui.rows.children[2].click()
+  ui.audition('Original')
+  assert.match(ui.replay.textContent, /08.420 · On time/)
   for (let i = 0; i < 4; i++) {
-    ui.limit.click()
-    assert.equal(ui.player.currentTime, 8.42)
+    ui.replay.click()
+    assert.equal(ui.player.currentTime, 7.42)
     assert.equal(ui.rows.children[2].attributes['aria-pressed'], 'true')
     assert.ok(controls.every(button => !button.disabled), 'click ' + (i + 1))
   }
-
-  // The adjusted start really is a prediction. It must still be protected until the next click.
-  ui.original.checked = false
-  ui.original.onchange()
-  ui.limit.click()
+  ui.audition('Pinned')
+  ui.jump.click()
   assert.equal(ui.player.currentTime, 7.926)
   assert.ok(controls.every(button => button.disabled))
-  ui.limit.click()
-  assert.equal(ui.player.currentTime, 8.42)
+  assert.match(ui.replay.textContent, /08.420 · 494 ms early/)
+  ui.replay.click()
+  assert.equal(ui.player.currentTime, 7.42)
   assert.ok(controls.every(button => !button.disabled))
   assert.deepEqual(report.map(node => node.textContent), before)
 })
@@ -280,20 +277,20 @@ test('recheck is read-only and disappears on exclusion, reset, or a new file', a
   ui.variant.checked = true
   ui.variant.onchange()
   assert.match(ui.listen.textContent, /Recheck #3.*≥404 ms/)
-  const before = [ui.a, ui.b, ui.reading, ui.limit, ui.balance].map(x => x.textContent)
+  const before = [ui.a, ui.b, ui.reading, ui.balance].map(x => x.textContent)
   ui.player.paused = false
   ui.listen.click()
   assert.equal(ui.player.currentTime, 8.42)
   assert.equal(ui.player.paused, true)
   assert.equal(ui.check.disabled, false)
   assert.equal(ui.rows.children[2].attributes['aria-pressed'], 'true')
-  assert.deepEqual([ui.a, ui.b, ui.reading, ui.limit, ui.balance].map(x => x.textContent), before)
+  assert.deepEqual([ui.a, ui.b, ui.reading, ui.balance].map(x => x.textContent), before)
   ui.skip.checked = true
   ui.skip.onchange()
   assert.equal(ui.listen.hidden, true)
   assert.equal(ui.listen.disabled, true)
-  ui.third.checked = false
-  ui.third.onchange()
+  ui.skip.checked = false
+  ui.skip.onchange()
   assert.equal(ui.listen.hidden, false)
   ui.reset.click()
   assert.equal(ui.listen.hidden, true)
@@ -342,7 +339,7 @@ test('a user file with the same observations gets the same result without a pres
   mark(1, 8, ui.check)
   mark(2, 8.42, ui.check)
   assert.match(ui.listen.textContent, /Recheck #4 \(Pin B\).*≥30 ms/)
-  assert.match(ui.limit.textContent, /Compare #3.*≥247 ms/)
+  assert.match(ui.reading.textContent, /≥247 ms/)
   ui.listen.click()
   assert.equal(ui.player.currentTime, 14)
   ui.save.click()
@@ -457,7 +454,7 @@ test('a short pair of pins cannot hide the break between two distant checks', ()
   const starts = [0, 100, 10000, 10001, 10101]
   const sounds = [0, 100, 10000, 10100, 10101]
   const { cues, marks, pins, checks, fit } = scenario(starts, sounds, 0, 1)
-  for (const m of checks) assert.equal(minimumMiss(cues, ...pins, m), 0)
+  for (const m of checks) assert.equal(bestClock(cues, [...pins, m]).cost, 0)
   for (const pair of [pins, pins.toReversed()]) {
     for (const observations of [checks, checks.toReversed()]) {
       const report = analyzeTiming(cues, fit, pair, observations)
@@ -494,7 +491,7 @@ test('the strongest backward jump between internal checks is visible before any 
   ]
   for (const { starts, sounds, floor } of examples) {
     const { cues, marks, pins, checks, fit } = scenario(starts, sounds)
-    const local = Math.max(...checks.map(m => minimumMiss(cues, ...pins, m)))
+    const local = Math.max(...checks.map(m => bestClock(cues, [...pins, m]).cost))
     assert.ok(local < floor)
     for (const pair of [pins, pins.toReversed()]) {
       for (const sample of [checks, checks.toReversed()]) {
@@ -564,14 +561,14 @@ test('the same four observations need two valid pins for Compare and Recheck', a
       assert.equal(action.disabled, false)
       action.click()
     }
-    assert.equal(ui.limit.hidden, !complete)
+    assert.equal(ui.reading.textContent.includes('≥'), complete)
     assert.equal(ui.listen.hidden, !complete)
     assert.equal(ui.save.disabled, !pins.some(Boolean))
     if (complete) {
-      assert.match(ui.limit.textContent, /Compare #3.*247 ms/)
+      assert.match(ui.reading.textContent, /247 ms/)
       assert.match(ui.listen.textContent, /Recheck #4.*Without it 0 ms.*≥30 ms/)
     } else {
-      assert.equal(ui.limit.textContent, '')
+      assert.doesNotMatch(ui.reading.textContent, /≥/)
       assert.equal(ui.listen.textContent, '')
     }
   }

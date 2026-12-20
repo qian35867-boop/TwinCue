@@ -1,5 +1,5 @@
 // A test double for the page, video player, text track and download sink.
-// Load the two real scripts in the same order as index.html. No test code ships to the browser.
+// Load the application scripts in the same order as index.html. No test code ships to the browser.
 const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
@@ -35,7 +35,7 @@ function studio(search = '', math = Math, restored = [], confirm = () => true) {
       scrollIntoView(options) { this.scrolled = options.block },
       replaceChildren(...children) { this.children = children },
       get lastChild() { return this.children.at(-1) },
-      set ariaPressed(value) { this.attributes['aria-pressed'] = value },
+      set ariaPressed(value) { this.attributes['aria-pressed'] = String(value) },
       setAttribute(key, value) { this.attributes[key] = value },
       removeAttribute(key) { delete this.attributes[key]; if (key === 'src') this.src = '' },
       click() {
@@ -58,6 +58,11 @@ function studio(search = '', math = Math, restored = [], confirm = () => true) {
     leftOnLoad: [],
     addTextTrack() { return track },
     pause() { this.paused = true },
+    play() {
+      this.paused = false
+      this.onplaying?.({ type: 'playing' })
+      return Promise.resolve()
+    },
     load() {
       this.leftOnLoad.push(track.cues.length)
       this.error = null
@@ -82,8 +87,9 @@ function studio(search = '', math = Math, restored = [], confirm = () => true) {
     confirm, document, history, Math: math, location: { search }, VTTCue: Cue, Option, URL: url, Blob, TextDecoder,
     setTimeout: fn => cleanup.push(fn)
   }
+  sandbox.window = sandbox
   for (const id of restored) nodes[id].checked = true
-  runInNewContext(source('sync.js') + '\n' + source('studio.js'), sandbox)
+  runInNewContext(source('sync.js') + '\n' + source('examples.js') + '\n' + source('studio.js'), sandbox)
 
   function wouldWarn() {
     const event = new Event('beforeunload', { cancelable: true })
@@ -108,7 +114,21 @@ function studio(search = '', math = Math, restored = [], confirm = () => true) {
     player.currentTime = [2, 8, 14][index]
     player.ontimeupdate()
   }
-  return { ...nodes, history, flash, ready, choose, wouldWarn, track, downloads, blobs, cleanup }
+  function tab(name) {
+    return nodes.mix.children.find(button => button.textContent.split(' · ')[0] === name)
+  }
+
+  function audition(name) {
+    const button = tab(name)
+    assert.ok(button, 'Expected a live preview for ' + name)
+    button.click()
+    assert.equal(button.attributes['aria-pressed'], 'true')
+  }
+  return {
+    ...nodes, history, flash, ready, choose, wouldWarn, tab, audition,
+    track,
+    downloads, blobs, cleanup
+  }
 }
 
 module.exports = { studio, captions, clip, srt, spans }
