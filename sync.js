@@ -82,18 +82,20 @@ const points = (cues, marks) => marks.map(([i, t]) => [cues[i].start, t]).sort((
  * @template {Span} T
  * @param {T[]} cues
  * @param {Pins} pins
+ * @param {bigint} [bias] Optional vertical offset in units of 1 / (2 * (s1 - s0)) ms.
  * @returns {{cues: T[], shift: number, scale: number}} New cue times and a display summary.
  */
-function calibrate(cues, pins) {
+function calibrate(cues, pins, bias = 0n) {
   const [[s0, t0] = [0, 0], [s1, t1] = [s0 + 1, t0 + 1]] = points(cues, pins.filter(p => p != null))
   if (s1 === s0) throw Error('Pick two subtitles with different start times.')
   if (t1 <= t0) throw Error('The later subtitle must be pinned to a later moment.')
 
-  // video time = t0 + (subtitle time - s0) * videoSpan / subtitleSpan
+  // video time = t0 + ((subtitle time - s0) * videoSpan + bias) / subtitleSpan
+  // Double both spans so half-gap refit biases share one exact denominator without intermediate rounding.
   // Keep one exact denominator. Products can exceed the safe integer range well before the 100-hour limit.
-  const subtitleSpan = BigInt(s1 - s0), videoSpan = BigInt(t1 - t0)
+  const subtitleSpan = 2n * BigInt(s1 - s0), videoSpan = 2n * BigInt(t1 - t0)
   /** @param {number} time */
-  const numerator = time => BigInt(t0) * subtitleSpan + BigInt(time - s0) * videoSpan
+  const numerator = time => BigInt(t0) * subtitleSpan + BigInt(time - s0) * videoSpan + bias
 
   const adjusted = cues.map((cue, index) => {
     const label = 'Subtitle ' + (index + 1), exactStart = numerator(cue.start)
@@ -105,8 +107,8 @@ function calibrate(cues, pins) {
     return { ...cue, start, end }
   })
 
-  // The floating-point ratio is for display only.
-  return { cues: adjusted, shift: t0 - s0, scale: (t1 - t0) / (s1 - s0) }
+  // The floating-point shift and ratio are for display only.
+  return { cues: adjusted, shift: t0 - s0 + Number(bias) / Number(subtitleSpan), scale: (t1 - t0) / (s1 - s0) }
 }
 
 // 3. Independent checks
@@ -114,7 +116,7 @@ function calibrate(cues, pins) {
 /**
  * @param {{start:number}[]} src
  * @param {Mark[]} marks Measurements. The editor normally has only one active measurement per start.
- * @returns {{cost: number, via: Mark[], span: {a: Mark, c: Mark, side: number, num: bigint, den: bigint} | null}}
+ * @returns {{cost: number, via: Mark[], span: {a: Mark, c: Mark, side: bigint, num: bigint, den: bigint} | null}}
  */
 function bestClock(src, marks) {
   // At a shared start both predictions must agree. Visit the later sound first so the reversal scan covers both.
@@ -124,7 +126,7 @@ function bestClock(src, marks) {
   const turn = (a, b, c) => (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a])
   /** @type {Mark[]} */
   let via = [], cost = 0, peak = list[0]
-  /** @type {{a: Mark, c: Mark, side: number, num: bigint, den: bigint} | null} */
+  /** @type {{a: Mark, c: Mark, side: bigint, num: bigint, den: bigint} | null} */
   let span = null
 
   // A forward clock never reverses two starts. A drop of D ms needs a correction of at least ceil(D / 2).
@@ -152,7 +154,7 @@ function bestClock(src, marks) {
       if (miss > cost) { cost = miss; via = [list[b], list[c], list[a]] }
       // Track the widest continuous hull gap so ties in rounded cost still pick the Chebyshev-optimal edge.
       if (dx > 0n && gap > 0n && (!span || gap * span.den > span.num * dx))
-        span = { a: list[a], c: list[c], side: Number(side), num: gap, den: dx }
+        span = { a: list[a], c: list[c], side, num: gap, den: dx }
     }
   }
   return { cost, via, span }
@@ -191,7 +193,8 @@ function analyzeTiming(src, fit, [a, b], checks) {
   const [low, high] = errors.reduce(([lo, hi], e) => [Math.min(lo, e), Math.max(hi, e)], [0, 0])
 
   // Compare needs a genuine miss. Skip either pin and any check that is already on time.
-  const all = fit && a && b ? [...checks, a, b] : [], { cost, via, span } = bestClock(src, all)
+  const all = fit && a && b ? [...checks, a, b] : []
+  const { cost, via, span } = bestClock(src, all)
   const worst = Math.max(-low, high), worstAt = misses.indexOf(worst)
   const witness = via.find(([i, t]) => track[i].start !== t) || null
   /** @type {TimingReport<T>} */
@@ -213,14 +216,13 @@ function analyzeTiming(src, fit, [a, b], checks) {
   if (delta && all.length && !track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta))
     report.copy = { delta, max: Math.ceil((high - low) / 2), worsened: losses.length + 2 }
 
-  // Shift the winning hull edge by side * cost to test a safe multi-point speed refit.
-  // Expose it only when the full track calibrates cleanly, reaches cost on every mark, and beats fit and copy.
-  if (via.length !== 2 && span && cost < (report.copy ? report.copy.max : worst)) {
-    const shift = span.side * cost
-    try {
-      const cues = calibrate(src, [[span.a[0], span.a[1] + shift], [span.c[0], span.c[1] + shift]]).cues
-      if (all.every(([i, t]) => Math.abs(cues[i].start - t) <= cost)) report.refit = cues
-    } catch {}
+  // Offset the winning hull edge by half its exact vertical gap, rounding once over the full track.
+  // Expose refit only when calibration is legal, every mark stays within cost, and it beats fit and copy.
+  if (via.length !== 2 && span && cost < (report.copy ? report.copy.max : worst)) try {
+    const cues = calibrate(src, [span.a, span.c], span.side * span.num).cues
+    if (all.every(([i, t]) => Math.abs(cues[i].start - t) <= cost)) report.refit = cues
+  } catch {
+    // Skip candidates with a non-increasing hull edge, out-of-range times, or a cue rounded below 1 ms.
   }
 
   return report

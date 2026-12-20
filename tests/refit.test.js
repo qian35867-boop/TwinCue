@@ -58,6 +58,40 @@ test('changing speed in either direction can beat every shift at the pinned spee
   }
 })
 
+test('the four-mark example reaches 404 ms even though the best integer shift costs 446 ms', () => {
+  const { lines, cues } = readSrt(readFileSync(join(__dirname, '..', 'docs', 'one-bad-mark.srt'), 'utf8'))
+  const targets = [2000, 8000, 8420, 14000]
+  const { report, original, marks } = examine(cues, targets, 0, 3)
+  const saved = readSrt(serialize(lines, report.refit)).cues
+  assert.deepEqual(saved.map(c => c.start), [2404, 7596, 8824, 13652])
+  assert.deepEqual(saved.map(c => c.start).map((t, i) => t - targets[i]), [404, -404, 404, -348])
+  assert.equal(report.lowerBound, 404)
+  assert.equal(report.copy.max, 446)
+  assert.deepEqual(original.map(c => c.start), [2000, 7538, 8849, 14000])
+  assert.equal(fits(cues, marks, 403), false)
+  assert.equal(fits(cues, marks, 404), true)
+})
+
+test('center the edge exactly before rounding once, even a quarter millisecond below zero', () => {
+  // At 321 ms the edge runs through 210.5 where the middle sound is 200.
+  // An integer shift of -5 would round 205.5 to 206. The exact offset is -5.25.
+  for (const [sound, error, starts, ends] of [
+    [321, 5, [95, 205, 316], [150, 261, 371]],
+    [279, 5, [105, 195, 284], [150, 240, 329]],
+    [301, 0, [100, 200, 301], [150, 251, 351]]
+  ]) {
+    const { report, marks } = examine(triple, [100, 200, sound])
+    assert.equal(report.lowerBound, error)
+    assert.deepEqual(report.refit.map(c => c.start), starts)
+    assert.deepEqual(report.refit.map(c => c.end), ends)
+    assert.ok(fits(triple, marks, error))
+    if (error) assert.ok(!fits(triple, marks, error - 1))
+  }
+  const { report } = examine(triple, [5, 105, 226])
+  assert.equal(report.lowerBound, 5)
+  assert.equal(report.refit, undefined, 'an exact negative start cannot be rounded into the file')
+})
+
 test('omit a refit when even one unmarked cue would leave the format or lose its duration', () => {
   for (const [extra, final] of [
     [{ start: 359999800, end: 359999850 }, 320],
