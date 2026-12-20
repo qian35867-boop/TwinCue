@@ -126,11 +126,40 @@ test('reject empty files, orphan headings, malformed blocks and missing separato
 })
 
 test('invalid minute, second, punctuation, duration and position data are not accepted', () => {
-  for (const bad of ['00:60:00,000', '00:00:60,000', '0:00:01,000','00:00:01.000',
-    '00:00:01,0', '00:00:02,000', '00:00:03,000', 'NaN', '-01:00:01,000']) {
+  for (const bad of ['00:60:00,000', '00:00:60,000', '000:00:01,000', '00:00:01;000',
+    '0:00:01.00', '0:00:01.0000', '00:00:01,0', '00:00:02,000', '00:00:03,000', 'NaN', '-01:00:01,000']) {
     assert.throws(() => readSrt(document.replace('00:00:01,000', bad)), /SRT line 2/)
   }
   assert.throws(() => readSrt(document.replace(time, time + ' bogus')), /SRT line 2/)
+})
+
+test('short hours and dot milliseconds are accepted independently and exported as standard SRT', () => {
+  for (const start of ['1:02:03,004', '01:02:03.004', '1:02:03.004', '01:02:03,004']) {
+    for (const end of ['2:03:04,005', '02:03:04.005', '2:03:04.005', '02:03:04,005']) {
+      for (const arrow of ['-->', ' --> ', '\t-->   ']) {
+        const header = '\ufeff\t41 \r\n  ', tail = ' X1:0.5 X2:8 Y1:4 Y2:7 \rLine 1\n' + start + ' => text\r\n'
+        const another = '\n3:00:00.000 --> 3:00:02,345\nsecond block'
+        const input = header + start + arrow + end + tail + another
+        const file = readSrt(input)
+        assert.deepEqual(file.cues.map(span), [[3723004, 7384005], [10800000, 10802345]])
+        const output = serialize(file.lines, file.cues, 10)
+        const canonical = header + '01:02:03,014' + arrow + '02:03:04,015' + tail
+        assert.equal(output, canonical + '\n03:00:00,010 --> 03:00:02,355\nsecond block')
+        assert.equal(file.lines.join(''), input)
+        const opened = readSrt(output)
+        assert.equal(serialize(opened.lines, opened.cues), output)
+      }
+    }
+  }
+})
+
+test('a missing blank cannot hide an extra cue behind a mistyped arrow', () => {
+  for (const arrow of ['=>', '==>', '→', '⇒', '->', '-->']) {
+    const text = '1\n' + time + '\nfirst\n2\n0:00:03.000 ' + arrow + ' 00:00:04,000\nlost'
+    assert.throws(() => readSrt(text), /Missing blank before line 5/)
+    const spoken = '1\n' + time + '\n12:34:56 ' + arrow + ' turn left'
+    assert.equal(readSrt(spoken).cues[0].text, '12:34:56 ' + arrow + ' turn left')
+  }
 })
 
 test('upper bound covers the end as well as the start', () => {
@@ -231,7 +260,7 @@ test('all 100 hour prefixes round-trip without absorbing an hour digit into the 
   }
 })
 
-test('a malformed second timing line cannot be hidden in the previous dialogue by a missing blank', () => {
+test('a second timing line cannot be hidden in the previous dialogue by a missing blank', () => {
   for (const start of ['0:00:05.000', '00:00:05.000', '1:2:3,4', '00:00:05,00', '00:00:05']) {
     const merged = '1\r\n' + time + '\r\nHello\r\n2\r\n  ' + start + ' --> 00:00:06,000\r\nWorld\r\n'
     assert.throws(() => readSrt(merged), /Missing blank before line 5/)
@@ -266,7 +295,7 @@ test('each of the eight time fields stays in the right place, even beside SRT co
 test('each clock is independently validated even when the other clock and position fields are legal', () => {
   const clocks = ['12:30:00,009', '70:31:12,110']
   for (const index of [0, 1]) {
-    for (const broken of ['24:60:00,123', '45:00:60,000', '22:59:58.100', '22:51:35,10', '000:00:00,000']) {
+    for (const broken of ['24:60:00,123', '45:00:60,000', '22:59:58.1000', '22:51:35,10', '000:00:00,000']) {
       const line = clocks.with(index, broken).join(' --> ') + ' X1:0 X2:9 Y1:4 Y2:30'
       const text = '1\n00:00:00,000 --> 00:00:00,020\nfirst\n\n2\n' + line + '\nlast'
       assert.throws(() => readSrt(text), /SRT line 6 needs HH:MM:SS,mmm/)

@@ -9,10 +9,10 @@
  */
 
 // 1. SRT input and output
-// Each input clock captures hours, minutes, seconds and milliseconds.
+// Each input clock captures 1-2 hour digits, minutes, seconds and dot/comma milliseconds.
 // Treat up to four X1/X2/Y1/Y2 fields as opaque metadata. Noncapturing groups keep the eight clock fields stable.
 // For export, match only the validated clock pair. Keep the exact spaces and arrow captured between them.
-const clockPart = /(\d\d):([0-5]\d):([0-5]\d),(\d{3})/.source, clockPair = /\S{12}(\s*-->\s*)\S{12}/
+const clockPart = /(\d{1,2}):([0-5]\d):([0-5]\d)[.,](\d{3})/.source, clockPair = /\S{11,12}(\s*-->\s*)\S{11,12}/
 const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s+[XY][12]:\d+(?:\.\d+)?){0,4}$`)
 
 // Split with a capture group to keep the original line separators, even for mixed CRLF and LF.
@@ -22,7 +22,7 @@ const timingLine = new RegExp(String.raw`^${clockPart}\s*-->\s*${clockPart}(?:\s
  */
 function readSrt(raw, name) {
   /** @type {Cue[]} */
-  const cues = [], lines = raw.split(/(\r\n?|\n)/), runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*(?:-+>|→)\s*(?:\d+:|$)/
+  const cues = [], lines = raw.split(/(\r\n?|\n)/), runOn = /^\s*\d+:\d+:\d+(?:[.,]\d+)?\s*(?:[-=]+>|[→⇒])\s*(?:\d+:|$)/
   // Even indices are content lines. Each nonempty block starts with an optional number, then the time range.
   for (let i = 0; i < lines.length; i += 2) if (lines[i].trim()) {
     if (/^\s*\d+\s*$/.test(lines[i])) i += 2
@@ -114,7 +114,7 @@ function calibrate(cues, pins) {
 /**
  * @param {{start:number}[]} src
  * @param {Mark[]} marks Measurements. The editor normally has only one active measurement per start.
- * @returns {{cost: number, via: Mark[]}}
+ * @returns {{cost: number, via: Mark[], span: {a: Mark, c: Mark, side: number, num: bigint, den: bigint} | null}}
  */
 function bestClock(src, marks) {
   // At a shared start both predictions must agree. Visit the later sound first so the reversal scan covers both.
@@ -124,6 +124,8 @@ function bestClock(src, marks) {
   const turn = (a, b, c) => (x[b] - x[a]) * (y[c] - y[a]) - (x[c] - x[a]) * (y[b] - y[a])
   /** @type {Mark[]} */
   let via = [], cost = 0, peak = list[0]
+  /** @type {{a: Mark, c: Mark, side: number, num: bigint, den: bigint} | null} */
+  let span = null
 
   // A forward clock never reverses two starts. A drop of D ms needs a correction of at least ceil(D / 2).
   // Keep both observations. If they win, only removing one of these two can reduce the bound.
@@ -145,11 +147,15 @@ function bestClock(src, marks) {
     // Integer division gives the smallest such E. See the experiments guide for the proof over all marks.
     // A vertical edge has dx = 0n. Its whole spread was already tested as a reversal. Skip division in that case.
     for (let j = 1; j < hull.length; j++) for (let b = hull[j - 1] + 1; b < hull[j]; b++) {
-      const a = hull[j - 1], c = hull[j], dx = x[c] - x[a], miss = Number(dx && (dx - side * turn(a, b, c)) / (2n * dx))
+      const a = hull[j - 1], c = hull[j], dx = x[c] - x[a], gap = -side * turn(a, b, c)
+      const miss = dx > 0n ? Number((dx + gap) / (2n * dx)) : 0
       if (miss > cost) { cost = miss; via = [list[b], list[c], list[a]] }
+      // Track the widest continuous hull gap so ties in rounded cost still pick the Chebyshev-optimal edge.
+      if (dx > 0n && gap > 0n && (!span || gap * span.den > span.num * dx))
+        span = { a: list[a], c: list[c], side: Number(side), num: gap, den: dx }
     }
   }
-  return { cost, via }
+  return { cost, via, span }
 }
 
 // Scalar convenience for comparing a handful of independent observations, including the README examples.
@@ -157,6 +163,7 @@ function bestClock(src, marks) {
 function minimumMiss(cues, ...marks) { return bestClock(cues, marks).cost }
 
 /**
+ * @template {Span} [T=Span]
  * @typedef {object} TimingReport
  * @property {number[]} errors Signed errors in check order. A positive error means a late subtitle.
  * @property {number} worstAt Index into the checks, or -1 if empty.
@@ -165,14 +172,16 @@ function minimumMiss(cues, ...marks) { return bestClock(cues, marks).cost }
  * @property {number} [oneOut] Guaranteed error after any single omission, when tested.
  * @property {{mark: Mark, floor: number}} [recheck] Omit this mark for ≤1 ms. Every alternative costs ≥2 ms.
  * @property {{delta: number, max: number, worsened: number} | null} copy Optional shift at this speed.
+ * @property {T[]} [refit] Full refitted cues when a multi-point speed change strictly beats fit and copy.
  */
 
 /**
- * @param {Span[]} src Original times.
+ * @template {Span} T
+ * @param {T[]} src Original times.
  * @param {Span[] | null} fit Result of calibration, if available.
  * @param {Pins} pins
  * @param {Mark[]} checks Newest first, with distinct subtitle starts excluding the two pinned starts.
- * @returns {TimingReport}
+ * @returns {TimingReport<T>}
  */
 function analyzeTiming(src, fit, [a, b], checks) {
   // At the current settings, late captions have positive errors. Ignore the sign when ranking misses.
@@ -182,9 +191,10 @@ function analyzeTiming(src, fit, [a, b], checks) {
   const [low, high] = errors.reduce(([lo, hi], e) => [Math.min(lo, e), Math.max(hi, e)], [0, 0])
 
   // Compare needs a genuine miss. Skip either pin and any check that is already on time.
-  const all = fit && a && b ? [...checks, a, b] : [], { cost, via } = bestClock(src, all)
-  const witness = via.find(([i, t]) => track[i].start !== t) || null, worstAt = misses.indexOf(Math.max(-low, high))
-  /** @type {TimingReport} */
+  const all = fit && a && b ? [...checks, a, b] : [], { cost, via, span } = bestClock(src, all)
+  const worst = Math.max(-low, high), worstAt = misses.indexOf(worst)
+  const witness = via.find(([i, t]) => track[i].start !== t) || null
+  /** @type {TimingReport<T>} */
   const report = { errors, worstAt, lowerBound: all.length ? cost : null, witness, copy: null }
 
   // A winning pair or triple proves cost on its own. Removing a mark outside it leaves the optimum unchanged.
@@ -193,16 +203,27 @@ function analyzeTiming(src, fit, [a, b], checks) {
   /** @param {Mark} mark */
   const omit = mark => ({ mark, cost: bestClock(src, all.filter(m => m !== mark)).cost })
   const [pick, next] = checks.length > 1 ? via.map(omit).sort((x, y) => x.cost - y.cost) : []
-  if (pick) report.oneOut = pick.cost
+  if (all.length && checks.length > 1) report.oneOut = pick ? pick.cost : 0
   if (pick && pick.cost <= 1 && next.cost > 1) report.recheck = { mark: pick.mark, floor: next.cost }
 
   // Center the extremes, breaking half-millisecond ties toward the smaller shift.
   const delta = -Math.trunc((high + low) / 2), losses = errors.filter((e, i) => Math.abs(e + delta) > misses[i])
   // A shift preserves duration. Check the file boundaries even for cues with no mark.
-  if (!delta || !all.length || track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta)) return report
-
   // A nonzero shift always makes both pins worse, in addition to the checks above.
-  return { ...report, copy: { delta, max: Math.ceil((high - low) / 2), worsened: losses.length + 2 } }
+  if (delta && all.length && !track.some(c => c.start < -delta || c.end >= MAX_SRT_MS - delta))
+    report.copy = { delta, max: Math.ceil((high - low) / 2), worsened: losses.length + 2 }
+
+  // Shift the winning hull edge by side * cost to test a safe multi-point speed refit.
+  // Expose it only when the full track calibrates cleanly, reaches cost on every mark, and beats fit and copy.
+  if (via.length !== 2 && span && cost < (report.copy ? report.copy.max : worst)) {
+    const shift = span.side * cost
+    try {
+      const cues = calibrate(src, [[span.a[0], span.a[1] + shift], [span.c[0], span.c[1] + shift]]).cues
+      if (all.every(([i, t]) => Math.abs(cues[i].start - t) <= cost)) report.refit = cues
+    } catch {}
+  }
+
+  return report
 }
 
 // Classic scripts share these names in the browser. Node tests use the same functions via CommonJS.
