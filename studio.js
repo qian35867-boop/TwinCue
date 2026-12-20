@@ -77,7 +77,7 @@ const showTime = video.onplaying = video.ontimeupdate = video.onemptied = video.
 
 // Cue list and report
 // A signed shift is an action. A check describes a result, so name the direction in words everywhere.
-const describe = (ms, off) => off ? 'Excluded' : ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
+const offset = (ms, off) => off ? 'Excluded' : ms ? Math.abs(ms) + (ms < 0 ? ' ms early' : ' ms late') : 'On time'
 
 // Selecting a row is safe. Only Mark sound or a demo check supplies an observation.
 // A new sound replaces any previous measurement at the same subtitle start, even on a different page.
@@ -100,6 +100,7 @@ function select(index, add, action) {
   const byRow = new Map(edit.marks.map(m => [m[0], m])), hint = i => (demo ? ` · Bell at ${bells[i] / 1000}s` : '')
   for (const [box, m] of [[$('skip'), byRow.get(index)], [$('third'), byRow.get(2)]]) set(box, { checked: !!m?.skip,
     disabled: !m || slots(m[0]).length > 0, onchange() { m.skip = box.checked; select(m[0], null, 'edit') } })
+  set($('del-check'), { disabled: $('skip').disabled, onclick() { select(index, []) } })
 
   // A downloaded SRT has no pins or listening notes. Protect manual work even after requesting an export.
   // Only attach the handler while there is something to lose. The browser decides whether to show a dialog.
@@ -113,7 +114,7 @@ function select(index, add, action) {
 
   // A pin hides an earlier check without deleting it. Undo restores its exact state.
   // Without a fit, t is the original start. Show original changes the preview only.
-  const tag = (i, t, pin, m = byRow.get(i)) => pin ? ' · Pin ' + pin : m ? ' · ' + describe(t - m[1], m.skip) : ''
+  const tag = (i, t, pin, m = byRow.get(i)) => pin ? ' · Pin ' + pin : m ? ' · ' + offset(t - m[1], m.skip) : ''
 
   // Reuse button nodes so focus survives changes to the displayed times.
   // j is the row within this page. Only the absolute index i goes into the history.
@@ -161,13 +162,12 @@ function renderTiming(kept, checks = kept.filter(([i]) => !slots(i).length), cue
 
   // The experiment and the general editor share the same fit, including user edits to the presets.
   const worst = errors[worstAt], fallback = checks.length ? 'On time so far' : 'No active checks'
-  const peak = $('peak').textContent = worst ? `Worst #${checks[worstAt][0] + 1} · ${describe(worst)}` : fallback
+  const peak = $('peak').textContent = worst ? `Worst #${checks[worstAt][0] + 1} · ${offset(worst)}` : fallback
   if (!checks.length) return kept.length ? `Cue #${kept[0][0] + 1} shares a pin.` : 'Check an unpinned cue by ear.'
 
   // Keep the newest reading visible even after a larger miss elsewhere.
-  const [cue, heard] = checks[0], after = fit ? ' → ' + describe(errors[0]) : ''
-  const head = checks.length < 2 ? '' : `${checks.length} ${fit ? '' : 'raw '}checks · ${peak}\n`
-  return head + `Cue #${cue + 1} check at ${clock(heard)}\n${describe(startOf(cue) - heard)}${after}`
+  const [i, t] = checks[0], head = checks.length < 2 ? '' : `${checks.length} ${fit ? '' : 'raw '}checks · ${peak}\n`
+  return head + `Cue #${i + 1} check at ${clock(t)}\n${offset(startOf(i) - t)}${fit ? ' → ' + offset(errors[0]) : ''}`
 }
 
 // Timeline and native subtitles
@@ -211,7 +211,7 @@ video.onloadedmetadata = video.ondurationchange = video.onerror = () => update(s
 // Capture the last readiness state before measuring it again. A restored form control cannot trigger a seek.
 function update(index = selected, mediaChanged = false) {
   // File and pin changes always invalidate the old export, even if a previous player already failed.
-  const [a, b] = pins(), playable = video.readyState > 0 && video.duration > 0 && !video.error
+  const [a, b] = pins(), playable = !!video.readyState && video.duration > 0 && !video.error, off = !playable || !source
 
   // Metadata events may repeat. Only the transition to ready positions the demo and builds captions.
   if (mediaChanged && !video.error && playable === ready) { drawTimeline(); return showTime() }
@@ -227,9 +227,8 @@ function update(index = selected, mediaChanged = false) {
   } catch (error) { show(error.message, true) }
 
   // Controls depend on the video, the cue list, or the edit. A failed video still permits an SRT download.
-  const off = !ready || !source, locked = { near: off, jump: off, original: !fit || !ready,
-    scrub: !ready, back: !ready, ahead: !ready, save: !fit, undo: edit.history.length === 1, reset: !(a || b) }
-  for (const [id, disabled] of Object.entries(locked)) $(id).disabled = disabled
+  for (const [id, disabled] of Object.entries({ scrub: !ready, back: !ready, ahead: !ready, original: !fit || !ready,
+    near: off, jump: off, save: !fit, undo: edit.history.length === 1, reset: !(a || b) })) $(id).disabled = disabled
 
   const label = (id, pin) => pin ? `Replace ${id} #${pin[0] + 1} · ${clock(pin[1])}` : 'Set ' + id
   for (const [key, pin] of [['A', a], ['B', b]]) $(key.toLowerCase()).textContent = label(key, pin)
